@@ -181,11 +181,16 @@ export class AutomergeImmutableRunDocument {
     return result;
   }
 
-  /** Loads bytes without accepting them until cold activation succeeds. */
+  /** Loads bytes, reconciling concurrent readiness roots before cold activation. */
   public static load(encoded: Uint8Array): AutomergeImmutableRunDocument {
-    const result = new AutomergeImmutableRunDocument(
-      A.load<NativeState>(encoded),
-    );
+    const document = A.load<NativeState>(encoded);
+    const result = new AutomergeImmutableRunDocument(document);
+    if (A.getHeads(document).length > 1) {
+      assertHeader(document);
+      const entries = collectRecords(document);
+      const protocol = ImmutableRunProtocolV1.validate([...entries.values()]);
+      result.document = reconcileSemanticRoots(document, protocol.maximalRoots);
+    }
     result.rebuildUuidIndex(result.activate().entries);
     result.ensureOneNativeHead();
     return result;
@@ -330,35 +335,22 @@ export class AutomergeImmutableRunDocument {
     const remote = A.load<NativeState>(encoded);
     assertBootstrap(this.document, remote);
     const before = collectRecords(this.document);
-    let staged = A.merge(A.clone(this.document), remote);
+    const staged = A.merge(A.clone(this.document), remote);
     const merged = collectRecords(staged);
     for (const [id, entry] of before) {
       if (merged.get(id)?.canonical !== entry.canonical)
         throw new TypeError("Merge removed or changed a committed record.");
     }
     const protocol = ImmutableRunProtocolV1.validate([...merged.values()]);
-    if (protocol.maximalRoots.length > 1) {
-      const join = joinRecord(protocol.maximalRoots);
-      staged = A.change(
-        staged,
-        { message: `immutable-run:${encodeRef(join.ref)}` },
-        (draft) => {
-          appendNativeRecord(draft.records, join);
-          draft.semanticRoot = cell(encodeRef(join.ref));
-        },
-      );
-    } else if (protocol.maximalRoots.length === 1) {
-      const expected = encodeRef(protocol.maximalRoots[0]!);
-      if (readCell(staged.semanticRoot, "Semantic root") !== expected)
-        throw new TypeError("Native semantic root is not a maximal root.");
-    }
-    const candidate = new AutomergeImmutableRunDocument(staged);
+    const candidate = new AutomergeImmutableRunDocument(
+      reconcileSemanticRoots(staged, protocol.maximalRoots),
+    );
     candidate.rebuildUuidIndex(candidate.activate().entries);
     candidate.ensureOneNativeHead();
     this.document = candidate.document;
     this.canonicalByUuid = candidate.canonicalByUuid;
     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
-    this.activation = undefined;
+    this.activation = candidate.activation;
   }
 
   /** Performs complete layout, record, command, and native-provenance validation. */
@@ -902,11 +894,12 @@ function assertBootstrap(
 }
 
 function bootstrapHashes(document: A.Doc<NativeState>): readonly string[] {
-  return A.getAllChanges(document)
-    .map(A.decodeChange)
-    .filter((change) => change.deps.length === 0)
-    .map((change) => change.hash)
-    .sort();
+  const hashes: string[] = [];
+  for (const bytes of A.getAllChanges(document)) {
+    const change = A.decodeChange(bytes);
+    if (change.deps.length === 0) hashes.push(change.hash);
+  }
+  return hashes.sort();
 }
 
 function recordKeysAuthoredBy(change: A.DecodedChange): readonly string[] {
@@ -1377,7 +1370,7 @@ function collectRecords(
   return collectRecordNamespace(document).records;
 }
 
-/** Collects the semantic record union and its native provenance in one read. */
+/** Collects the semantic record union and its native provenance at one frontier. */
 function collectRecordNamespace(document: A.Doc<NativeState>): {
   readonly records: Map<string, CanonicalRecordEntry>;
   readonly objectDepths: ReadonlyMap<string, number>;
@@ -1385,10 +1378,31 @@ function collectRecordNamespace(document: A.Doc<NativeState>): {
   const result = new Map<string, CanonicalRecordEntry>();
   const objectDepths = new Map<string, number>();
   const heads = A.getHeads(document);
-  const unchanged = A.change(document, (draft) => {
-    const pending: { readonly value: unknown; readonly path: string }[] = [
-      { value: draft.records, path: "" },
-    ];
+  const read = (visit: (root: Record<string, unknown>) => void): void => {
+    const unchanged = A.change(document, (draft) =>
+      visit(nativeMap(draft.records)),
+    );
+    if (
+      unchanged !== document ||
+      JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
+    )
+      throw new Error("Read-only record traversal changed native state.");
+  };
+  const prefixes: string[] = [];
+  read((root) => {
+    const objectId = A.getObjectId(root);
+    if (objectId === null)
+      throw new TypeError("Record prefix lacks native identity.");
+    objectDepths.set(objectId, 0);
+    for (const key of Object.keys(root)) {
+      if (!/^[0-9a-f]$/.test(key))
+        throw new TypeError("Record prefix key is invalid.");
+      prefixes.push(key);
+    }
+  });
+  const collect = (
+    pending: { readonly value: unknown; readonly path: string }[],
+  ): void => {
     while (pending.length > 0) {
       const current = pending.pop()!;
       const node = nativeMap(current.value);
@@ -1403,9 +1417,7 @@ function collectRecordNamespace(document: A.Doc<NativeState>): {
       }
       objectDepths.set(objectId, current.path.length);
       for (const key of Object.keys(node)) {
-        const conflicts = A.getConflicts(node, key);
-        const alternatives =
-          conflicts === undefined ? [node[key]] : Object.values(conflicts);
+        const alternatives = recordAlternatives(node, key);
         if (current.path.length < 32) {
           if (!/^[0-9a-f]$/.test(key))
             throw new TypeError("Record prefix key is invalid.");
@@ -1429,13 +1441,28 @@ function collectRecordNamespace(document: A.Doc<NativeState>): {
         }
       }
     }
-  });
-  if (
-    unchanged !== document ||
-    JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
-  )
-    throw new Error("Read-only record traversal changed native state.");
+  };
+  // Draft proxies cache their children. Keep only one first-level subtree's
+  // proxies live at a time while retaining the validated union across reads.
+  for (const prefix of prefixes) {
+    read((root) => {
+      collect(
+        recordAlternatives(root, prefix).map((value) => ({
+          value,
+          path: prefix,
+        })),
+      );
+    });
+  }
   return { records: result, objectDepths };
+}
+
+function recordAlternatives(
+  node: Record<string, unknown>,
+  key: string,
+): unknown[] {
+  const conflicts = A.getConflicts(node, key);
+  return conflicts === undefined ? [node[key]] : Object.values(conflicts);
 }
 
 function appendPlainRecord(
@@ -1462,6 +1489,30 @@ function appendNativeRecord(
     node = nativeMap(node[digit]);
   }
   node[entry.key] = true;
+}
+
+function reconcileSemanticRoots(
+  document: A.Doc<NativeState>,
+  maximalRoots: readonly RecordRef[],
+): A.Doc<NativeState> {
+  if (maximalRoots.length > 1) {
+    const join = joinRecord(maximalRoots);
+    return A.change(
+      document,
+      { message: `immutable-run:${encodeRef(join.ref)}` },
+      (draft) => {
+        appendNativeRecord(draft.records, join);
+        draft.semanticRoot = cell(encodeRef(join.ref));
+      },
+    );
+  }
+  const [root] = maximalRoots;
+  if (
+    root !== undefined &&
+    readCell(document.semanticRoot, "Semantic root") !== encodeRef(root)
+  )
+    throw new TypeError("Native semantic root is not a maximal root.");
+  return document;
 }
 
 function joinRecord(inputs: readonly RecordRef[]): CanonicalRecordEntry {

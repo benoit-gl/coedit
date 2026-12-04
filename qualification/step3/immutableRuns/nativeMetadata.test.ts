@@ -11,7 +11,12 @@ import { ImmutableRunProtocolV1 } from "./protocol.js";
 
 vi.mock("@automerge/automerge", async (importOriginal) => {
   const actual = await importOriginal<typeof A>();
-  return { ...actual, diff: vi.fn(actual.diff) };
+  return {
+    ...actual,
+    diff: vi.fn(actual.diff),
+    from: vi.fn(actual.from),
+    load: vi.fn(actual.load),
+  };
 });
 
 const root = parseBlockId("e8000000-0000-4000-8000-000000000001");
@@ -107,53 +112,104 @@ describe("immutable-run cold native metadata projection", () => {
     expect(A.diff).toHaveBeenCalledTimes(2);
   });
 
-  it("preserves public native descriptor winners at a concurrent join", () => {
-    const base = factory.create(root);
-    base.applyChange({
-      context: { actorId: "author", effectId: "seed" },
-      inlineContents: [{ inlineContentId: inline, blockId: root }],
-      payloads: [
-        {
-          kind: "replace-text",
-          inlineContentId: inline,
-          mediaType: "text/plain",
-          text: "base",
-          origin,
-        },
-      ],
-    });
-    const left = factory.load(base.encode()),
-      right = factory.load(base.encode());
-    for (const [carrier, text] of [
-      [left, "left"],
-      [right, "right"],
-    ] as const)
-      carrier.applyChange({
-        context: { actorId: text, effectId: "replacement" },
+  it("uses the native descriptor winner even when the first dependency lost", async () => {
+    const actual = await vi.importActual<typeof A>("@automerge/automerge");
+    // Stable native hashes make the first dependency lose the descriptor.
+    let sequence = 1;
+    const uuids = vi
+      .spyOn(crypto, "randomUUID")
+      .mockImplementation(
+        () =>
+          `e9000000-0000-4000-8000-${(sequence++).toString(16).padStart(12, "0")}`,
+      );
+    const clock = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+    try {
+      vi.mocked(A.from).mockImplementationOnce((value) =>
+        actual.from(value, "01"),
+      );
+      const base = factory.create(root);
+      base.applyChange({
+        context: { actorId: "author", effectId: "seed" },
+        inlineContents: [{ inlineContentId: inline, blockId: root }],
         payloads: [
           {
             kind: "replace-text",
             inlineContentId: inline,
             mediaType: "text/plain",
-            text,
+            text: "base",
             origin,
           },
         ],
       });
-    const leftRaw = A.load<Raw>(left.encode()),
-      rightRaw = A.load<Raw>(right.encode());
-    const merged = A.merge(A.clone(leftRaw), rightRaw);
-    const winner = Object.keys(
-      A.view(merged, A.getHeads(merged)).descriptors[inline]!,
-    )[0];
-    const expected =
-      winner === Object.keys(leftRaw.descriptors[inline]!)[0]
-        ? "left"
-        : "right";
-    left.mergeEncoded(right.encode());
-    expect(
-      factory.load(left.encode()).snapshot().payloads.get(inline),
-    ).toMatchObject({ text: expected });
-    expectNativeRoot(left.encode());
+      const saved = base.encode();
+      vi.mocked(A.load)
+        .mockImplementationOnce((bytes) => actual.load(bytes, "02"))
+        .mockImplementationOnce((bytes) => actual.load(bytes, "03"));
+      const left = factory.load(saved);
+      const right = factory.load(saved);
+      for (const [carrier, text] of [
+        [left, "left"],
+        [right, "right"],
+      ] as const) {
+        carrier.applyChange({
+          context: { actorId: text, effectId: "replacement" },
+          payloads: [
+            {
+              kind: "replace-text",
+              inlineContentId: inline,
+              mediaType: "text/plain",
+              text,
+              origin,
+            },
+          ],
+        });
+      }
+      const leftBytes = left.encode();
+      const rightBytes = right.encode();
+      const merged = A.merge(A.load<Raw>(leftBytes), A.load<Raw>(rightBytes));
+      const heads = A.getHeads(merged);
+      expect(heads).toHaveLength(2);
+      const winner = Object.keys(merged.descriptors[inline]!)[0];
+      const first = A.view(merged, [heads[0]!]);
+      expect(Object.keys(first.descriptors[inline]!)[0]).not.toBe(winner);
+      const expected =
+        winner === Object.keys(A.load<Raw>(leftBytes).descriptors[inline]!)[0]
+          ? "left"
+          : "right";
+
+      left.mergeEncoded(rightBytes);
+      expectNativeRoot(left.encode());
+      for (const reopened of [
+        left,
+        factory.load(left.encode()),
+        factory.load(A.save(merged)),
+      ]) {
+        expect(reopened.snapshot().payloads.get(inline)).toMatchObject({
+          text: expected,
+        });
+        const range = reopened.readOrdinaryTextRange(inline, 0, 0)!;
+        reopened.applyOrdinaryChange(
+          {
+            context: { actorId: "editor", effectId: "following" },
+            payloads: [
+              {
+                kind: "insert-text",
+                inlineContentId: inline,
+                offset: 0,
+                text: "!",
+                origin,
+              },
+            ],
+          },
+          range.revision,
+        );
+        expect(reopened.snapshot().payloads.get(inline)).toMatchObject({
+          text: `!${expected}`,
+        });
+      }
+    } finally {
+      clock.mockRestore();
+      uuids.mockRestore();
+    }
   });
 });

@@ -854,6 +854,93 @@ describe("immutable-run Automerge carrier", () => {
     expect(carrier.encode()).toEqual(ambiguous);
   });
 
+  it("reopens concurrent native tips through one semantic join before ordinary edits", () => {
+    const factory = createAutomergeImmutableRunCarrierFactory(codec, ordering, {
+      purePositionDecoder: true,
+    });
+    const base = created().encode();
+    const left = factory.load(base);
+    const right = factory.load(base);
+    const leftOrigin = { kind: "human", id: "left" } as const;
+    const rightOrigin = { kind: "ai", id: "right" } as const;
+    left.applyChange({
+      context: { actorId: "left", effectId: "insert" },
+      payloads: [
+        {
+          kind: "insert-text",
+          inlineContentId: inlineId,
+          offset: 0,
+          text: "L",
+          origin: leftOrigin,
+        },
+      ],
+    });
+    right.applyChange({
+      context: { actorId: "right", effectId: "insert" },
+      payloads: [
+        {
+          kind: "insert-text",
+          inlineContentId: inlineId,
+          offset: 4,
+          text: "R",
+          origin: rightOrigin,
+        },
+      ],
+    });
+    const merged = A.merge(A.load(left.encode()), A.load(right.encode()));
+    expect(A.getHeads(merged)).toHaveLength(2);
+
+    const recovered = factory.load(A.save(merged));
+    const native = A.load(recovered.encode());
+    expect(A.getHeads(native)).toHaveLength(1);
+    expect(A.getAllChanges(native)).toHaveLength(
+      A.getAllChanges(merged).length + 1,
+    );
+    expect(recovered.snapshot().payloads.get(inlineId)).toEqual({
+      kind: "text",
+      mediaType: "text/plain",
+      text: "LA😀BR",
+      spans: [
+        { text: "L", origin: leftOrigin },
+        { text: "A😀B", origin },
+        { text: "R", origin: rightOrigin },
+      ],
+    });
+    expect(recovered.recordedPayloadEffects()).toHaveLength(3);
+    const receipt = recovered.readOrdinaryTextRange(inlineId, 0, 0)!.revision;
+    recovered.applyOrdinaryChange(
+      {
+        context: { actorId: "left", effectId: "after-reopen" },
+        payloads: [
+          {
+            kind: "insert-text",
+            inlineContentId: inlineId,
+            offset: 0,
+            text: "!",
+            origin,
+          },
+        ],
+      },
+      receipt,
+    );
+    expect(
+      textOf(
+        factory.load(recovered.encode()).snapshot().payloads.get(inlineId),
+      ),
+    ).toBe("!LA😀BR");
+
+    const forged = A.change(
+      A.load<{ semanticRoot: Record<string, boolean> }>(left.encode()),
+      (draft) => {
+        draft.semanticRoot = { forged: true };
+      },
+    );
+    const corrupted = A.merge(forged, A.load(right.encode()));
+    expect(() => factory.load(A.save(corrupted))).toThrow(
+      /rootless native change/i,
+    );
+  });
+
   it("refuses a root-pointer rewrite that has no authored semantic root", () => {
     let forged = A.load<{
       semanticRoot: Record<string, boolean>;

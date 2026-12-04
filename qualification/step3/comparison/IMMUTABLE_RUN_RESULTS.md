@@ -482,3 +482,21 @@ Large tapes/native encodings are omitted from the compact package with hashes an
 This is one packed storage observation, without matched H5000 trie/scalar controls or a complete packed carrier.
 Full native command provenance/publication, capture/restore/merge lifecycle and application overlap are unqualified.
 It does not resolve the separate full-carrier H5000 failures, establish production eligibility or change carrier selection.
+
+## Full-carrier load and merge qualification checkpoint
+
+The [load and merge checkpoint](evidence/immutable-runs/pr55-lifecycle/README.md) records new full-carrier
+500- and 5,000-edit runs at the historical heap limit. The reopened candidate now stages a readiness join for
+concurrent saved tips. Collected record identities and provenance still span all trie prefixes, while each
+read-only draft callback keeps proxies for only one first-level subtree. Merge checks bootstrap history one
+decoded change at a time and reuses the validated resulting activation when its native head is unchanged.
+
+The original carrier exhausted its heap at the second load. The revised carrier completed the second load,
+capture, materialization, and restore, then exhausted its heap while loading the peer before merge. Both
+500-edit cases completed. The shorter revised case used 647,392 KiB child max RSS versus 1,053,928 KiB on the
+original head. The journal records the single-run methodology, phase bounds, and different fixtures.
+
+The checkpoint also records warm adapter work after varied fan-in, liveness, and effect history, and a matched
+native call trace after four or 128 unrelated commands. The corresponding larger native memory trace was
+stopped before its publication marker. The recorded full-carrier lifecycle remains incomplete at 5,000 edits,
+so the bounded ordinary-work observations leave Merge 10 eligibility open.

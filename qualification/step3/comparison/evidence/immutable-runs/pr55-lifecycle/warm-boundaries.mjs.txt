@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { appendFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const root = process.cwd();
+const output = process.argv[2];
+assert(output);
+writeFileSync(output, "", { flag: "wx" });
+const emit = (value) => appendFileSync(output, JSON.stringify(value) + "\n");
+const require = createRequire(resolve(root, "package.json"));
+const A = await import(pathToFileURL(require.resolve("@automerge/automerge")));
+const { createServer } = await import(pathToFileURL(resolve(root, "node_modules/vite/dist/node/index.js")));
+const server = await createServer({ root, configFile: false, appType: "custom", server: { middlewareMode: true, hmr: false }, logLevel: "error" });
+const moduleAt = (name) => server.ssrLoadModule(`/qualification/step3/immutableRuns/${name}.ts`);
+const identity = () => execFileSync("git", ["write-tree"], { encoding: "utf8" }).trim();
+
+try {
+  const { createAutomergeImmutableRunCarrierFactory } = await moduleAt("automergeCarrier");
+  const { ImmutableRunSourceIndex } = await moduleAt("sourceIndex");
+  const { parseBlockId, parseInlineContentId } = await server.ssrLoadModule("/src/domain/index.ts");
+  const tree = identity();
+  const stable = (n) => `eccc0000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
+  const rootId = parseBlockId(stable(1));
+  const other = parseBlockId(stable(2));
+  const textId = parseInlineContentId(stable(3));
+  const origin = (id) => ({ kind: "human", id });
+  const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const factory = createAutomergeImmutableRunCarrierFactory({ encode: (value) => value, decode: (value) => value }, { compare, comparePrimary: compare }, { purePositionDecoder: true });
+  const base = factory.create(rootId);
+  base.applyChange({
+    context: { actorId: "initial", effectId: "create" },
+    placements: [{ blockId: other, placement: { depth: 1, position: "p" } }],
+    inlineContents: [{ inlineContentId: textId, blockId: rootId }],
+    payloads: [{ kind: "replace-text", inlineContentId: textId, mediaType: "text/plain", text: "ab", origin: origin("base") }],
+  });
+  const seed = base.encode();
+  const insert = (offset, text, id) => ({ kind: "insert-text", inlineContentId: textId, offset, text, origin: origin(id) });
+
+  function observe(carrier) {
+    const before = carrier.projectEditorPayload(textId);
+    const revision = carrier.readOrdinaryTextRange(textId, 0, 0).revision;
+    const native = Reflect.get(carrier, "native");
+    const publish = native.publish;
+    const activate = native.activate;
+    const visit = ImmutableRunSourceIndex.prototype.visit;
+    const build = ImmutableRunSourceIndex.prototype.build;
+    let maxBuild = 0;
+    let visits = 0;
+    let activations = 0;
+    let facts;
+    native.publish = function (command) {
+      facts = { entries: command.entries.length, manifestBytes: Buffer.byteLength(command.manifest.canonical), structural: command.nativeDelta.structural.length, descriptors: command.nativeDelta.descriptors.length };
+      return publish.call(this, command);
+    };
+    native.activate = function () {
+      activations++;
+      return activate.call(this);
+    };
+    ImmutableRunSourceIndex.prototype.visit = function (...args) {
+      visits++;
+      return visit.apply(this, args);
+    };
+    ImmutableRunSourceIndex.prototype.build = function (units, start, end) {
+      maxBuild = Math.max(maxBuild, end - start);
+      return build.call(this, units, start, end);
+    };
+    try {
+      carrier.applyOrdinaryChange({ context: { actorId: "following", effectId: "edit" }, payloads: [insert(0, "!", "following")] }, revision);
+    } finally {
+      native.publish = publish;
+      native.activate = activate;
+      ImmutableRunSourceIndex.prototype.visit = visit;
+      ImmutableRunSourceIndex.prototype.build = build;
+    }
+    assert(facts);
+    assert.equal(activations, 0);
+    assert.equal(maxBuild, 1);
+    const expected = { ...before, text: `!${before.text}`, spans: [{ text: "!", origin: origin("following") }, ...before.spans] };
+    assert.deepEqual(carrier.projectEditorPayload(textId), expected);
+    assert.deepEqual(factory.load(carrier.encode()).projectEditorPayload(textId), expected);
+    return { ...facts, activations, visits, maxBuild };
+  }
+
+  const merge = (branches) => A.save(branches.map((encoded) => A.load(encoded)).reduce((left, right) => A.merge(left, right)));
+  emit({ type: "header", tree, node: process.version, complete: false });
+  for (const size of [2, 8, 24]) {
+    const branches = [];
+    for (let index = 0; index < size; index++) {
+      const fork = factory.load(seed);
+      const id = `peer-${index}`;
+      fork.applyChange({ context: { actorId: id, effectId: "branch" }, payloads: [insert(1, "X", id)] });
+      branches.push(fork.encode());
+    }
+    const staged = merge(branches);
+    assert.equal(A.getHeads(A.load(staged)).length, size);
+    const carrier = factory.load(staged);
+    const payload = carrier.projectEditorPayload(textId);
+    assert.equal(payload.text, `a${"X".repeat(size)}b`);
+    assert.equal(new Set(payload.spans.map((span) => span.origin.id)).size, size + 1);
+    assert.deepEqual(factory.load(merge([...branches].reverse())).projectEditorPayload(textId), payload);
+    assert.equal(A.getHeads(A.load(carrier.encode())).length, 1);
+    emit({ type: "fan-in", size, ...observe(carrier) });
+  }
+  for (const kind of ["effects", "unrelated-liveness"]) {
+    for (const size of [0, 24, 96]) {
+      const carrier = factory.load(seed);
+      for (let index = 0; index < size; index++) {
+        carrier.applyChange({ context: { actorId: "unrelated", effectId: String(index) }, ...(kind === "effects" ? {} : { placements: [{ blockId: other, placement: { depth: 1, position: `p${index}` } }] }) });
+      }
+      emit({ type: kind, size, ...observe(carrier) });
+    }
+  }
+  assert.equal(identity(), tree);
+  emit({ type: "complete", complete: true, semanticsVerified: true });
+} finally {
+  await server.close();
+}
