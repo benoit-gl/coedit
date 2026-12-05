@@ -1,0 +1,35 @@
+from pathlib import Path
+
+
+source = Path("scripts/step3-immutable-runs.mjs").read_text()
+target = Path(__file__).with_name("phase-harness.mjs")
+
+
+def replace(old, new):
+    global source
+    if source.count(old) != 1:
+        raise ValueError(f"Expected one occurrence of {old!r}")
+    source = source.replace(old, new)
+
+
+replace('import { existsSync } from "node:fs";', 'import { appendFileSync, existsSync } from "node:fs";')
+replace('import { performance } from "node:perf_hooks";',
+        'import { performance } from "node:perf_hooks";\nimport { getHeapStatistics } from "node:v8";')
+replace('const time = (label, fn) => {', '''const phase = (event, label, extra = {}) =>
+  appendFileSync(out + ".phases.jsonl", JSON.stringify({
+    event, label, elapsedMs: performance.now(), ...process.memoryUsage(),
+    heapLimit: getHeapStatistics().heap_size_limit, ...extra,
+  }) + "\\n");
+const timedTransition = (label, fn) => {
+  phase("start", label);
+  const result = time(label, fn);
+  phase("end", label, { operationMs: result.ms });
+  return result;
+};
+const time = (label, fn) => {''')
+for label in ("initial-load", "save", "lifecycle-load", "capture", "materialize", "restore", "merge"):
+    replace(f'time("{label}",', f'timedTransition("{label}",')
+replace('const peer = factory.load(life.encode());', '''const peer = timedTransition("peer-load", () => factory.load(life.encode())).result;''')
+replace('const peerBytes = peer.encode(),', '''const peerBytes = timedTransition("peer-save", () => peer.encode()).result,''')
+with target.open("x") as output:
+    output.write(source)
