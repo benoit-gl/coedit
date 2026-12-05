@@ -129,9 +129,9 @@ content-committed source/deletion records, closed command manifests and causal r
 native publication and conflict-union rules, persisted qualification split/merge mappings, History/Range compatibility,
 separate implementation entry checks and rejection conditions.
 
-The design remains unimplemented and unqualified. Its planning merge approves that qualification work, not unit 10
-closure. If neither native route can satisfy the required invariants, implementation must return to planning rather
-than adopt a fork, fallback, resource cap or alternative sequence protocol without a new decision.
+PR 55 landed the shared implementation and the [trie lifecycle checkpoint](evidence/immutable-runs/pr55-lifecycle/README.md).
+The representation design owns the [packed-record follow-up](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
+and its qualification sequence. Merge unit 10 remains open.
 
 ## Qualification obligations after a design is accepted
 
