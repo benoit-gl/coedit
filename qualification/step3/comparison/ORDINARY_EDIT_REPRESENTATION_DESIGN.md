@@ -7,11 +7,12 @@ Step 3 unit 10 will qualify an immutable-run representation through the supporte
 subdocuments and a cross-document commit coordinator are outside this design. The document's Blocks,
 InlineContents, tags, Media Types and attribution requirements remain unchanged.
 
-This is the design/planning change preceding a separate unit 10 implementation PR. It selects a qualification
-representation and its experimental sequence protocol, not a production carrier, structural allocator or Gate
-C Range representation. Implementation and measured eligibility are outstanding. The
-[current negative results](ORDINARY_EDIT_RESULT.md) remain failures. A design merge cannot turn them into
-passes.
+PR 54 landed this shared design. PR 55 landed the immutable-run implementation and the
+[Automerge trie qualification evidence](IMMUTABLE_RUN_RESULTS.md). The trie still exhausts the historical
+experimental heap budget while opening the peer in the [5,000-edit lifecycle](evidence/immutable-runs/pr55-lifecycle/README.md).
+The next unit 10 candidate is [packed Automerge record storage](#automerge-packed-records).
+The [negative results](ORDINARY_EDIT_RESULT.md) and the open eligibility disposition remain part of the comparison.
+Gate B owns carrier and structural allocator selection. Gate C owns the Range representation.
 
 The [assessment](MERGE_10_DESIGN_ASSESSMENT.md) records the source-bound counterexamples and alternatives. The
 user selected the public-API direction after comparing native-library maintenance with a richer internal
@@ -45,10 +46,12 @@ replacement for native text.
 
 ## Private state
 
-The new qualification variant has an explicit layout discriminator, `step3-immutable-runs-v1`. It keeps the
-existing logical Block registry and payload descriptors, with text descriptors naming a fresh payload
-generation. A fixed native namespace stores immutable records, including the metadata appended during ordinary
-editing:
+The bootstrap fixes the native layout discriminator for the life of the document. The landed Automerge trie
+uses `step3-immutable-runs-v1`. The packed qualification variant uses `step3-immutable-runs-packed-v1`.
+Each variant's factory creates its own discriminator and verifies it on load before decoding its record
+namespace. Both keep the logical Block registry and payload descriptors, with text descriptors naming a fresh
+payload generation. A fixed native namespace stores immutable records, including the metadata appended
+during ordinary editing:
 
 ```text
 native document
@@ -394,7 +397,7 @@ instrumentation may observe diagnostics for the pin, but production mutation mus
 
 ### Automerge
 
-Use one genesis-created record namespace in the existing Automerge document. Route a UUID's complete
+The trie layout uses one genesis-created record namespace in the existing Automerge document. Route a UUID's complete
 hexadecimal digits through 32 levels of map keys, with at most 16 child keys at each prefix. Each terminal map
 contains its canonical storage key and scalar `true` marker; a valid UUID has one body. Multiple different
 bodies under that UUID are a rejected state, not a growing valid collision bucket. Record bodies have their
@@ -441,6 +444,80 @@ publishing a ready projection. The implementation must measure conflict growth, 
 cost explicitly. If the pin cannot preserve or expose the required alternatives, or ordinary publication still
 copies/traverses unrelated state, this route fails. The design does not silently fall back to the current
 flat-map representation and call it eligible.
+
+### Automerge packed records
+
+The [packed prototype](evidence/immutable-runs/packed-prototype/REPORT.md) compares physical record storage on
+an exact command tape. Its [5,000-edit continuation](evidence/immutable-runs/packed-h5000/REPORT.md) verifies
+exact records and historical projections after reopen within the recorded experimental heap. The full-carrier
+checkpoint measures a different workload with native publication metadata and coexisting carriers. The follow-up
+qualifies a packed carrier end to end, including the effect of a growing flat native map on ordinary publication.
+
+#### Physical layout and exact identity
+
+Use the packed [layout discriminator](#private-state) and the genesis-created `records` map for immutable
+byte scalars in the existing Automerge document. A pack contains canonical UTF-8 JSON for an array of the
+existing canonical record tuples. Its key is the lowercase SHA-256 digest of those exact bytes. Sort a
+publication's records by UUID and partition that order into packs of 64 records, with any remainder in the final
+pack. Publish every pack in the same native change.
+
+The measured width is an experimental encoding parameter owned by this private layout version, under the
+[capacity policy](../../../docs/CAPACITY_AND_PERFORMANCE_TARGETS.md). A width change requires a new layout ID,
+its own loader, and fresh qualification. Preserve the earlier loader. The width governs pack encoding. Apply
+the existing document and resource-admission rules to commands, including those with one large record.
+Production selection follows Gate B.
+
+Use the [shared record algebra](#versioned-record-algebra-and-equality) for canonical bytes and Refs. During
+load and merge, validate each pack's digest, byte-for-byte canonical encoding, tuple grammar, UUID order and
+width. Inspect all native alternatives for a key, including losing values. Deduplicate byte-identical alternatives
+and exact logical records. Refuse unequal bytes under a pack key or unequal bodies under a record UUID.
+Maintain a derived UUID-to-pack/slot index for exact reads. Resolving a Ref must verify its UUID and commitment
+against the addressed record. Rebuild the index from accepted native state and update it from staged publication
+deltas while the carrier is ready.
+
+#### Native publication and cold validation
+
+Reuse the shared carrier, sequence/index, command preparation, and registry validation. Change the storage seam
+that supplies canonical entries, exact Ref reads and evidence of the native change that authored each entry.
+Use the existing command and readiness rules for genesis, semantic commands, joins and capture metadata.
+Publish all the packs for one command together with its full native metadata delta in one native change.
+Make the prepared lookup and projection updates visible only at the existing accepted-state boundary.
+
+For cold validation, bind each decoded pack write to its actual native change and dependency frontier.
+Audit the fixed pack-map identity and the complete native history. Reject writes replacing or deleting packs,
+and extra or unauthorized writes, even when the final winner looks valid. For a semantic command, compare the
+physical writes with the deterministic packing of its manifest and exact members. Validate the associated
+semantic-root and registry writes against that same change. Reuse the shared recovery, join and retained-capture
+rules before admitting the staged state. Repeated delivery of the same native change is idempotent. Exact record
+equality alone does not establish native command provenance.
+
+Ordinary publication uses prepared packs and exact keys. Enumeration, conflict reconciliation, index rebuilds,
+and historical replay belong to the explicit load, merge or recovery paths. Exercise native copying as well as
+adapter counters. A flat map can copy unrelated keys during native publication even when the authored delta is
+small. This is an early rejection test for the packed route.
+
+#### Packed qualification sequence
+
+1. **Qualify storage and native publication first.** Use the packed tape and the landed trie controls wherever
+   they support a matched comparison. Exercise exact and malformed pack reads, duplicate delivery, concurrent
+   alternatives, UUID and digest conflicts, hidden rewrites, and multi-pack command atomicity. Measure copied
+   map width and native publication work as unrelated packs and prior history grow with a fixed ordinary command.
+   Include the ordinary command's metadata writes in the probe and exercise representative large records separately.
+   Use the [packed profile](IMMUTABLE_RUN_PROFILE.md#packed-qualification-profile) to bind the native evidence.
+   Advance to carrier integration only after verifying the storage invariants and finding a native publication
+   path with evidence of localized work.
+2. **Exercise the integrated 500-edit lifecycle.** Use the packed profile with the landed lifecycle fixture
+   and shared oracles via normal carrier and editor entry points. Verify exact text, Origin, command provenance,
+   atomic mixed writes, save/reopen, capture/materialize/restore, peer load, inbound merge and following edits.
+   Reuse the semantic and mixed-workload suites, including divergence, invalid input and failure recovery. Repeat
+   the publication observations on the integrated path. Keep the trie available for paired evidence and reopen checks.
+3. **Repeat the lifecycle at 5,000 edits after the smaller case passes.** Use the packed profile's long-history
+   case with the same carrier lifetimes and final semantic oracle. Apply the shared
+   [required evidence](#required-evidence-and-costs) to the packed variant before closing unit 10.
+
+If the packed route fails the ordinary-work invariant or the representative lifecycle remains unresolved,
+record the disposition and return to the unit 10 planning gate before changing the layout or evaluation scope.
+The work order and exit gate are in the [scaffolding plan](../../../SCAFFOLDING_PLAN.md).
 
 ## Derived index and publication
 
@@ -607,14 +684,15 @@ portable encoding remain Step 6/Gate C work.
 
 ## Compatibility and implementation sequence
 
-Keep the current snapshot, targeted and incremental variants and their negative probes. The new layout is an
-explicit qualification variant, never an implicit reinterpretation of old native bytes. Existing loaders
-continue to read their own encodings. Compare variants from the same logical genesis; record different native
-layout IDs and fresh private identities. Reopening or restoring an old qualification capture uses its original
-variant. This design promises no cross-layout cursor migration and freezes no `.coedit` format. Future
-production migration belongs to its owning step.
+Keep the current snapshot, targeted, incremental and trie variants and their negative probes. Use each layout's own
+loader for existing native bytes and its own state when reopening or restoring an old qualification capture.
+Refuse native merges across layout IDs. Compare variants from the same logical genesis with fresh private identities.
+Use cursors within their original layouts. Production migration and `.coedit` format selection belong to later steps.
 
-After this planning change lands, the separate unit 10 implementation proceeds in this order:
+PR 55 followed the initial unit 10 sequence below. The next planning merge enables the separate
+[packed qualification sequence](#packed-qualification-sequence) on that foundation.
+
+### Initial qualification sequence
 
 1. Implement canonical record/hash, manifest, causal-root/v2 evidence and transition fixtures, the reference
    sequence model and native record primitives. First exercise same-UUID equal/different bodies, forced

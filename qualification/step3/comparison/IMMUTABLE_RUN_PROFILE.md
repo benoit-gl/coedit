@@ -2,7 +2,7 @@
 
 ## Status and ownership
 
-This profile characterizes the qualification-private `step3-immutable-runs-v1` Automerge layout.
+The default runner characterizes the qualification-private `step3-immutable-runs-v1` Automerge trie layout.
 The [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) owns the mechanism;
 [verification sections 6.5–6.6](../../../docs/MVP_VERIFICATION_PLAN.md#65-convergence-atomicity-range-feasibility-and-growth)
 own the experimental workloads and mandatory ordinary-edit criterion.
@@ -132,3 +132,37 @@ A zero recognized event count fails a requested trace rather than silently claim
 These selected counters, even with exact post-publication verification, do not prove bounded publication work,
 carrier eligibility or a carrier-selection decision.
 Existing negative diagnostics remain applicable.
+
+## Packed qualification profile
+
+The follow-up adds `--layout packed` to both existing runners. Keep the trie as the default. The selector
+binds the run to the [packed layout ID and width](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
+from the representation design. Record both in every header and fail incomplete if the selected factory or
+publisher reports different settings. Reuse the fixture authoring, timing boundaries, and text/Origin oracle
+above. The packed [qualification sequence](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#packed-qualification-sequence)
+owns work order and disposition.
+
+On the native runner, add `--dimension unrelated-packs` and `--dimension target-history` for the packed route.
+The sizes count unrelated commands at fixed target history or prior alternating edits at fixed unrelated state,
+respectively. Use the same one-unit ordinary edit and equivalent target text and Origin across each pair.
+Report the observed pack counts, map widths and metadata shape. Use the existing call and memory trace modes
+on the actual packed native publication path, including the ordinary command's metadata writes. Record the
+copied map widths independently of operations authored. Bind both traces to the same runtime sources, pinned
+native binary, and effective fixture profile. Include exact save/reopen observations once the full factory is
+available. Keep unobserved native copying or a missing trace explicit in the disposition.
+
+The resulting runner interface uses these commands from the repository root. Keep each output path fresh.
+
+```text
+npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode calls --sizes 4,32 --out PATH
+npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode memory --sizes 4,32 --out PATH
+npm run step3:native-publication -- --layout packed --dimension target-history --mode calls --sizes 4,32 --out PATH
+npm run step3:native-publication -- --layout packed --dimension target-history --mode memory --sizes 4,32 --out PATH
+npm run step3:immutable-runs -- --layout packed --case same-gap-history-500 --out PATH.jsonl
+npm run step3:immutable-runs -- --layout packed --case same-gap-history-5000 --out PATH.jsonl
+```
+
+These sizes seed qualification measurements. Expand them when a decision-relevant growth question remains.
+For the long lifecycle case, match the [checkpoint workload and heap](evidence/immutable-runs/pr55-lifecycle/README.md#source-and-method).
+If the exact input tape is unavailable, regenerate the logical workload and record the new fixture binding.
+Preserve process exit, phase completion, memory and the final oracle status, including on failure.

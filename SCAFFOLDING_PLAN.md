@@ -326,19 +326,14 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
    carrier selection. It builds on the landed qualification fixtures and may proceed alongside unit 10 when independent.
 
 10. **Production-compatible ordinary-edit eligibility.** The [ordinary-edit investigation](qualification/step3/comparison/ORDINARY_EDIT_RESULT.md)
-    found that neither current unrestricted representation passes the mandatory no-whole-document-work criterion.
-    Establish a production-compatible path and qualify its native and adapter work, semantics, atomicity, fallback and
-    representative lifecycle behavior against that criterion. Land the separate
-    [public-API representation design](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md) before its
-    implementation PR. It defines a qualification-private immutable-run sequence and indexed native record storage
-    within one native document per candidate, without native-library changes or fork maintenance. First test the native
-    primitives and sequence/index model; integrate only surviving routes and qualify each carrier/layout pair. Retain
-    failed routes and the existing negative results. The design does not select a carrier, structural allocator, final
-    Range lineage or a production resource limit. If its scoped implementation requires another material choice or a
-    revised unit split, return to planning before implementing through that choice.
-    Close this unit only when an exercised path meets the mandatory
-    criterion or a separately approved plan records a different authorized disposition; an inconclusive result or green
-    timing alone is not a pass. This unit does not select the carrier or relax the criterion.
+    found disqualifying whole-document work in the unrestricted representations. PR 54 landed the shared
+    [public-API representation design](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md), and PR 55
+    landed the immutable-run implementation and trie checkpoint with unresolved long-history lifecycle evidence.
+    Land the [packed Automerge layout plan](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
+    before the separate implementation PR. Follow its qualification sequence and preserve the earlier results.
+    Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
+    atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
+    Another material design choice or change in unit scope requires a return to planning before implementation.
 
 11. **Final comparative qualification record.** After units 8-10 and their prerequisites land, run the common suites and
     all selectable carrier and allocator candidates against the final implementation revision under one recorded
