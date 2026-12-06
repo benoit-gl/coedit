@@ -10,7 +10,8 @@ InlineContents, tags, Media Types and attribution requirements remain unchanged.
 PR 54 landed this shared design. PR 55 landed the immutable-run implementation and the
 [Automerge trie qualification evidence](IMMUTABLE_RUN_RESULTS.md). The trie still exhausts the historical
 experimental heap budget while opening the peer in the [5,000-edit lifecycle](evidence/immutable-runs/pr55-lifecycle/README.md).
-The next unit 10 candidate is [packed Automerge record storage](#automerge-packed-records).
+PR 56 defined [packed Automerge record storage](#automerge-packed-records). Its
+[publication checkpoint](evidence/immutable-runs/packed-publication/README.md) rejects the flat map at the first gate.
 The [negative results](ORDINARY_EDIT_RESULT.md) and the open eligibility disposition remain part of the comparison.
 Gate B owns carrier and structural allocator selection. Gate C owns the Range representation.
 
@@ -689,7 +690,7 @@ loader for existing native bytes and its own state when reopening or restoring a
 Refuse native merges across layout IDs. Compare variants from the same logical genesis with fresh private identities.
 Use cursors within their original layouts. Production migration and `.coedit` format selection belong to later steps.
 
-PR 55 followed the initial unit 10 sequence below. The next planning merge enables the separate
+PR 55 followed the initial unit 10 sequence below. PR 56 approved the separate
 [packed qualification sequence](#packed-qualification-sequence) on that foundation.
 
 ### Initial qualification sequence

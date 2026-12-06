@@ -130,8 +130,8 @@ native publication and conflict-union rules, persisted qualification split/merge
 separate implementation entry checks and rejection conditions.
 
 PR 55 landed the shared implementation and the [trie lifecycle checkpoint](evidence/immutable-runs/pr55-lifecycle/README.md).
-The representation design owns the [packed-record follow-up](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
-and its qualification sequence. Merge unit 10 remains open.
+The representation design owns the [packed-record plan](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records).
+Its [publication checkpoint](evidence/immutable-runs/packed-publication/README.md) returns unit 10 to planning.
 
 ## Qualification obligations after a design is accepted
 

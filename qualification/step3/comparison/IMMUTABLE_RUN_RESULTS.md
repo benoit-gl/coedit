@@ -500,3 +500,9 @@ The checkpoint also records warm adapter work after varied fan-in, liveness, and
 native call trace after four or 128 unrelated commands. The corresponding larger native memory trace was
 stopped before its publication marker. The recorded full-carrier lifecycle remains incomplete at 5,000 edits,
 so the bounded ordinary-work observations leave Merge 10 eligibility open.
+
+## Packed native publication checkpoint
+
+The [native publication checkpoint](evidence/immutable-runs/packed-publication/README.md) records the first gate
+of the PR 56 plan. One ordinary command copies the existing flat pack map as unrelated state grows.
+The layout fails the ordinary-work criterion. Its integrated lifecycle stages did not proceed.

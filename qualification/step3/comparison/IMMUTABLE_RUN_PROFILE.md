@@ -97,10 +97,12 @@ npm run step3:native-publication -- --mode memory --sizes 4,32 --out step3-evide
 Create the parent output directory first; each run refuses an existing output directory.
 The smoke mode defaults to zero/one unrelated commands and exercises capture, publication and verification without
 native tracing.
-The call and memory modes default to four/32 unrelated commands, using separate processes with V8's
-`--liftoff-only --trace-wasm` or `--liftoff-only --trace-wasm-memory` flags fixed at startup.
-Before loading the native module, the traced worker uses Node's private stdout-handle `setBlocking` hook
-so native V8 output and synchronous markers cannot lose bytes or fail when the output pipe fills.
+The call and memory modes default to four/32 unrelated commands, each in a separate process with
+`--liftoff-only --trace-wasm` fixed at startup. Memory mode also sets `--trace-wasm-memory`.
+Two named, empty WASM functions bracket the publication. V8 emits their calls and returns in the same
+stream as the measured events. The counter excludes the boundary functions and requires both to return.
+Smoke mode uses text markers. Before loading the native module, the traced worker uses Node's private
+stdout-handle `setBlocking` hook to keep trace output intact when the pipe fills.
 This diagnostic-only runtime dependency is checked explicitly; an unsupported runtime fails without a complete result.
 The counts are diagnostic instruction events; traced execution is unsuitable for latency measurement.
 Run native diagnostics separately from timed profiles to avoid contention.
@@ -135,14 +137,16 @@ Existing negative diagnostics remain applicable.
 
 ## Packed qualification profile
 
-The follow-up adds `--layout packed` to both existing runners. Keep the trie as the default. The selector
-binds the run to the [packed layout ID and width](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
+The native publication runner accepts `--layout packed`. Both runners default to the trie. The lifecycle
+runner refuses a requested packed run before creating output because the
+[publication checkpoint](evidence/immutable-runs/packed-publication/README.md) recorded a failure at its entry gate.
+The native selector binds the run to the [packed layout ID and width](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
 from the representation design. Record both in every header and fail incomplete if the selected factory or
 publisher reports different settings. Reuse the fixture authoring, timing boundaries, and text/Origin oracle
 above. The packed [qualification sequence](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#packed-qualification-sequence)
 owns work order and disposition.
 
-On the native runner, add `--dimension unrelated-packs` and `--dimension target-history` for the packed route.
+The packed native runner accepts `--dimension unrelated-packs` and `--dimension target-history`.
 The sizes count unrelated commands at fixed target history or prior alternating edits at fixed unrelated state,
 respectively. Use the same one-unit ordinary edit and equivalent target text and Origin across each pair.
 Report the observed pack counts, map widths and metadata shape. Use the existing call and memory trace modes
@@ -154,15 +158,15 @@ available. Keep unobserved native copying or a missing trace explicit in the dis
 The resulting runner interface uses these commands from the repository root. Keep each output path fresh.
 
 ```text
-npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode calls --sizes 4,32 --out PATH
-npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode memory --sizes 4,32 --out PATH
-npm run step3:native-publication -- --layout packed --dimension target-history --mode calls --sizes 4,32 --out PATH
-npm run step3:native-publication -- --layout packed --dimension target-history --mode memory --sizes 4,32 --out PATH
-npm run step3:immutable-runs -- --layout packed --case same-gap-history-500 --out PATH.jsonl
-npm run step3:immutable-runs -- --layout packed --case same-gap-history-5000 --out PATH.jsonl
+npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode calls --out U_CALLS
+npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode memory --fixtures U_CALLS --out U_MEM
+npm run step3:native-publication -- --layout packed --dimension target-history --mode calls --out T_CALLS
+npm run step3:native-publication -- --layout packed --dimension target-history --mode memory --fixtures T_CALLS --out T_MEM
 ```
 
-These sizes seed qualification measurements. Expand them when a decision-relevant growth question remains.
-For the long lifecycle case, match the [checkpoint workload and heap](evidence/immutable-runs/pr55-lifecycle/README.md#source-and-method).
+The default sizes of four and 32 seed qualification measurements. Use each call run’s fixtures for its memory
+run to replay the same native bytes and command. Expand sizes when a decision-relevant growth question remains.
+For the gated lifecycle, the design specifies the
+[checkpoint workload and heap](evidence/immutable-runs/pr55-lifecycle/README.md#source-and-method).
 If the exact input tape is unavailable, regenerate the logical workload and record the new fixture binding.
 Preserve process exit, phase completion, memory and the final oracle status, including on failure.

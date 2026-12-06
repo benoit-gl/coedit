@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import os from "node:os";
 import { performance } from "node:perf_hooks";
 import { TextEncoder } from "node:util";
+import { readImmutableRunLayout } from "./step3-immutable-run-layout.mjs";
 const av = process.argv.slice(2),
   opt = (n, d) => {
     let i = av.indexOf(n);
@@ -20,6 +21,11 @@ const av = process.argv.slice(2),
 const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(opt("--root", resolve(here, ".."))),
   out = opt("--out");
+const layout = readImmutableRunLayout(av);
+if (layout === "packed")
+  throw Error(
+    "Packed lifecycle unavailable: this layout has no integrated carrier factory.",
+  );
 if (!out) throw Error("--out required");
 if (existsSync(out)) throw Error("refusing to overwrite " + out);
 const B = {
@@ -326,6 +332,7 @@ try {
     environment: env,
     runNote: opt("--note", null),
     configuration: {
+      layout,
       warmups: WARMUPS,
       samples: SAMPLES,
       cases,

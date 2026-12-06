@@ -329,8 +329,10 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     found disqualifying whole-document work in the unrestricted representations. PR 54 landed the shared
     [public-API representation design](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md), and PR 55
     landed the immutable-run implementation and trie checkpoint with unresolved long-history lifecycle evidence.
-    Land the [packed Automerge layout plan](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
-    before the separate implementation PR. Follow its qualification sequence and preserve the earlier results.
+    PR 56 landed the [packed Automerge layout plan](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records).
+    Its [publication checkpoint](qualification/step3/comparison/evidence/immutable-runs/packed-publication/README.md)
+    rejects the flat packed map at the native-work gate. Return to unit 10 planning for a separately approved
+    route or disposition before further carrier integration.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
     Another material design choice or change in unit scope requires a return to planning before implementation.
