@@ -372,6 +372,32 @@ serialized-state growth, and supported garbage collection/compaction. Repeat cri
 reload/compaction. Deliberately slow persistence and replica delivery in browser tests; local typing must remain
 responsive.
 
+#### Paced typing and correction
+
+In mounted Chromium, repeat a deterministic typing burst that includes Backspace, forward Delete, keyboard selection,
+typing over that selection and retyping. Reuse the [editor workload cases](../qualification/step3/comparison/editorWorkloads.browser.test.ts)
+and their text/publication checks. Drive a recorded key sequence against one live editor per burst. Give inputs
+absolute deadlines on a monotonic clock independent of completion of the preceding edit. Start with experimental
+inter-key intervals of 80 and 60 ms. Record scheduled and actual input times, burst length, warm-ups, repetitions,
+browser refresh rate and machine profile. Repeat with delayed persistence and replica delivery. Verify exact final
+editor and carrier text and Origin against an independent expected edit sequence.
+
+For each editing key, correlate its sequence number with browser keydown, synchronous canonical publication, the
+updated editor DOM and the first frame observation containing the corresponding revision. State the frame signal and
+clock alignment. A requestAnimationFrame callback is a pre-paint proxy. Physical keypress-to-display claims require
+independent input and display instrumentation. Track issued, received, published and frame-observed revisions over
+time, including revisions superseded between frames. Count scheduled edits still awaiting issue as driver backlog.
+Report missed deadlines, maximum backlog and time to drain
+after the last scheduled key so delays in the input driver or editor remain visible.
+
+Report nearest-rank p90 and p99 by operation and cadence, with raw samples, sample counts and omitted or coalesced
+observations. If missing or superseded samples could change a percentile, report it as bounded or inconclusive.
+Collect enough repeated bursts to support each reported tail and label sparse groups inconclusive.
+Compare the browser keydown-to-frame observations with experimental p90 of 50 ms and p99 of 75 ms and examine
+whether backlog grows across the burst. This section owns these workload and feedback targets. Step 3 may revise,
+promote or retire them after representative measurements. They have no effect on correctness CI or admission. The
+canonical round-trip calibration above has a different endpoint.
+
 ### 6.7 Structural carrier qualification
 
 Run the complete structural suite in `STRUCTURAL_CARRIER_MODEL.md` against both candidates. This section records the
