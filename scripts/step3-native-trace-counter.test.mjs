@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { URL } from "node:url";
 import { describe, expect, it } from "vitest";
 import { packedBindingLocation } from "./step3-native-publication-packed.mjs";
 import { createTraceCounter } from "./step3-native-trace-counter.mjs";
@@ -51,6 +53,75 @@ describe("native publication trace interval", () => {
     counter.consume("TRACE_END first");
     expect(() => counter.consume("TRACE_BEGIN second")).toThrow("second");
     expect(() => counter.consume("TRACE_END first")).toThrow("mismatched");
+  });
+  it("excludes both marker calls from a real V8 function and memory trace", () => {
+    const interval = new URL(
+      "./step3-native-trace-interval.mjs",
+      import.meta.url,
+    ).href;
+    const source = `
+      import { withinNativeTrace } from ${JSON.stringify(interval)};
+      // One function exported as touch() loads i32 at address zero.
+      const bytes = [0,97,115,109,1,0,0,0,1,5,1,96,0,1,127,3,2,1,0,5,3,1,0,1,
+        7,9,1,5,116,111,117,99,104,0,0,10,9,1,7,0,65,0,40,2,0,11];
+      const { touch } = new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array(bytes))).exports;
+      touch();
+      withinNativeTrace("native-sample-2", touch);
+      touch();
+    `;
+    const stdout = execFileSync(
+      process.execPath,
+      [
+        "--liftoff-only",
+        "--trace-wasm",
+        "--trace-wasm-memory",
+        "--input-type=module",
+        "-e",
+        source,
+      ],
+      { encoding: "utf8" },
+    );
+    const counter = createTraceCounter("wasm");
+    for (const line of stdout.split(/\r?\n/)) counter.consume(line);
+    expect(counter.finish()).toMatchObject({
+      label: "native-sample-2",
+      calls: 1,
+      loads: 1,
+      stores: 0,
+      complete: true,
+    });
+  });
+
+  it("refuses text boundaries in a native trace and checks both sentinel bodies and labels", () => {
+    const counter = createTraceCounter("wasm");
+    const entry = (index, direction, label) =>
+      `   1: ~wasm-function[${index}] "coedit_native_trace_${direction}_${label}" {`;
+    expect(() => counter.consume("TRACE_BEGIN fake")).toThrow(
+      "unexpected text",
+    );
+    expect(() => counter.consume(entry(1, "begin", "test"))).toThrow(
+      "invalid WASM",
+    );
+    counter.consume(entry(0, "begin", "test"));
+    expect(() => counter.consume(entry(0, "begin", "test"))).toThrow(
+      "incomplete WASM",
+    );
+    counter.consume("   1: }");
+    expect(() => counter.consume(entry(0, "begin", "test"))).toThrow("nested");
+    expect(() => counter.consume(entry(1, "end", "other"))).toThrow(
+      "mismatched",
+    );
+    counter.consume(entry(1, "end", "test"));
+    expect(() => counter.finish()).toThrow("incomplete");
+    counter.consume("   1: }");
+    expect(counter.finish()).toMatchObject({
+      complete: true,
+      calls: 0,
+      lines: 0,
+    });
+    expect(() => counter.consume(entry(1, "end", "test"))).toThrow(
+      "mismatched",
+    );
   });
 });
 

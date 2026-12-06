@@ -1,4 +1,5 @@
 /** Diagnostic adapter for the packed storage gate, driven by genuine prepared trie commands. */
+import { withinNativeTrace } from "./step3-native-trace-interval.mjs";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import * as fs from "node:fs";
@@ -214,9 +215,7 @@ export async function publishPacked(server, fixture, afterPath, observe) {
       ).length,
     };
   }
-  fs.writeSync(1, `TRACE_BEGIN ${label}\n`);
-  const next = publish();
-  fs.writeSync(1, `TRACE_END ${label}\n`);
+  const next = withinNativeTrace(label, publish);
   fs.writeFileSync(afterPath, A.save(next), { flag: "wx" });
 }
 

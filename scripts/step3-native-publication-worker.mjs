@@ -1,4 +1,5 @@
 /** Diagnostic-only phases; reflection never enters the production carrier API. */
+import { withinNativeTrace } from "./step3-native-trace-interval.mjs";
 import assert from "node:assert/strict";
 import {
   createPackedBuilder,
@@ -351,9 +352,7 @@ async function measure(server, fixture, afterPath) {
     }),
   });
   const label = `ordinary-native-publication-${fixture.unrelatedCommands}`;
-  fs.writeSync(1, `TRACE_BEGIN ${label}\n`);
-  document.publish(command);
-  fs.writeSync(1, `TRACE_END ${label}\n`);
+  withinNativeTrace(label, () => document.publish(command));
   fs.writeFileSync(afterPath, document.encode(), { flag: "wx" });
   console.error(
     JSON.stringify({
@@ -397,8 +396,7 @@ function configureTraceOutput() {
   )
     return;
   // V8 writes directly to stdout through native stdio, outside Node's stream
-  // backpressure. A nonblocking pipe can lose native trace bytes as well as
-  // reject synchronous interval markers with EAGAIN. This private Node hook is
+  // backpressure. A nonblocking pipe can lose native trace bytes. This hook is
   // diagnostic-only, checked before any native module is loaded, and never used
   // by a carrier. Unsupported runtimes must fail instead of claiming counts.
   const handle = Reflect.get(process.stdout, "_handle");

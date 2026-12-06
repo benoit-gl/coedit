@@ -25,3 +25,13 @@ jobs:
         run: npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode calls --sizes 4 --out packed-calls
       - name: Replay the same native fixture with memory tracing
         run: npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode memory --sizes 4 --fixtures packed-calls --out packed-memory
+      - name: Show diagnostic details on failure
+        if: failure()
+        shell: pwsh
+        run: |
+          node --liftoff-only --trace-wasm --input-type=module -e "import {withinNativeTrace} from './scripts/step3-native-trace-interval.mjs'; withinNativeTrace('ci', () => {});"
+          Get-ChildItem packed-* -Directory | ForEach-Object {
+            Get-ChildItem $_.FullName -Filter '*.stderr.log' | ForEach-Object { Get-Content $_.FullName -Tail 25 }
+            $journal = Join-Path $_.FullName results.jsonl
+            if (Test-Path $journal) { Get-Content $journal -Tail 1 }
+          }

@@ -93,8 +93,9 @@ const flags =
   mode === "calls"
     ? ["--liftoff-only", "--trace-wasm"]
     : mode === "memory"
-      ? ["--liftoff-only", "--trace-wasm-memory"]
+      ? ["--liftoff-only", "--trace-wasm", "--trace-wasm-memory"]
       : [];
+const traceBoundary = mode === "smoke" ? "text" : "wasm";
 const identity = sourceIdentity();
 record({
   phase: "start",
@@ -119,6 +120,7 @@ record({
       }
     : {}),
   flags,
+  traceBoundary,
   sourceManifest: identity,
   runtime: {
     node: process.version,
@@ -152,7 +154,7 @@ const fixtureDigest = (path) =>
   createHash("sha256").update(readFileSync(path)).digest("hex");
 async function run(phase, size, fixture, after, fixtureSha256) {
   const measured = phase === "measure";
-  const counter = measured ? createTraceCounter() : null;
+  const counter = measured ? createTraceCounter(traceBoundary) : null;
   activeCounter = counter;
   const phaseFlags = measured ? flags : [];
   record({
@@ -208,7 +210,11 @@ async function run(phase, size, fixture, after, fixtureSha256) {
           ),
     );
   });
-  await closed;
+  try {
+    await closed;
+  } catch (error) {
+    throw parserError ?? error;
+  }
   if (parserError) throw parserError;
   if (
     packed &&
@@ -217,12 +223,14 @@ async function run(phase, size, fixture, after, fixtureSha256) {
   )
     throw new Error("missing packed native publication observation");
   const counts = counter?.finish();
+  const expectedLabel = packed
+    ? packedLabel(dimension, size)
+    : `ordinary-native-publication-${size}`;
   if (
-    packed &&
     (measured || phase === "copies") &&
-    (counts ?? observation).label !== packedLabel(dimension, size)
+    (counts ?? observation).label !== expectedLabel
   )
-    throw new Error("wrong packed trace or observation label");
+    throw new Error("wrong native trace or observation label");
   if (fixtureSha256 && fixtureSha256 !== fixtureDigest(fixture))
     throw new Error("fixture changed during run");
   if (mode === "calls" && measured && counts.calls === 0)

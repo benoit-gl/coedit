@@ -97,10 +97,12 @@ npm run step3:native-publication -- --mode memory --sizes 4,32 --out step3-evide
 Create the parent output directory first; each run refuses an existing output directory.
 The smoke mode defaults to zero/one unrelated commands and exercises capture, publication and verification without
 native tracing.
-The call and memory modes default to four/32 unrelated commands, using separate processes with V8's
-`--liftoff-only --trace-wasm` or `--liftoff-only --trace-wasm-memory` flags fixed at startup.
-Before loading the native module, the traced worker uses Node's private stdout-handle `setBlocking` hook
-so native V8 output and synchronous markers cannot lose bytes or fail when the output pipe fills.
+The call and memory modes default to four/32 unrelated commands, each in a separate process with
+`--liftoff-only --trace-wasm` fixed at startup. Memory mode also sets `--trace-wasm-memory`.
+Two named, empty WASM functions bracket the publication. V8 emits their calls and returns in the same
+stream as the measured events. The counter excludes the boundary functions and requires both to return.
+Smoke mode uses text markers. Before loading the native module, the traced worker uses Node's private
+stdout-handle `setBlocking` hook to keep trace output intact when the pipe fills.
 This diagnostic-only runtime dependency is checked explicitly; an unsupported runtime fails without a complete result.
 The counts are diagnostic instruction events; traced execution is unsuitable for latency measurement.
 Run native diagnostics separately from timed profiles to avoid contention.

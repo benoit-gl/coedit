@@ -1,6 +1,13 @@
-/** Streaming V8 diagnostic counter; no trace text is retained. */
+import { markerPrefix } from "./step3-native-trace-interval.mjs";
+
+const markerCall = new RegExp(
+  `^\\s*1:\\s+[~ ]*wasm-function\\[([01])\\] "${markerPrefix}(begin|end)_([a-z0-9-]+)" \\{\\s*$`,
+);
 /** Counts exactly one marked interval, retaining partial counts on failure. */
-export function createTraceCounter() {
+export function createTraceCounter(boundary = "text") {
+  if (!["text", "wasm"].includes(boundary))
+    throw new Error("unknown trace boundary mode");
+  let pendingReturn;
   let active = false;
   let label = null;
   let complete = false;
@@ -17,19 +24,46 @@ export function createTraceCounter() {
       .slice(0, 20);
   return {
     consume(line) {
-      const begin = /^TRACE_BEGIN (\S+)$/.exec(line);
-      if (begin) {
-        if (label !== null) throw new Error("second or nested TRACE_BEGIN");
-        active = true;
-        label = begin[1];
+      // Discard both the entry and return of each empty sentinel. Requiring
+      // its matching top-level return also detects truncation of the end marker.
+      if (pendingReturn) {
+        if (!/^\s*1:\s*\}\s*$/.test(line))
+          throw new Error("incomplete WASM trace marker function");
+        active = pendingReturn === "begin";
+        complete = pendingReturn === "end";
+        pendingReturn = undefined;
         return;
       }
-      const end = /^TRACE_END (\S+)$/.exec(line);
-      if (end) {
-        if (!active || end[1] !== label)
+      let direction;
+      let markedLabel;
+      if (line.includes(markerPrefix)) {
+        const match = markerCall.exec(line);
+        if (
+          boundary !== "wasm" ||
+          !match ||
+          match[1] !== (match[2] === "begin" ? "0" : "1")
+        )
+          throw new Error("invalid WASM trace boundary");
+        [, , direction, markedLabel] = match;
+      } else if (line.startsWith("TRACE_")) {
+        const match = /^TRACE_(BEGIN|END) (\S+)$/.exec(line);
+        if (boundary !== "text" || !match)
+          throw new Error("unexpected text trace boundary");
+        direction = match[1].toLowerCase();
+        markedLabel = match[2];
+      }
+      if (direction) {
+        if (direction === "begin") {
+          if (label !== null) throw new Error("second or nested TRACE_BEGIN");
+          label = markedLabel;
+        } else if (!active || markedLabel !== label) {
           throw new Error("mismatched TRACE_END");
-        active = false;
-        complete = true;
+        }
+        if (boundary === "wasm") pendingReturn = direction;
+        else {
+          active = direction === "begin";
+          complete = direction === "end";
+        }
         return;
       }
       if (!active) return;
@@ -82,7 +116,8 @@ export function createTraceCounter() {
       };
     },
     finish() {
-      if (!complete) throw new Error("missing or incomplete trace interval");
+      if (!complete)
+        throw new Error(`missing or incomplete ${boundary} trace interval`);
       return this.snapshot();
     },
   };

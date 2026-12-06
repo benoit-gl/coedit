@@ -24,13 +24,14 @@ The edit, visible target and Origin were equivalent across the four points.
 
 | Dimension       | Prior commands | Pack keys copied | Reopened records | WASM calls | WASM loads | WASM stores |
 | --------------- | -------------: | ---------------: | ---------------: | ---------: | ---------: | ----------: |
-| unrelated-packs |              4 |                6 |               58 |      9,812 |     57,240 |      46,086 |
-| unrelated-packs |             32 |               34 |              338 |     10,256 |     61,261 |      48,600 |
-| target-history  |              4 |                6 |               46 |      9,338 |     55,580 |      44,158 |
-| target-history  |             32 |               34 |              242 |     11,243 |     66,174 |      52,969 |
+| unrelated-packs |              4 |                6 |               58 |     10,266 |     59,489 |      48,191 |
+| unrelated-packs |             32 |               34 |              338 |     11,007 |     66,749 |      53,206 |
+| target-history  |              4 |                6 |               46 |      9,205 |     54,494 |      43,466 |
+| target-history  |             32 |               34 |              242 |     10,212 |     62,168 |      48,667 |
 
 Calls and memory instructions were traced separately on the same saved baseline and command at each point.
-The copy observation and both traces produced the same native change hash. Reopening each traced output reproduced
+At each point, both traces counted the same function entries between the native boundaries. The copy observation
+and both traces produced the same native change hash. Reopening each traced output reproduced
 the trie oracle's complete canonical record set and registry metadata. The shared protocol projected the exact
 target text `seXed` and its original human attribution. This oracle checks physical storage and projection.
 Full carrier activation, closed-command authorization, readiness and editor lifecycle remain outside this checkpoint.
