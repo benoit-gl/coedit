@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { packedBindingLocation } from "./step3-native-publication-packed.mjs";
 import { createTraceCounter } from "./step3-native-trace-counter.mjs";
 
 describe("native publication trace interval", () => {
@@ -51,4 +52,17 @@ describe("native publication trace interval", () => {
     expect(() => counter.consume("TRACE_BEGIN second")).toThrow("second");
     expect(() => counter.consume("TRACE_END first")).toThrow("mismatched");
   });
+});
+
+it("attributes packed copy frames to the pinned binding on Linux and Windows", () => {
+  for (const frame of [
+    "    at assign (/tmp/pin/wasm_bindgen_output/nodejs/automerge_wasm.cjs:2004:32)",
+    String.raw`    at assign (D:\pin\wasm_bindgen_output\nodejs\automerge_wasm.cjs:2004:32)`,
+  ])
+    expect(packedBindingLocation(frame)).toBe("automerge_wasm.cjs:2004:32");
+  expect(
+    packedBindingLocation(
+      "    at assign (/tmp/other/automerge_wasm.cjs:2004:32)",
+    ),
+  ).toBeUndefined();
 });

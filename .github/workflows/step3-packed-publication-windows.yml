@@ -1,0 +1,27 @@
+name: Step 3 packed publication on Windows
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/step3-packed-publication-windows.yml"
+      - "scripts/step3-native-*.mjs"
+      - "scripts/step3-immutable-run-layout.mjs"
+      - "qualification/step3/immutableRuns/packedRecordStore.ts"
+      - "qualification/step3/immutableRuns/nativeDocument.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+permissions:
+  contents: read
+jobs:
+  packed-publication:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run bootstrap
+      - name: Trace the native publication and reopen its result
+        run: npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode calls --sizes 4 --out packed-calls
+      - name: Replay the same native fixture with memory tracing
+        run: npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode memory --sizes 4 --fixtures packed-calls --out packed-memory

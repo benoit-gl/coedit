@@ -24,10 +24,10 @@ The edit, visible target and Origin were equivalent across the four points.
 
 | Dimension       | Prior commands | Pack keys copied | Reopened records | WASM calls | WASM loads | WASM stores |
 | --------------- | -------------: | ---------------: | ---------------: | ---------: | ---------: | ----------: |
-| unrelated-packs |              4 |                6 |               58 |      9,878 |     57,764 |      46,476 |
-| unrelated-packs |             32 |               34 |              338 |      9,974 |     58,739 |      47,217 |
-| target-history  |              4 |                6 |               46 |      9,703 |     56,718 |      45,711 |
-| target-history  |             32 |               34 |              242 |     11,373 |     68,132 |      53,842 |
+| unrelated-packs |              4 |                6 |               58 |      9,812 |     57,240 |      46,086 |
+| unrelated-packs |             32 |               34 |              338 |     10,256 |     61,261 |      48,600 |
+| target-history  |              4 |                6 |               46 |      9,338 |     55,580 |      44,158 |
+| target-history  |             32 |               34 |              242 |     11,243 |     66,174 |      52,969 |
 
 Calls and memory instructions were traced separately on the same saved baseline and command at each point.
 The copy observation and both traces produced the same native change hash. Reopening each traced output reproduced
@@ -58,12 +58,13 @@ results. The call and memory workers share the same inputs and run separately fr
 The archive contains experimental fixtures and counter summaries. Full V8 instruction streams were discarded
 by the [profile's streaming counter](../../../IMMUTABLE_RUN_PROFILE.md#native-publication-diagnostic).
 
-From the repository root, extract the archive into a fresh directory and supply the chosen dimension's extracted
-directory as `--fixtures` in both modes. Each run needs its own new output directory. The
+Extract both dimension directories from the ZIP into a fresh directory named `INPUTS` at the repository root.
+Use your system’s archive utility, such as **Extract All** in Windows File Explorer. From the repository root,
+supply the chosen dimension’s extracted directory as `--fixtures` in both modes. Each run needs its own new output
+directory. The
 [packed native profile](../../../IMMUTABLE_RUN_PROFILE.md#packed-qualification-profile) also describes fixture generation.
 
 ```text
-python -m zipfile -e qualification/step3/comparison/evidence/immutable-runs/packed-publication/native-runs.zip INPUTS
 npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode calls --fixtures INPUTS/unrelated-packs --out NEW_CALLS
 npm run step3:native-publication -- --layout packed --dimension unrelated-packs --mode memory --fixtures INPUTS/unrelated-packs --out NEW_MEMORY
 node qualification/step3/comparison/evidence/immutable-runs/packed-publication/replay-tape.mjs

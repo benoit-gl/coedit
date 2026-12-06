@@ -102,6 +102,14 @@ function observedMaps(doc) {
   return [["document", doc], ...Object.entries(doc)];
 }
 
+/** Extracts the pinned Node WASM binding location from the immediate copy caller. */
+export function packedBindingLocation(caller) {
+  const frame = caller.replaceAll("\\", "/");
+  return /\/wasm_bindgen_output\/nodejs\/(automerge_wasm\.c?js:\d+:\d+)\)?$/u.exec(
+    frame,
+  )?.[1];
+}
+
 function observeCopies(doc, publish) {
   // Index the immutable objects and their widths outside the observed change.
   // A hit attributes an actual successful Object.assign to the source object,
@@ -121,13 +129,10 @@ function observeCopies(doc, publish) {
       if (!map || source === target) continue;
       // Attribute only the immediate caller at the pinned Node WASM import.
       const caller = new Error().stack.split("\n")[2];
-      const binding =
-        /wasm_bindgen_output\/nodejs\/(automerge_wasm\.c?js:\d+:\d+)/.exec(
-          caller,
-        );
+      const binding = packedBindingLocation(caller);
       if (!binding)
         throw new Error(`Unexpected caller copying ${map.name}: ${caller}`);
-      copies.push({ ...map, wasmBinding: binding[1] });
+      copies.push({ ...map, wasmBinding: binding });
     }
     return result;
   };
