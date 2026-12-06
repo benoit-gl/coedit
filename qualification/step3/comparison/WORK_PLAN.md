@@ -33,11 +33,10 @@ experiments and final qualification obligations remain open; failures and inconc
    parallel with unit 10 when the fixtures and dependencies permit. The bounded observations and method are now
    recorded in the [browser/reference results](BROWSER_REFERENCE_RESULTS.md); eligibility and final comparison remain
    separate obligations.
-3. Continue unit 10 from the landed [trie checkpoint](evidence/immutable-runs/pr55-lifecycle/README.md).
-   After the packed layout plan lands, follow the
-   [packed qualification sequence](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#packed-qualification-sequence) in a separate
-   implementation PR. Use the [packed profile](IMMUTABLE_RUN_PROFILE.md#packed-qualification-profile) and record the
-   disposition alongside the [landed results](IMMUTABLE_RUN_RESULTS.md). The scaffolding plan owns the exit gate.
+3. Return unit 10 to planning. The [packed publication checkpoint](evidence/immutable-runs/packed-publication/README.md)
+   records the native-work failure of the PR 56 layout. Its integrated lifecycle stages were gated on locality.
+   Preserve this result alongside the [trie checkpoint](evidence/immutable-runs/pr55-lifecycle/README.md).
+   The scaffolding plan owns the exit gate and the approval of a different route or disposition.
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.

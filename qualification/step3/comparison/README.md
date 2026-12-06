@@ -27,7 +27,8 @@ It does not establish production eligibility or close Gate B. `npm run step3:ord
 headless, lifecycle and native diagnostics; the full runner also preserves the mounted browser observations.
 The [unit 10 assessment](MERGE_10_DESIGN_ASSESSMENT.md) preserves those counterexamples. The
 [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) owns the shared immutable-run protocol and the
-[packed-storage follow-up](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records). The
+[packed layout](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records). Its
+[publication checkpoint](evidence/immutable-runs/packed-publication/README.md) records the native-work rejection. The
 [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

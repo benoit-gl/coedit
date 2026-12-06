@@ -70,15 +70,24 @@ interface ValidatedCommandProvenance {
   readonly outputs: ImmutableRunAuthoredOutputsV1;
 }
 
-interface NativeState extends Record<string, unknown> {
+/** Mutable native cells shared by the trie and packed command writers. */
+export interface ImmutableRunCommandMetadataV1 {
+  /** Authored placements keyed by Block identity. */
+  placements: Record<string, Record<string, boolean>>;
+  /** Owning Block keyed by InlineContent identity. */
+  owners: Record<string, Record<string, boolean>>;
+  /** Payload descriptor keyed by InlineContent identity. */
+  descriptors: Record<string, Record<string, boolean>>;
+  /** Single cell naming the resulting semantic root. */
+  semanticRoot: Record<string, boolean>;
+}
+
+interface NativeState
+  extends Record<string, unknown>, ImmutableRunCommandMetadataV1 {
   layout: Cell;
   lineage: Cell;
   rootBlock: Cell;
-  semanticRoot: Cell;
   records: Record<string, unknown>;
-  placements: Registry;
-  owners: Registry;
-  descriptors: Registry;
   captures: Registry;
 }
 
@@ -120,6 +129,36 @@ export class ImmutableRunNativePublicationError extends Error {
     );
     this.name = "ImmutableRunNativePublicationError";
   }
+}
+
+/**
+ * Prepares the shared native registry and root writes for one semantic command.
+ * Validate the manifest before entering Automerge, then apply the returned
+ * writer in the same native change as the layout-specific record writes.
+ */
+export function prepareImmutableRunCommandMetadataV1(
+  command: Pick<PreparedImmutableRunCommandV1, "manifest" | "nativeDelta">,
+): (draft: ImmutableRunCommandMetadataV1) => void {
+  const effect = command.manifest.record[7];
+  if (effect === null) throw new TypeError("Command effect is missing.");
+  const commandBody = command.manifest.record[10];
+  if (!isCommandBody(commandBody))
+    throw new TypeError("Command manifest body is invalid.");
+  const replacementEffectId =
+    commandBody[0] === "restore" ? undefined : JSON.stringify(effect);
+  return (draft) => {
+    for (const output of command.nativeDelta.structural) {
+      if (output[0] === "placement")
+        draft.placements[output[1]] = cell(output[2]);
+      else if (output[0] === "inline-create")
+        draft.owners[output[1]] = cell(output[2]);
+    }
+    for (const output of command.nativeDelta.descriptors)
+      draft.descriptors[output[1]] = cell(
+        encodeDescriptor(output, replacementEffectId),
+      );
+    draft.semanticRoot = cell(encodeRef(command.manifest.ref));
+  };
 }
 
 /**
@@ -243,13 +282,7 @@ export class AutomergeImmutableRunDocument {
         throw new TypeError("Prepared command repeats a record UUID.");
       pending.set(id, entry.canonical);
     }
-    const effect = command.manifest.record[7];
-    if (effect === null) throw new TypeError("Command effect is missing.");
-    const commandBody = command.manifest.record[10];
-    if (!isCommandBody(commandBody))
-      throw new TypeError("Command manifest body is invalid.");
-    const replacementEffectId =
-      commandBody[0] === "restore" ? undefined : JSON.stringify(effect);
+    const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
     try {
       const next = A.change(
         this.document,
@@ -257,17 +290,7 @@ export class AutomergeImmutableRunDocument {
         (draft) => {
           for (const entry of command.entries)
             appendNativeRecord(draft.records, entry);
-          for (const output of command.nativeDelta.structural) {
-            if (output[0] === "placement")
-              draft.placements[output[1]] = cell(output[2]);
-            else if (output[0] === "inline-create")
-              draft.owners[output[1]] = cell(output[2]);
-          }
-          for (const output of command.nativeDelta.descriptors)
-            draft.descriptors[output[1]] = cell(
-              encodeDescriptor(output, replacementEffectId),
-            );
-          draft.semanticRoot = cell(encodeRef(command.manifest.ref));
+          writeMetadata(draft);
         },
       );
       this.document = next;

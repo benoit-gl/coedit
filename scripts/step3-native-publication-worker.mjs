@@ -1,4 +1,11 @@
 /** Diagnostic-only phases; reflection never enters the production carrier API. */
+import assert from "node:assert/strict";
+import {
+  createPackedBuilder,
+  packedLayout,
+  publishPacked,
+  verifyPacked,
+} from "./step3-native-publication-packed.mjs";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import { Buffer } from "node:buffer";
@@ -82,9 +89,21 @@ export function sourceIdentity() {
     },
   };
 }
-function assertSources(fixture) {
+function assertSources(fixture, layout, dimension, size) {
   if (
-    fixture.schema !== "merge10-native-publication-fixture-v2" ||
+    fixture.schema !==
+      (layout === "packed"
+        ? "merge10-packed-native-publication-fixture-v1"
+        : "merge10-native-publication-fixture-v2") ||
+    fixture.layout !==
+      (layout === "packed" ? packedLayout : "step3-immutable-runs-v1") ||
+    (layout === "packed" &&
+      (fixture.dimension !== dimension ||
+        fixture.size !== size ||
+        fixture.priorTargetEdits !==
+          (dimension === "target-history" ? size : 0))) ||
+    fixture.unrelatedCommands !==
+      (dimension === "unrelated-packs" ? size : 0) ||
     JSON.stringify(fixture.sourceManifest) !== JSON.stringify(sourceIdentity())
   )
     throw new Error("fixture schema or source identity mismatch");
@@ -126,7 +145,7 @@ async function withServer(action) {
     await server.close();
   }
 }
-async function build(server, size, output) {
+async function build(server, size, output, layout, dimension) {
   const { createAutomergeImmutableRunCarrierFactory } =
     await server.ssrLoadModule(
       "/qualification/step3/immutableRuns/automergeCarrier.ts",
@@ -142,6 +161,16 @@ async function build(server, size, output) {
     purePositionDecoder: true,
   });
   const carrier = factory.create(root);
+  const native = Reflect.get(carrier, "native");
+  const originalPublish = native.publish.bind(native);
+  const packed =
+    layout === "packed" ? await createPackedBuilder(server, native) : undefined;
+  if (packed) {
+    native.publish = (command) => {
+      originalPublish(command);
+      packed.append(command);
+    };
+  }
   carrier.applyChange({
     context: { actorId: "probe", effectId: "target-create" },
     placements: [
@@ -158,7 +187,9 @@ async function build(server, size, output) {
       },
     ],
   });
-  for (let index = 0; index < size; index++) {
+  const unrelatedCommands = dimension === "unrelated-packs" ? size : 0;
+  const priorTargetEdits = dimension === "target-history" ? size : 0;
+  for (let index = 0; index < unrelatedCommands; index++) {
     const blockId = parseBlockId(id(100 + index * 2));
     const inlineContentId = parseInlineContentId(id(101 + index * 2));
     carrier.applyChange({
@@ -184,16 +215,51 @@ async function build(server, size, output) {
       ],
     });
   }
+  for (let index = 0; index < priorTargetEdits; index++) {
+    const receipt = carrier.readOrdinaryTextRange(targetInline, 1, 1);
+    carrier.applyOrdinaryChange(
+      {
+        context: { actorId: "history", effectId: `target-history-${index}` },
+        payloads: [
+          index % 2 === 0
+            ? {
+                kind: "insert-text",
+                inlineContentId: targetInline,
+                offset: 1,
+                text: "h",
+                origin,
+              }
+            : {
+                kind: "delete-text",
+                inlineContentId: targetInline,
+                start: 1,
+                end: 2,
+              },
+        ],
+      },
+      receipt.revision,
+    );
+  }
+  const expectedMaterial = (text) => ({
+    kind: "text",
+    mediaType: "text/plain",
+    text,
+    spans: [{ text, origin }],
+  });
+  assert.deepEqual(
+    carrier.snapshot().payloads.get(targetInline),
+    expectedMaterial("seed"),
+  );
   const range = carrier.readOrdinaryTextRange(targetInline, 0, 4);
   if (range === undefined) throw new Error("target range is unavailable");
-  const native = Reflect.get(carrier, "native");
-  const originalPublish = native.publish.bind(native);
   let captured;
   native.publish = (command) => {
     // Both cache and bytes are captured before the real publication mutates either.
     captured = Object.freeze({
-      baseline: native.encode(),
-      canonicalByUuid: [...Reflect.get(native, "canonicalByUuid")],
+      baseline: packed ? packed.baseline() : native.encode(),
+      canonicalByUuid: packed
+        ? undefined
+        : [...Reflect.get(native, "canonicalByUuid")],
       command,
     });
     originalPublish(command);
@@ -220,15 +286,16 @@ async function build(server, size, output) {
   if (captured === undefined)
     throw new Error("real ordinary publication was not captured");
   const expectedTarget = carrier.snapshot().payloads.get(targetInline);
-  if (expectedTarget?.kind !== "text" || expectedTarget.text !== "seXed")
-    throw new Error("actual publication material mismatch");
+  assert.deepEqual(expectedTarget, expectedMaterial("seXed"));
   const command = captured.command;
   const fixture = Object.freeze({
-    schema: "merge10-native-publication-fixture-v2",
+    schema: packed
+      ? "merge10-packed-native-publication-fixture-v1"
+      : "merge10-native-publication-fixture-v2",
     sourceManifest: sourceIdentity(),
-    layout: native.layout,
+    layout: packed ? packedLayout : native.layout,
     runSourceUnits: native.runSourceUnits,
-    unrelatedCommands: size,
+    unrelatedCommands,
     targetInline,
     baselineBase64: Buffer.from(captured.baseline).toString("base64"),
     canonicalByUuid: captured.canonicalByUuid,
@@ -239,15 +306,18 @@ async function build(server, size, output) {
       nativeDelta: command.nativeDelta,
     }),
     expectedTarget,
-    expectedSnapshot: normalizeSnapshot(carrier.snapshot()),
+    ...(packed
+      ? { dimension, size, priorTargetEdits, ...packed.expected(command) }
+      : { expectedSnapshot: normalizeSnapshot(carrier.snapshot()) }),
   });
   fs.writeFileSync(output, JSON.stringify(fixture), { flag: "wx" });
   console.error(
     JSON.stringify({
       built: output,
-      unrelatedCommands: size,
+      unrelatedCommands,
+      priorTargetEdits,
       entries: command.entries.length,
-      layout: native.layout,
+      layout: fixture.layout,
       runSourceUnits: native.runSourceUnits,
     }),
   );
@@ -340,31 +410,56 @@ function configureTraceOutput() {
 }
 async function main() {
   configureTraceOutput();
-  const [phase, fixturePath, value] = process.argv.slice(2);
+  const [
+    phase,
+    fixturePath,
+    value,
+    layout = "trie",
+    dimension = "unrelated-packs",
+    rawSize,
+  ] = process.argv.slice(2);
   if (
     !fixturePath ||
     value === undefined ||
-    !["build", "measure", "verify"].includes(phase)
+    !["build", "measure", "copies", "verify"].includes(phase) ||
+    !["trie", "packed"].includes(layout) ||
+    !["unrelated-packs", "target-history"].includes(dimension) ||
+    (layout === "trie" &&
+      (dimension !== "unrelated-packs" || phase === "copies"))
   )
-    throw new Error(
-      "expected build fixture.json count | measure fixture.json after.am | verify fixture.json after.am",
-    );
+    throw new Error("invalid native publication phase or fixture profile");
   if (phase === "build") {
     const size = Number(value);
-    if (!Number.isSafeInteger(size) || size < 0)
+    if (
+      !Number.isSafeInteger(size) ||
+      size < 0 ||
+      (dimension === "target-history" && size % 2 !== 0)
+    )
       throw new Error(
-        "unrelated command count must be a nonnegative safe integer",
+        "invalid count for selected native publication dimension",
       );
-    await withServer((server) => build(server, size, fixturePath));
+    await withServer((server) =>
+      build(server, size, fixturePath, layout, dimension),
+    );
   } else {
     const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
-    assertSources(fixture);
-    await withServer((server) =>
-      phase === "measure"
-        ? measure(server, fixture, value)
-        : verify(server, fixture, value),
-    );
-    assertSources(fixture);
+    const size =
+      rawSize === undefined && layout === "trie"
+        ? fixture.unrelatedCommands
+        : Number(rawSize);
+    assertSources(fixture, layout, dimension, size);
+    await withServer(async (server) => {
+      if (layout === "packed") {
+        const result =
+          phase === "verify"
+            ? await verifyPacked(server, fixture, value)
+            : await publishPacked(server, fixture, value, phase === "copies");
+        if (result)
+          fs.writeSync(1, `PACKED_RESULT ${JSON.stringify(result)}\n`);
+      } else if (phase === "measure") await measure(server, fixture, value);
+      else await verify(server, fixture, value);
+    });
+    assertSources(fixture, layout, dimension, size);
   }
 }
 if (
