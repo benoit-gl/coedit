@@ -1,0 +1,23 @@
+import json,subprocess,resource,time,os
+from pathlib import Path
+base=Path("/workspace/work/runs")
+for n in [500,5000]:
+    journal=base/f"message-H{n}.jsonl"
+    cmd=["node","--max-old-space-size=2048","scripts/step3-immutable-runs.mjs","--case","same-gap-history-"+str(n),"--out",str(journal),"--note","Experimental message-backed factory with explicit writable-open, selected by matched fixture. Original runner and lifecycle." ]
+    start=time.monotonic()
+    with open(base/f"message-H{n}.log","x") as log,open(base/f"message-H{n}.monitor.jsonl","x") as samples:
+        child=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
+        while True:
+            pid,status,usage=os.wait4(child.pid,os.WNOHANG)
+            if pid:
+                result=os.waitstatus_to_exitcode(status)
+                child.returncode=result
+                print(json.dumps(dict(exit=result,wall=time.monotonic()-start,maxRssKiB=usage.ru_maxrss)),file=samples,flush=True)
+                break
+            try:
+                stat=Path(f"/proc/{child.pid}/status").read_text()
+                rss=int(stat.split("VmRSS:")[1].split()[0])
+                print(json.dumps(dict(elapsed=time.monotonic()-start,rssKiB=rss)),file=samples,flush=True)
+            except (FileNotFoundError,IndexError): pass
+            time.sleep(1)
+        if result or not json.loads(journal.read_text().splitlines()[-1]).get("complete"):raise SystemExit(1)

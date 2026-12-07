@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { createServer } from "vite";
+import { createTraceCounter } from "./scripts/step3-native-trace-counter.mjs";
+import { withinNativeTrace } from "./scripts/step3-native-trace-interval.mjs";
+import { verifyPacked } from "./scripts/step3-native-publication-packed.mjs";
+const root = process.cwd();
+const scratch = "/workspace/work";
+const actor = "aaab0000000000000000000000000001";
+if (process.argv[2] === "child") {
+  const handle = Reflect.get(process.stdout, "_handle");
+  assert.equal(typeof handle?.setBlocking,"function");
+  handle.setBlocking(true);
+  const A = await import("@automerge/automerge");
+  const [size, phase] = process.argv.slice(3);
+  const fixture = JSON.parse(fs.readFileSync(scratch + "/u-existing/" + size + "-fixture.json"));
+  const server = await createServer({root,logLevel:"silent",server:{middlewareMode:true},appType:"custom"});
+  try {
+    const base = "/qualification/step3/immutableRuns/";
+    const {auditChangeMessageRecordsV1,encodeChangeMessageV1} = await server.ssrLoadModule(base+"changeMessageRecords.ts");
+    const {prepareImmutableRunCommandMetadataV1} = await server.ssrLoadModule(base+"nativeDocument.ts");
+    const previous = A.load(Buffer.from(fixture.baselineBase64,"base64"),{actor});
+    const index = auditChangeMessageRecordsV1(previous);
+    const priorChangeCount = A.stats(previous).numChanges;
+    const args = {message:"[]",time:0};
+    const trace = (part, f) => phase === part ? withinNativeTrace(part,f) : f();
+    const ready = trace("register",() => A.emptyChange(previous,args));
+    const metadata = A.decodeChange(A.getLastLocalChange(ready));
+    assert.equal(metadata.actor,actor);
+    assert.deepEqual(metadata.ops,[]);
+    assert.deepEqual(metadata.deps,A.getHeads(previous));
+    assert.deepEqual(ready,previous);
+    assert.equal(A.stats(ready).numChanges,priorChangeCount+1);
+    const beforeSize=index.size;
+    const next = trace("edit",() => {
+      const packs=index.prepare(fixture.command.entries);
+      const message=encodeChangeMessageV1(packs);
+      const writer=prepareImmutableRunCommandMetadataV1(fixture.command);
+      const result=A.change(ready,{message,time:0},writer);
+      index.adopt(A.getHeads(result)[0],packs);
+      return result;
+    });
+    assert.equal(index.size-beforeSize,7);
+    const after = scratch+"/preflight-"+size+"-"+phase+".am";
+    fs.writeFileSync(after,A.save(next));
+    const change=A.decodeChange(A.getLastLocalChange(next));
+    assert.equal(change.seq,metadata.seq+1);
+    assert.deepEqual(change.deps,A.getHeads(ready));
+    assert.equal(change.ops.length,2);
+    const result=await verifyPacked(server,fixture,after,"change-message");
+    console.log("ORACLE " + JSON.stringify({checkedRecords:result.checkedRecords,verifiedChangeHash:result.changeHash,setupHash:metadata.hash}));
+  } finally {
+    await server.close();
+  }
+} else {
+  for (const size of [4,32,128]) {
+    for (const phase of ["register","edit"]) {
+      const child=spawn(process.execPath,["--liftoff-only","--trace-wasm",process.argv[1],"child",String(size),phase],{stdio:["ignore","pipe","inherit"]});
+      const closed=new Promise(resolve=>child.once("close",resolve));
+      let oracle;
+      const counter=createTraceCounter("wasm");
+      for await(const line of createInterface({input:child.stdout})) {
+        if(line.startsWith("ORACLE ")) oracle=JSON.parse(line.slice(7));
+        else counter.consume(line);
+      }
+      assert.equal(await closed,0);
+      assert.ok(oracle);
+      const {calls,actorInsertion}=counter.finish();
+      console.log(JSON.stringify({size,phase,calls,actorInsertion,oracle}));
+    }
+  }
+}

@@ -33,9 +33,13 @@ experiments and final qualification obligations remain open; failures and inconc
    parallel with unit 10 when the fixtures and dependencies permit. The bounded observations and method are now
    recorded in the [browser/reference results](BROWSER_REFERENCE_RESULTS.md); eligibility and final comparison remain
    separate obligations.
-3. Return unit 10 to planning after the
-   [change-message publication checkpoint](evidence/immutable-runs/change-message-publication/README.md).
-   Retain the flat-map and trie controls linked there. Follow the scaffolding plan for the next route or disposition.
+3. Keep unit 10 open after the [writable-open experiments](evidence/immutable-runs/writable-open/REPORT.md).
+   Keep the flat-map, trie and fresh-actor first-edit counterexamples. Two questions now distinguish the next candidates.
+   Can two editors split or join adjoining paragraphs while a concurrent edit reaches its intended surviving text?
+   Can a reopened writer or a live peer reuse prior validation while still checking a command against its authored base?
+   Compare direct replay with a recovered checkpoint on linear history and on forks that predate the checkpoint.
+   For a mounted pair, measure time to first editable frame, local feedback during delivery and receipt to visible remote
+   edit. Keep paragraph count, text, Origin, effect identity and retained Versions as independent oracles.
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.

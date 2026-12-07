@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import * as A from "@automerge/automerge";
+import {getHeapStatistics} from "node:v8";
+const initial = "a".repeat(1024);
+const path = ["text"];
+const makeMark = (draft, start, end, value) => A.mark(draft, path, { start, end, expand: "none" }, "origin", value);
+const insert = (draft, char, origin) => {
+  A.splice(draft,path,1,0,char);
+  makeMark(draft,1,2,origin);
+};
+const origin = step => "origin-" + step;
+const msg = step => JSON.stringify({command:step,actor:"human",kind:step%2 ? "insert":"delete",origin:step%2 ? origin(step):null});
+let doc = A.change(A.init({actor:"bbbb"}),{time:0,message:"seed"},draft=>{
+  draft.text=initial;
+  makeMark(draft,0,initial.length,"seed");
+});
+const heads=[];
+const positions=[0,1,2,999,2499,2500,4999,5000];
+heads.push(A.getHeads(doc));
+for (let step=1;step<=5000;step++) {
+  doc=A.change(doc,{time:0,message:msg(step)},draft=>{
+    if(step%2) insert(draft,"x",origin(step));
+    else A.splice(draft,path,1,1,"");
+  });
+  heads.push(A.getHeads(doc));
+}
+console.log("build complete");
+const bytes=A.save(doc);
+const reopened=A.load(bytes,{actor:"aaaa"});
+const flattened=target=>{
+  const spans=A.spans(target,path);
+  assert.equal(spans.map(s=>s.value).join(""),target.text);
+  return spans.flatMap(s=>Array(s.value.length).fill(s.marks?.origin??null));
+};
+const oldMarksRead=target=>{
+  const values=Array(target.text.length).fill(null);
+  for(const m of A.marks(target,path)) if(m.name==="origin") {
+    for(let j=m.start;j<m.end;j++) {assert.equal(values[j],null);values[j]=m.value}
+  }
+  return values;
+};
+for(let step=1;step<=5000;step++) {
+  const c=A.inspectChange(reopened,heads[step][0]);
+  assert.equal(c.message,msg(step));
+  assert.deepEqual(c.deps,heads[step-1]);
+}
+console.log("5,000 native command messages and dependency edges verified");
+assert.notDeepEqual(oldMarksRead(A.view(reopened,heads[1])),flattened(A.view(reopened,heads[1])));
+for(const step of positions){
+  const view=A.view(reopened,heads[step]);
+  const expected=Array(initial.length).fill("seed");
+  if(step%2) expected.splice(1,0,origin(step));
+  assert.deepEqual(flattened(view),expected);
+  assert.equal(view.text,step%2?"ax"+initial.slice(1):initial);
+}
+const branch=(base,char)=>A.change(base,{time:0,message:char},d=>insert(d,char,char));
+const left=branch(reopened,"L");
+const right=branch(A.load(bytes,{actor:"cccc"}),"R");
+const merged=A.merge(A.clone(left),right);
+const reversed=A.merge(A.clone(right),left);
+assert.equal(merged.text,reversed.text);
+const expected=Array(initial.length).fill("seed");
+const chars=merged.text.slice(1,3).split("");
+assert.deepEqual([...chars].sort(),["L","R"]);
+assert.equal(merged.text,"a"+chars.join("")+initial.slice(1));
+expected.splice(1,0,...chars);
+for (const replica of [merged,reversed,A.load(A.save(merged))]) assert.deepEqual(flattened(replica),expected);
+console.log(JSON.stringify({node:process.version,heapLimit:getHeapStatistics().heap_size_limit,edits:5000,checkedMessages:5000,nativeChanges:A.stats(doc).numChanges,checkedHistoricalViews:positions,encodedBytes:bytes.length,concurrentOrder:chars.join(""),checkedOriginsAfterMerge:true}));

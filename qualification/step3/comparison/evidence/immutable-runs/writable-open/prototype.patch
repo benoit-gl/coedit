@@ -1,0 +1,761 @@
+diff --git a/qualification/step3/immutableRuns/automergeCarrier.ts b/qualification/step3/immutableRuns/automergeCarrier.ts
+index e6bdb64a4707d0fe7b5e54c28f90ec56743a84dd..9b5fb6171bc7878c668f77733186449530631808 100644
+--- a/qualification/step3/immutableRuns/automergeCarrier.ts
++++ b/qualification/step3/immutableRuns/automergeCarrier.ts
+@@ -1090,7 +1090,7 @@ class WarmNativeView implements ImmutableRunNativeViewV1 {
+ export function createAutomergeImmutableRunCarrierFactory<Position>(
+   positionCodec: StructuralPositionCodec<Position>,
+   positionOrdering: StructuralPositionOrdering<Position>,
+-  options: IntegratedCarrierQualificationOptions = {},
++  options: IntegratedCarrierQualificationOptions & { openActor?: string } = {},
+ ): IntegratedDocumentCarrierFactory<Position> {
+   return Object.freeze({
+     candidate: "automerge",
+@@ -1104,7 +1104,7 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
+       ),
+     load: (encoded: Uint8Array) =>
+       new AutomergeImmutableRunCarrier(
+-        AutomergeImmutableRunDocument.load(encoded),
++        AutomergeImmutableRunDocument.load(encoded,options.openActor),
+         positionCodec,
+         options,
+       ),
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+index b8341c4636c37ee1c17124b03765e7055a11fbb8..10be83eb7923347d7e0982df9c9e8349eb11d785 100644
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -39,7 +39,12 @@ import {
+   type StructuralOutput,
+ } from "./record.js";
+
+-const LAYOUT = "step3-immutable-runs-v1";
++import { CHANGE_MESSAGE_LAYOUT_V1 as LAYOUT, ChangeMessageRecordIndexV1, encodeChangeMessageV1, decodeChangeMessageV1 } from "./changeMessageRecords.js";
++import { prepareRecordPacksV1 } from "./packedRecordStore.js";
++
++function recordMessage(entries: readonly CanonicalRecordEntry[]) {
++  return encodeChangeMessageV1(prepareRecordPacksV1(entries));
++}
+ const RUN_SOURCE_UNITS = 512;
+ const STRING_POSITION_CODEC: StructuralPositionCodec<string> = Object.freeze({
+   encode(position: string): string {
+@@ -87,7 +92,6 @@ interface NativeState
+   layout: Cell;
+   lineage: Cell;
+   rootBlock: Cell;
+-  records: Record<string, unknown>;
+   captures: Registry;
+ }
+
+@@ -172,6 +176,7 @@ export function prepareImmutableRunCommandMetadataV1(
+  * native history and the complete record graph.
+  */
+ export class AutomergeImmutableRunDocument {
++  private messageIndex = new ChangeMessageRecordIndexV1();
+   private canonicalByUuid = new Map<string, string>();
+   private activation: ImmutableRunNativeActivationV1 | undefined;
+   private activeRunSourceUnits = RUN_SOURCE_UNITS;
+@@ -201,28 +206,21 @@ export class AutomergeImmutableRunDocument {
+         encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
+       ],
+     ]);
+-    const records: Record<string, unknown> = {};
+-    appendPlainRecord(records, genesis);
+     const result = new AutomergeImmutableRunDocument(
+-      A.from<NativeState>({
+-        layout: cell(LAYOUT),
+-        lineage: cell(lineage),
+-        rootBlock: cell(rootId),
+-        semanticRoot: cell(encodeRef(genesis.ref)),
+-        records,
+-        placements: {},
+-        owners: {},
+-        descriptors: {},
+-        captures: {},
+-      }),
++      A.change(A.init<NativeState>(),{message:recordMessage([genesis])},draft=>{
++        Object.assign(draft,{
++          layout: cell(LAYOUT), lineage: cell(lineage), rootBlock: cell(rootId),
++          semanticRoot: cell(encodeRef(genesis.ref)), placements: {}, owners: {}, descriptors: {}, captures: {}
++        });
++      })
+     );
+     result.canonicalByUuid.set(genesis.record[2], genesis.canonical);
+     return result;
+   }
+
+   /** Loads bytes, reconciling concurrent readiness roots before cold activation. */
+-  public static load(encoded: Uint8Array): AutomergeImmutableRunDocument {
+-    const document = A.load<NativeState>(encoded);
++  public static load(encoded: Uint8Array, actor?: string): AutomergeImmutableRunDocument {
++    const document = A.load<NativeState>(encoded, actor ? {actor} : {});
+     const result = new AutomergeImmutableRunDocument(document);
+     if (A.getHeads(document).length > 1) {
+       assertHeader(document);
+@@ -230,8 +228,8 @@ export class AutomergeImmutableRunDocument {
+       const protocol = ImmutableRunProtocolV1.validate([...entries.values()]);
+       result.document = reconcileSemanticRoots(document, protocol.maximalRoots);
+     }
+-    result.rebuildUuidIndex(result.activate().entries);
+     result.ensureOneNativeHead();
++    result.rebuildUuidIndex(result.activate().entries);
+     return result;
+   }
+
+@@ -283,17 +281,15 @@ export class AutomergeImmutableRunDocument {
+       pending.set(id, entry.canonical);
+     }
+     const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
++    const packs = this.messageIndex.prepare(command.entries);
+     try {
+       const next = A.change(
+         this.document,
+-        { message: `immutable-run:${encodeRef(command.manifest.ref)}` },
+-        (draft) => {
+-          for (const entry of command.entries)
+-            appendNativeRecord(draft.records, entry);
+-          writeMetadata(draft);
+-        },
++        { message: encodeChangeMessageV1(packs) },
++        writeMetadata,
+       );
+       this.document = next;
++      this.messageIndex.adopt(A.getHeads(next)[0]!,packs);
+       this.activation = undefined;
+       for (const [id, canonical] of pending)
+         this.canonicalByUuid.set(id, canonical);
+@@ -321,7 +317,7 @@ export class AutomergeImmutableRunDocument {
+     try {
+       this.document = A.change(
+         this.document,
+-        { message: "immutable-run:capture" },
++        { message: "[]" },
+         (draft) => {
+           draft.captures[token] = cell(observation);
+         },
+@@ -358,7 +354,7 @@ export class AutomergeImmutableRunDocument {
+     const remote = A.load<NativeState>(encoded);
+     assertBootstrap(this.document, remote);
+     const before = collectRecords(this.document);
+-    const staged = A.merge(A.clone(this.document), remote);
++    const staged = A.merge(A.clone(this.document, {actor:A.getActorId(this.document)}), remote);
+     const merged = collectRecords(staged);
+     for (const [id, entry] of before) {
+       if (merged.get(id)?.canonical !== entry.canonical)
+@@ -368,10 +364,11 @@ export class AutomergeImmutableRunDocument {
+     const candidate = new AutomergeImmutableRunDocument(
+       reconcileSemanticRoots(staged, protocol.maximalRoots),
+     );
++    if (A.getHeads(candidate.document).length > 1) candidate.document=A.emptyChange(candidate.document,{message:"[]"});
+     candidate.rebuildUuidIndex(candidate.activate().entries);
+-    candidate.ensureOneNativeHead();
+     this.document = candidate.document;
+     this.canonicalByUuid = candidate.canonicalByUuid;
++    this.messageIndex = candidate.messageIndex;
+     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
+     this.activation = candidate.activation;
+   }
+@@ -381,6 +378,7 @@ export class AutomergeImmutableRunDocument {
+     if (this.activation !== undefined) return this.activation;
+     assertHeader(this.document);
+     const namespace = collectRecordNamespace(this.document);
++    this.messageIndex = namespace.index;
+     const entries = Object.freeze([...namespace.records.values()]);
+     const protocol = ImmutableRunProtocolV1.validate(entries);
+     validateIdentityFacts(
+@@ -401,7 +399,7 @@ export class AutomergeImmutableRunDocument {
+       this.document,
+       entries,
+       protocol,
+-      namespace.objectDepths,
++      new Map(), namespace.byChange,
+     );
+     // Semantic outputs must be checked before a staged load/merge can become
+     // the accepted native document, including writes hidden by later winners.
+@@ -435,12 +433,8 @@ export class AutomergeImmutableRunDocument {
+   }
+
+   private ensureOneNativeHead(): void {
+-    if (A.getHeads(this.document).length > 1) {
+-      this.document = A.emptyChange(this.document, {
+-        message: "immutable-run:native-head-join",
+-      });
+-      this.activation = undefined;
+-    }
++    this.document = A.emptyChange(this.document,{message:"[]"});
++    this.activation = undefined;
+   }
+
+   private rebuildUuidIndex(entries: readonly CanonicalRecordEntry[]): void {
+@@ -494,8 +488,9 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
+     entries: readonly CanonicalRecordEntry[],
+     private readonly protocol: ImmutableRunProtocolV1,
+     recordDepths: ReadonlyMap<string, number>,
++    byChange: ReadonlyMap<string, readonly CanonicalRecordEntry[]>,
+   ) {
+-    const entryByKey = new Map(entries.map((entry) => [entry.key, entry]));
++
+     const entryByRef = new Map(
+       entries.map((entry) => [encodeRef(entry.ref), entry]),
+     );
+@@ -523,9 +518,8 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
+         }),
+         protocol,
+       );
+-      const manifests = recordKeysAuthoredBy(change)
+-        .map((key) => entryByKey.get(key))
+-        .filter((entry): entry is CanonicalRecordEntry => entry !== undefined);
++      const manifests = byChange.get(change.hash);
++      if (!manifests) throw new TypeError("Unaudited message");
+       const roots = manifests.filter(
+         (entry) => entry.record[3] === "manifest" || entry.record[3] === "join",
+       );
+@@ -540,6 +534,7 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
+         if (root.record[3] === "manifest") {
+           const body = root.record[10];
+           if (body[0] === "genesis") {
++            if (manifests.length !== 1) throw new TypeError("Unexpected genesis records");
+             if (change.deps.length !== 0 || dependencyLabels.length !== 0)
+               throw new TypeError("Native genesis has dependencies.");
+           } else {
+@@ -572,6 +567,7 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
+             );
+           }
+         } else {
++          if (manifests.length !== 1) throw new TypeError("Unexpected join records");
+           const inputs = joinInputs(root);
+           if (!sameRefSets(inputs, dependencyLabels))
+             throw new TypeError(
+@@ -581,6 +577,7 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
+         }
+         nextLabels = Object.freeze([root.ref]);
+       } else {
++        if (manifests.length) throw new TypeError("Unexpected rootless records");
+         const tokens = validateRootlessChange(
+           change,
+           document,
+@@ -888,7 +885,7 @@ function assertHeader(document: A.Doc<NativeState>): void {
+   parseBlockId(readCell(document.rootBlock, "Root Block"));
+   if (
+     Object.keys(document).sort().join(",") !==
+-    "captures,descriptors,layout,lineage,owners,placements,records,rootBlock,semanticRoot"
++    "captures,descriptors,layout,lineage,owners,placements,rootBlock,semanticRoot"
+   )
+     throw new TypeError("Immutable-run native root fields are invalid.");
+ }
+@@ -1394,124 +1391,17 @@ function collectRecords(
+ }
+
+ /** Collects the semantic record union and its native provenance at one frontier. */
+-function collectRecordNamespace(document: A.Doc<NativeState>): {
+-  readonly records: Map<string, CanonicalRecordEntry>;
+-  readonly objectDepths: ReadonlyMap<string, number>;
+-} {
+-  const result = new Map<string, CanonicalRecordEntry>();
+-  const objectDepths = new Map<string, number>();
+-  const heads = A.getHeads(document);
+-  const read = (visit: (root: Record<string, unknown>) => void): void => {
+-    const unchanged = A.change(document, (draft) =>
+-      visit(nativeMap(draft.records)),
+-    );
+-    if (
+-      unchanged !== document ||
+-      JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
+-    )
+-      throw new Error("Read-only record traversal changed native state.");
+-  };
+-  const prefixes: string[] = [];
+-  read((root) => {
+-    const objectId = A.getObjectId(root);
+-    if (objectId === null)
+-      throw new TypeError("Record prefix lacks native identity.");
+-    objectDepths.set(objectId, 0);
+-    for (const key of Object.keys(root)) {
+-      if (!/^[0-9a-f]$/.test(key))
+-        throw new TypeError("Record prefix key is invalid.");
+-      prefixes.push(key);
+-    }
+-  });
+-  const collect = (
+-    pending: { readonly value: unknown; readonly path: string }[],
+-  ): void => {
+-    while (pending.length > 0) {
+-      const current = pending.pop()!;
+-      const node = nativeMap(current.value);
+-      const objectId = A.getObjectId(node);
+-      if (objectId === null)
+-        throw new TypeError("Record prefix lacks native identity.");
+-      const previousDepth = objectDepths.get(objectId);
+-      if (previousDepth !== undefined) {
+-        if (previousDepth !== current.path.length)
+-          throw new TypeError("Record prefix is reachable at multiple depths.");
+-        continue;
+-      }
+-      objectDepths.set(objectId, current.path.length);
+-      for (const key of Object.keys(node)) {
+-        const alternatives = recordAlternatives(node, key);
+-        if (current.path.length < 32) {
+-          if (!/^[0-9a-f]$/.test(key))
+-            throw new TypeError("Record prefix key is invalid.");
+-          for (const alternative of alternatives)
+-            pending.push({ value: alternative, path: current.path + key });
+-        } else {
+-          for (const marker of alternatives) {
+-            const entry = decodeRecordKeyV1(key, marker);
+-            if (digits(entry.record[2]) !== current.path)
+-              throw new TypeError("Record UUID differs from its native path.");
+-            const previous = result.get(entry.record[2]);
+-            if (
+-              previous !== undefined &&
+-              previous.canonical !== entry.canonical
+-            )
+-              throw new TypeError(
+-                "Immutable record UUID equivocation detected.",
+-              );
+-            result.set(entry.record[2], entry);
+-          }
+-        }
+-      }
+-    }
+-  };
+-  // Draft proxies cache their children. Keep only one first-level subtree's
+-  // proxies live at a time while retaining the validated union across reads.
+-  for (const prefix of prefixes) {
+-    read((root) => {
+-      collect(
+-        recordAlternatives(root, prefix).map((value) => ({
+-          value,
+-          path: prefix,
+-        })),
+-      );
+-    });
+-  }
+-  return { records: result, objectDepths };
+-}
+-
+-function recordAlternatives(
+-  node: Record<string, unknown>,
+-  key: string,
+-): unknown[] {
+-  const conflicts = A.getConflicts(node, key);
+-  return conflicts === undefined ? [node[key]] : Object.values(conflicts);
+-}
+-
+-function appendPlainRecord(
+-  root: Record<string, unknown>,
+-  entry: CanonicalRecordEntry,
+-): void {
+-  let node = root;
+-  for (const digit of digits(entry.record[2])) {
+-    const child = node[digit];
+-    if (child === undefined) node[digit] = {};
+-    node = plainMap(node[digit]);
+-  }
+-  node[entry.key] = true;
+-}
+-
+-function appendNativeRecord(
+-  root: Record<string, unknown>,
+-  supplied: CanonicalRecordEntry,
+-): void {
+-  const entry = decodeRecordKeyV1(supplied.key, true);
+-  let node = root;
+-  for (const digit of digits(entry.record[2])) {
+-    if (node[digit] === undefined) node[digit] = {};
+-    node = nativeMap(node[digit]);
++function collectRecordNamespace(document: A.Doc<NativeState>) {
++  const index = new ChangeMessageRecordIndexV1();
++  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
++  for (const bytes of A.getAllChanges(document)) {
++    const change = A.decodeChange(bytes);
++    const packs = decodeChangeMessageV1(change.message);
++    index.adopt(change.hash, packs);
++    byChange.set(change.hash,packs.flatMap(pack=>pack.entries));
+   }
+-  node[entry.key] = true;
++  const records = new Map(index.entries().map(entry=>[entry.record[2],entry]));
++  return {records,index,byChange};
+ }
+
+ function reconcileSemanticRoots(
+@@ -1522,9 +1412,8 @@ function reconcileSemanticRoots(
+     const join = joinRecord(maximalRoots);
+     return A.change(
+       document,
+-      { message: `immutable-run:${encodeRef(join.ref)}` },
++      { message: recordMessage([join]) },
+       (draft) => {
+-        appendNativeRecord(draft.records, join);
+         draft.semanticRoot = cell(encodeRef(join.ref));
+       },
+     );
+diff --git a/qualification/step3/integrated/automergeIntegratedDocumentCarrier.ts b/qualification/step3/integrated/automergeIntegratedDocumentCarrier.ts
+index 2326f7221278e6ce38998ea33d819cc5f23d7b60..930895ec5b81aa6d1949dbaac747933bc83eb160 100644
+--- a/qualification/step3/integrated/automergeIntegratedDocumentCarrier.ts
++++ b/qualification/step3/integrated/automergeIntegratedDocumentCarrier.ts
+@@ -80,14 +80,11 @@ interface State extends Record<string, unknown> {
+   rootId: string;
+   lineageId: string;
+   blocks: Record<string, string>;
+-  liveness: Record<string, Record<string, boolean>>;
++  liveness: Record<string, Record<string, number>>;
+   inlineContentOwners: Record<string, string>;
+-  inlineContentLiveness: Record<string, Record<string, boolean>>;
++  inlineContentLiveness: Record<string, Record<string, number>>;
+   payloads: Record<string, TextState | OpaqueState>;
+   historicalStates: Record<string, string>;
+-  effectContexts: Record<string, string>;
+-  effectEnvelopes: Record<string, string>;
+-  payloadEffects: Record<string, string>;
+ }
+
+ /** Automerge candidate backed by one native document for integrated qualification. */
+@@ -96,6 +93,9 @@ class AutomergeIntegratedDocumentCarrier<
+ > implements IntegratedDocumentCarrier<Position> {
+   public readonly candidate = "automerge" as const;
+   private document: Automerge.Doc<State>;
++  private evidence = new Map<string, CommandMessage>();
++  // The lifecycle harness inspects this object for representation-specific diagnostic fields.
++  public get native() { return this.document; }
+   private payloadEffectHeads: readonly string[] = [];
+   // Only ordinary edits preserve this proof. Other successful transitions
+   // try to refresh it without moving legacy validation errors to that call.
+@@ -107,9 +107,9 @@ class AutomergeIntegratedDocumentCarrier<
+     private readonly positionCodec: StructuralPositionCodec<Position>,
+     rootId?: BlockId,
+     encoded?: Uint8Array,
+-    private readonly options: IntegratedCarrierQualificationOptions = {},
++    private readonly options: IntegratedCarrierQualificationOptions & {openActor?: string} = {},
+   ) {
+-    if (encoded !== undefined) this.document = Automerge.load<State>(encoded);
++    if (encoded !== undefined) this.document = Automerge.load<State>(encoded, options.openActor ? {actor:options.openActor} : {});
+     else if (rootId !== undefined)
+       this.document = Automerge.from<State>({
+         rootId,
+@@ -120,9 +120,6 @@ class AutomergeIntegratedDocumentCarrier<
+         inlineContentLiveness: {},
+         payloads: {},
+         historicalStates: {},
+-        effectContexts: {},
+-        effectEnvelopes: {},
+-        payloadEffects: {},
+       });
+     else
+       throw new TypeError(
+@@ -130,6 +127,8 @@ class AutomergeIntegratedDocumentCarrier<
+       );
+     parseBlockId(this.document.rootId);
+     requireLineageId(this.document.lineageId);
++    this.evidence = readMessages(this.document);
++    if(encoded) this.document = Automerge.emptyChange(this.document,{message:"[]"});
+     this.payloadEffectHeads = payloadEffectFrontier(
+       this.recordedPayloadEffects(),
+     );
+@@ -219,13 +218,9 @@ class AutomergeIntegratedDocumentCarrier<
+     // Preserve the receipt for rejected preparation; invalidate before native mutation.
+     this.indexedOrdinary = undefined;
+     this.ordinaryRevision = Symbol("ordinary-edit");
+-    this.document = Automerge.change(this.document, (draft) => {
+-      if (context !== undefined)
+-        draft.effectContexts[context.id] = context.encoded;
+-      if (envelope !== undefined)
+-        draft.effectEnvelopes[envelope.id] = envelope.encoded;
+-      if (evidence !== undefined)
+-        draft.payloadEffects[evidence.id] = evidence.encoded;
++    const message = makeMessage(context, envelope, evidence);
++    const writer = Automerge.getActorId(this.document);
++    this.document = Automerge.change(this.document, {message:JSON.stringify(message)}, (draft) => {
+       for (const blockId of deletes)
+         retireObservedTokens(draft.liveness, blockId);
+       for (const update of change.placements ?? []) {
+@@ -235,19 +230,19 @@ class AutomergeIntegratedDocumentCarrier<
+           update.placement,
+           this.positionCodec,
+         );
+-        addLiveToken(draft.liveness, update.blockId);
++        addLiveToken(draft.liveness, update.blockId, writer);
+       }
+       for (const creation of inlineContents) {
+         draft.inlineContentOwners[creation.inlineContentId] = creation.blockId;
+-        addLiveToken(draft.inlineContentLiveness, creation.inlineContentId);
++        addLiveToken(draft.inlineContentLiveness, creation.inlineContentId, writer);
+       }
+       for (const update of change.payloads ?? []) {
+         const ownerId = draft.inlineContentOwners[update.inlineContentId];
+         if (ownerId === undefined)
+           throw new TypeError("Integrated InlineContent owner is missing.");
+         if (update.kind === "replace-text") {
+-          addLiveToken(draft.liveness, parseBlockId(ownerId));
+-          addLiveToken(draft.inlineContentLiveness, update.inlineContentId);
++          addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++          addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
+           draft.payloads[update.inlineContentId] = {
+             kind: "text",
+             mediaType: update.mediaType,
+@@ -273,8 +268,8 @@ class AutomergeIntegratedDocumentCarrier<
+             );
+           }
+         } else if (update.kind === "replace-opaque") {
+-          addLiveToken(draft.liveness, parseBlockId(ownerId));
+-          addLiveToken(draft.inlineContentLiveness, update.inlineContentId);
++          addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++          addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
+           draft.payloads[update.inlineContentId] = {
+             kind: "opaque",
+             mediaType: update.mediaType,
+@@ -292,8 +287,8 @@ class AutomergeIntegratedDocumentCarrier<
+             );
+           if (update.kind === "insert-text") {
+             if (update.text.length > 0) {
+-              addLiveToken(draft.liveness, parseBlockId(ownerId));
+-              addLiveToken(draft.inlineContentLiveness, update.inlineContentId);
++              addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++              addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
+               Automerge.splice(
+                 draft,
+                 ["payloads", update.inlineContentId, "text"],
+@@ -314,8 +309,8 @@ class AutomergeIntegratedDocumentCarrier<
+               );
+             }
+           } else if (update.start !== update.end) {
+-            addLiveToken(draft.liveness, parseBlockId(ownerId));
+-            addLiveToken(draft.inlineContentLiveness, update.inlineContentId);
++            addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++            addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
+             Automerge.splice(
+               draft,
+               ["payloads", update.inlineContentId, "text"],
+@@ -326,6 +321,7 @@ class AutomergeIntegratedDocumentCarrier<
+         }
+       }
+     });
++    if (message.length) this.evidence.set(message[0],message);
+     if (evidence !== undefined) this.payloadEffectHeads = [evidence.id];
+     if (staged !== undefined && cache !== undefined) {
+       cache.publish(staged);
+@@ -451,7 +447,7 @@ class AutomergeIntegratedDocumentCarrier<
+       recordTokens(this.options.workCounters, rawId, values.length);
+       blockLiveness.set(
+         parseBlockId(rawId),
+-        values.some((value) => value === true),
++        values.some((value) => value > 0),
+       );
+     }
+     blockLiveness.set(parseBlockId(this.document.rootId), true);
+@@ -562,11 +558,8 @@ class AutomergeIntegratedDocumentCarrier<
+     const inlineContentLiveness = [...target.inlineContentOwners.keys()].map(
+       (id) => ({ id, livenessToken: crypto.randomUUID() }),
+     );
+-    this.document = Automerge.change(this.document, (draft) => {
+-      if (effect !== undefined)
+-        draft.effectContexts[effect.id] = effect.encoded;
+-      if (envelope !== undefined)
+-        draft.effectEnvelopes[envelope.id] = envelope.encoded;
++    const message = makeMessage(effect,envelope,undefined);
++    this.document = Automerge.change(this.document,{message:JSON.stringify(message)},(draft) => {
+       for (const id of Object.keys(draft.liveness))
+         if (id !== draft.rootId) retireObservedTokens(draft.liveness, id);
+       for (const id of Object.keys(draft.inlineContentLiveness))
+@@ -612,11 +605,12 @@ class AutomergeIntegratedDocumentCarrier<
+         }
+       }
+     });
++    if(message.length) this.evidence.set(message[0],message);
+     this.refreshOrdinaryProjectionValidation();
+   }
+
+   public recordedPayloadEffects(): readonly RecordedPayloadEffect[] {
+-    return Object.entries(this.document.payloadEffects)
++    return [...this.evidence.values()].filter((row)=>row[3]!==null).map(row=>[row[0],row[3]!] as const)
+       .sort(([left], [right]) => left.localeCompare(right))
+       .map(([, encoded]) => decodePayloadEffect(encoded));
+   }
+@@ -627,7 +621,7 @@ class AutomergeIntegratedDocumentCarrier<
+
+   public effects(): ReadonlyMap<string, QualificationEffectContext> {
+     return new Map(
+-      Object.entries(this.document.effectContexts)
++      [...this.evidence.values()].map(row=>[row[0],row[1]] as const)
+         .sort(([left], [right]) => left.localeCompare(right))
+         .map(([id, encoded]) => [id, decodeEffectContext(encoded)]),
+     );
+@@ -775,7 +769,7 @@ class AutomergeIntegratedDocumentCarrier<
+     if (context === undefined) return undefined;
+     const encoded = encodeEffectContext(context);
+     const id = qualificationEffectIdentity(context);
+-    if (this.document.effectContexts[id] !== undefined)
++    if (this.evidence.has(id))
+       throw new TypeError("Qualification effect identity cannot be reused.");
+     return { id, encoded };
+   }
+@@ -797,28 +791,16 @@ class AutomergeIntegratedDocumentCarrier<
+       throw new TypeError(
+         "Integrated replicas must share one replica lineage.",
+       );
+-    assertNoConflictingEvidence(
+-      this.document.effectContexts,
+-      remote.effectContexts,
+-      "effect context",
+-    );
+-    assertNoConflictingEvidence(
+-      this.document.effectEnvelopes,
+-      remote.effectEnvelopes,
+-      "effect envelope",
+-    );
+-    assertNoConflictingEvidence(
+-      this.document.payloadEffects,
+-      remote.payloadEffects,
+-      "payload effect",
+-    );
+-    const heads = payloadEffectFrontier(
+-      Object.values({
+-        ...this.document.payloadEffects,
+-        ...remote.payloadEffects,
+-      }).map(decodePayloadEffect),
+-    );
++    const merged = new Map(this.evidence);
++    for(const [key,entry] of readMessages(remote)){
++      const existing = merged.get(key);
++      if(existing && JSON.stringify(existing)!==JSON.stringify(entry))
++        throw new TypeError("Conflicting command message for one effect");
++      merged.set(key,entry);
++    }
++    const heads = payloadEffectFrontier([...merged.values()].flatMap(row=>row[3]===null?[]:[decodePayloadEffect(row[3])]));
+     this.document = Automerge.merge(this.document, remote);
++    this.evidence = merged;
+     this.payloadEffectHeads = heads;
+     this.refreshOrdinaryProjectionValidation();
+   }
+@@ -828,7 +810,7 @@ class AutomergeIntegratedDocumentCarrier<
+ export function createAutomergeIntegratedDocumentCarrierFactory<Position>(
+   positionCodec: StructuralPositionCodec<Position>,
+   positionOrdering: StructuralPositionOrdering<Position>,
+-  options: IntegratedCarrierQualificationOptions = {},
++  options: IntegratedCarrierQualificationOptions & {openActor?: string} = {},
+ ): IntegratedDocumentCarrierFactory<Position> {
+   return {
+     candidate: "automerge",
+@@ -994,35 +976,35 @@ function prepareDeletes<Position>(
+ }
+
+ function addLiveToken(
+-  liveness: Record<string, Record<string, boolean>>,
++  liveness: Record<string, Record<string, number>>,
+   id: string,
+-  token = crypto.randomUUID(),
++  token: string = crypto.randomUUID(),
+ ): void {
+   if (liveness[id] === undefined) {
+-    liveness[id] = { [token]: true };
++    liveness[id] = { [token]: 1 };
+     return;
+   }
+-  liveness[id][token] = true;
++  liveness[id][token] = (liveness[id][token] ?? 0) + 1;
+ }
+
+ function retireObservedTokens(
+-  liveness: Record<string, Record<string, boolean>>,
++  liveness: Record<string, Record<string, number>>,
+   id: string,
+ ): void {
+   const tokens = liveness[id];
+   if (tokens === undefined) return;
+-  for (const token of Object.keys(tokens)) tokens[token] = false;
++  for (const token of Object.keys(tokens)) delete tokens[token];
+ }
+
+ function isLive(
+-  liveness: Record<string, Record<string, boolean>> | undefined,
++  liveness: Record<string, Record<string, number>> | undefined,
+   id: string,
+   counters?: QualificationWorkCounters,
+ ): boolean {
+   if (liveness === undefined) return true;
+   const values = Object.values(liveness[id] ?? {});
+   recordTokens(counters, id, values.length);
+-  return values.some((value) => value === true);
++  return values.some((value) => value > 0);
+ }
+
+ function liveBlockIds(
+@@ -1033,7 +1015,7 @@ function liveBlockIds(
+   for (const [blockId, tokens] of Object.entries(document.liveness ?? {})) {
+     const values = Object.values(tokens);
+     recordTokens(counters, blockId, values.length);
+-    if (values.some((value) => value === true)) live.add(blockId);
++    if (values.some((value) => value > 0)) live.add(blockId);
+   }
+   return live;
+ }
+@@ -1048,20 +1030,29 @@ function replacementEffectId(
+   return value;
+ }
+
+-function assertNoConflictingEvidence(
+-  local: Record<string, string>,
+-  remote: Record<string, string>,
+-  kind: "effect context" | "effect envelope" | "payload effect",
+-): void {
+-  for (const [id, encoded] of Object.entries(remote)) {
+-    const existing = local[id];
+-    if (existing !== undefined && existing !== encoded)
+-      throw new TypeError(
+-        `Conflicting qualification effect identity would discard ${kind} evidence.`,
+-      );
++type CommandMessage = [string,string,string,string|null];
++function makeMessage(context: {id:string,encoded:string}|undefined,envelope:{id:string,encoded:string}|undefined,payload:{id:string,encoded:string}|undefined):CommandMessage|[] {
++  if(!context || !envelope) return [];
++  return [context.id,context.encoded,envelope.encoded,payload?.encoded??null];
++}
++function readMessages(doc:Automerge.Doc<State>) {
++  const entries = new Map<string,CommandMessage>();
++  for(const change of Automerge.getAllChanges(doc)){
++    const decoded=Automerge.decodeChange(change);
++    if(!decoded.message) continue;
++    const row=JSON.parse(decoded.message);
++    if(!Array.isArray(row)) throw new TypeError("Invalid command message");
++    if(!row.length) continue;
++    if(row.length!==4 || row.slice(0,3).some(v=>typeof v!=="string") || (row[3]!==null && typeof row[3]!=="string"))
++      throw new TypeError("Invalid command tuple");
++    const ctx=decodeEffectContext(row[1]);
++    if(JSON.stringify([ctx.actorId,ctx.effectId])!==row[0] || entries.has(row[0])) throw new TypeError("Invalid effect identity");
++    JSON.parse(row[2]);
++    if(row[3]!==null && decodePayloadEffect(row[3]).effectId!==row[0]) throw new TypeError("Payload mismatch");
++    entries.set(row[0],row as CommandMessage);
+   }
++  return entries;
+ }
+-
+ function projectPayload(
+   document: Automerge.Doc<State>,
+   rawId: string,
+@@ -1075,25 +1066,11 @@ function projectPayload(
+       origin: parseOrigin(payload.origin),
+     };
+   const spans: QualificationTextSpan[] = [];
+-  const originMarks = Automerge.marks(document, ["payloads", rawId, "text"])
+-    .filter(
+-      (mark) => mark.name === ORIGIN_MARK && typeof mark.value === "string",
+-    )
+-    .sort((left, right) => left.start - right.start || left.end - right.end);
+-  let offset = 0;
+-  for (const mark of originMarks) {
+-    if (mark.start !== offset || typeof mark.value !== "string") {
+-      throw new TypeError("Integrated text Origin projection has a gap.");
+-    }
+-    const text = payload.text.slice(mark.start, mark.end);
+-    if (text.length > 0) {
+-      spans.push({ text, origin: parseOrigin(mark.value) });
+-    }
+-    offset = mark.end;
+-  }
+-  if (offset !== payload.text.length) {
+-    throw new TypeError("Integrated text is missing Origin.");
++  for(const span of Automerge.spans(document,["payloads",rawId,"text"])){
++    if(span.type!=="text" || typeof span.marks?.[ORIGIN_MARK]!=="string") throw new TypeError("Missing Origin");
++    spans.push({text:span.value,origin:parseOrigin(span.marks[ORIGIN_MARK] as string)});
+   }
++  if(spans.map(span=>span.text).join("")!==payload.text) throw new TypeError("Text/Origin version mismatch");
+   return {
+     kind: "text",
+     mediaType: payload.mediaType,

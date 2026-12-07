@@ -1,0 +1,372 @@
+{
+  "count": 1250,
+  "bytes": 1417558,
+  "elapsedMs": 6675.873159000001,
+  "exact": true,
+  "sampleCount": 5973,
+  "sampledSeconds": 6.81002,
+  "selfPercent": [
+    [
+      "nativeDocument.ts viewAt",
+      23.58
+    ],
+    [
+      "protocol.ts closure",
+      21.57
+    ],
+    [
+      "<anonymous>",
+      10.49
+    ],
+    [
+      "protocol.ts <anonymous>",
+      8.65
+    ],
+    [
+      "compareRefs",
+      7.79
+    ],
+    [
+      "nativeDocument.ts authoredBase",
+      6.48
+    ],
+    [
+      "(garbage collector)",
+      2.07
+    ],
+    [
+      "node:inspector post",
+      1.97
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee sha2[9022f26dd6bdaf6f]::sha256::compress256",
+      1.03
+    ],
+    [
+      "record.ts commitRecordV1",
+      0.91
+    ],
+    [
+      "decodeRecordV1",
+      0.75
+    ],
+    [
+      "packedRecordStore.ts decodeRecordPackV1",
+      0.56
+    ],
+    [
+      "protocol.ts ImmutableRunProtocolV1",
+      0.51
+    ],
+    [
+      "nativeDocument.ts <anonymous>",
+      0.44
+    ],
+    [
+      "record.ts decodeRecordKeyV1",
+      0.43
+    ],
+    [
+      "nativeDocument.ts validateAuthoredOutputs",
+      0.39
+    ],
+    [
+      "commands.ts validateApplyManifest",
+      0.38
+    ],
+    [
+      "record.ts canonicalEnvelope",
+      0.35
+    ],
+    [
+      "commands.ts <anonymous>",
+      0.3
+    ],
+    [
+      "update",
+      0.3
+    ],
+    [
+      "changeMessageRecords.ts decodeChangeMessageV1",
+      0.28
+    ],
+    [
+      "record.ts canonicalPayloadOperations",
+      0.27
+    ],
+    [
+      "protocol.ts #project",
+      0.26
+    ],
+    [
+      "record.ts sha256Hex",
+      0.23
+    ],
+    [
+      "packedRecordStore.ts prepare",
+      0.22
+    ],
+    [
+      "record.ts assertUniqueRefs",
+      0.22
+    ],
+    [
+      "isCanonicalUuidV4",
+      0.19
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee zlib_rs[dfa875e478a1dc46]::inflate::inflate_fast_help",
+      0.19
+    ],
+    [
+      "encoding encode",
+      0.18
+    ],
+    [
+      "Hash",
+      0.18
+    ],
+    [
+      "normalizeRecord",
+      0.17
+    ],
+    [
+      "sha256Hex",
+      0.17
+    ],
+    [
+      "protocol.ts #validateCommandSources",
+      0.17
+    ],
+    [
+      "nativeDocument.ts NativeProvider",
+      0.17
+    ],
+    [
+      "decodeRecordKeyV1",
+      0.16
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee <dlmalloc[ce1e1277b7e64b33]::dlmalloc::Dlmalloc<dlmalloc[ce1e1277b7e64b33]::sys::System>>::malloc",
+      0.16
+    ],
+    [
+      "hash digest",
+      0.16
+    ],
+    [
+      "record.ts decodeEncodedOrigin",
+      0.14
+    ],
+    [
+      "changeMessageRecords.ts <anonymous>",
+      0.14
+    ],
+    [
+      "record.ts normalizeRef",
+      0.14
+    ],
+    [
+      "commands.ts requireEntry",
+      0.14
+    ],
+    [
+      "automerge_wasm.cjs <anonymous>",
+      0.13
+    ],
+    [
+      "encodeUtf8String",
+      0.13
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee <automerge[e4180f04630a280b]::op_set2::change::collector::ChangeCollector>::from_build_meta",
+      0.12
+    ],
+    [
+      "record.ts normalizeOrdinal",
+      0.11
+    ]
+  ],
+  "inclusivePercent": [
+    [
+      "(root)",
+      100.0
+    ],
+    [
+      "profile-message-open.mjs <anonymous>",
+      97.82
+    ],
+    [
+      "automergeCarrier.ts load",
+      95.85
+    ],
+    [
+      "nativeDocument.ts load",
+      94.88
+    ],
+    [
+      "nativeDocument.ts activate",
+      93.85
+    ],
+    [
+      "commands.ts validateImmutableRunCommandsV1",
+      81.03
+    ],
+    [
+      "commands.ts validateCommands",
+      81.01
+    ],
+    [
+      "commands.ts validateApplyManifest",
+      80.89
+    ],
+    [
+      "nativeDocument.ts authoredBase",
+      78.43
+    ],
+    [
+      "nativeDocument.ts viewAt",
+      71.91
+    ],
+    [
+      "protocol.ts closure",
+      48.26
+    ],
+    [
+      "<anonymous>",
+      18.28
+    ],
+    [
+      "protocol.ts <anonymous>",
+      8.66
+    ],
+    [
+      "compareRefs",
+      7.79
+    ],
+    [
+      "nativeDocument.ts collectRecordNamespace",
+      7.66
+    ],
+    [
+      "changeMessageRecords.ts decodeChangeMessageV1",
+      5.9
+    ],
+    [
+      "changeMessageRecords.ts <anonymous>",
+      3.68
+    ],
+    [
+      "packedRecordStore.ts decodeRecordPackV1",
+      3.35
+    ],
+    [
+      "protocol.ts validate",
+      2.71
+    ],
+    [
+      "protocol.ts ImmutableRunProtocolV1",
+      2.61
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee js-to-wasm::",
+      2.6
+    ],
+    [
+      "record.ts commitRecordV1",
+      2.54
+    ],
+    [
+      "nativeDocument.ts NativeProvider",
+      2.35
+    ],
+    [
+      "(garbage collector)",
+      2.07
+    ],
+    [
+      "packedRecordStore.ts prepare",
+      2.02
+    ],
+    [
+      "node:inspector post",
+      1.97
+    ],
+    [
+      "util fn",
+      1.97
+    ],
+    [
+      "util <anonymous>",
+      1.97
+    ],
+    [
+      "normalizeRecord",
+      1.9
+    ],
+    [
+      "record.ts decodeRecordKeyV1",
+      1.67
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee decodeChange externref shim",
+      1.61
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee decodeChange",
+      1.59
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee automerge_wasm[eaf4564a742d1d5]::decode_change",
+      1.59
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee decodeChange externref shim multivalue shim",
+      1.59
+    ],
+    [
+      "decodeRecordV1",
+      1.58
+    ],
+    [
+      "implementation.js decodeChange",
+      1.57
+    ],
+    [
+      "decodeRecordKeyV1",
+      1.47
+    ],
+    [
+      "normalizeBody",
+      1.42
+    ],
+    [
+      "commands.ts validatePayloadRows",
+      1.18
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee automerge[e4180f04630a280b]::storage::chunk::hash",
+      1.05
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee sha2[9022f26dd6bdaf6f]::sha256::compress256",
+      1.03
+    ],
+    [
+      "automergeCarrier.ts AutomergeImmutableRunCarrier",
+      0.96
+    ],
+    [
+      "automerge_wasm.wasm-00d9f8ee automerge_wasm[eaf4564a742d1d5]::load",
+      0.95
+    ],
+    [
+      "automerge_wasm.cjs load",
+      0.95
+    ],
+    [
+      "implementation.js load",
+      0.95
+    ]
+  ]
+}

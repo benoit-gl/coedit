@@ -1,0 +1,458 @@
+diff --git a/scripts/probe-checkpoint-peer.mjs b/scripts/probe-checkpoint-peer.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7253a4dfacf7d42e43962d01fbdb1fcfaca63ef6
+--- /dev/null
++++ b/scripts/probe-checkpoint-peer.mjs
+@@ -0,0 +1,152 @@
++import { createServer } from "vite";
++import * as A from "@automerge/automerge";
++import assert from "node:assert/strict";
++import { writeFileSync } from "node:fs";
++
++const dir = process.cwd();
++const server = await createServer({
++  root: dir,
++  configFile: false,
++  server: { middlewareMode: true, hmr: false },
++  optimizeDeps: { noDiscovery: true, include: [] },
++  logLevel: "error",
++});
++try {
++  const { createAutomergeImmutableRunCarrierFactory: createFactory } =
++    await server.ssrLoadModule(
++      "/qualification/step3/immutableRuns/automergeCarrier.ts",
++    );
++  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
++  const factory = createFactory(
++    { encode: (x) => x, decode: (x) => x },
++    { compare: cmp, comparePrimary: cmp },
++    { purePositionDecoder: true },
++  );
++  const root = "a1000000-0000-4000-8000-000000000001",
++    inlineContentId = "a1000000-0000-4000-8000-000000000002";
++  const carrier = factory.create(root),
++    origin = { kind: "human", id: "o0" },
++    initial = "a".repeat(1024);
++  carrier.applyChange({
++    context: { actorId: "seed", effectId: "seed" },
++    placements: [],
++    inlineContents: [{ inlineContentId, blockId: root }],
++    payloads: [
++      {
++        kind: "replace-text",
++        inlineContentId,
++        mediaType: "text/plain",
++        text: initial,
++        origin,
++      },
++    ],
++  });
++  let receipt = carrier.readOrdinaryTextRange(inlineContentId, 0, 0).revision;
++  const doc = () => carrier.native.document;
++  const time = (fn) => {
++    const t = performance.now(),
++      value = fn();
++    return { value, ms: performance.now() - t };
++  };
++  let shared, bob, bobDoc;
++  for (let i = 0; i < 5000; i++) {
++    const payload =
++      i % 2 === 0
++        ? { kind: "insert-text", inlineContentId, offset: 1, text: "h", origin }
++        : { kind: "delete-text", inlineContentId, start: 1, end: 2 };
++    receipt = carrier.applyOrdinaryChange(
++      {
++        context: { actorId: "history", effectId: String(i) },
++        payloads: [payload],
++      },
++      receipt,
++    );
++    const n = i + 1;
++    if (n === 150) {
++      shared = A.getHeads(doc());
++      bob = factory.load(carrier.encode());
++      const bReceipt = bob.readOrdinaryTextRange(
++        inlineContentId,
++        0,
++        0,
++      ).revision;
++      bob.applyOrdinaryChange(
++        {
++          context: { actorId: "bob", effectId: "offline" },
++          payloads: [
++            {
++              kind: "insert-text",
++              inlineContentId,
++              offset: 1024,
++              text: "!",
++              origin: { kind: "human", id: "bob" },
++            },
++          ],
++        },
++        bReceipt,
++      );
++      assert.equal(
++        bob.snapshot().payloads.get(inlineContentId).text,
++        initial + "!",
++      );
++      bobDoc = bob.native.document;
++    }
++  }
++  const adoc = doc(),
++    aliceHeads = A.getHeads(adoc),
++    bobHeads = A.getHeads(bobDoc);
++  const expected = [...aliceHeads, ...bobHeads].sort();
++  const since = A.saveSince(bobDoc, shared);
++  const bobChanges = A.getChangesSince(bobDoc, shared);
++  const aliceChanges = A.getChangesMetaSince(adoc, shared).length;
++  const local = A.clone(adoc);
++  const applied = time(() => A.loadIncremental(local, since));
++  assert.deepEqual(A.getHeads(applied.value).sort(), expected);
++  const n = A.stats(adoc).numChanges + bobChanges.length;
++  assert.equal(A.stats(applied.value).numChanges, n);
++  const peers = [A.clone(adoc), A.clone(bobDoc)],
++    state = [A.initSyncState(), A.initSyncState()];
++  const messages = [];
++  for (let round = 0; round < 30; round++) {
++    let sent = 0;
++    for (const src of [0, 1]) {
++      const dst = 1 - src;
++      let msg;
++      const g = time(() => A.generateSyncMessage(peers[src], state[src]));
++      [state[src], msg] = g.value;
++      if (!msg) continue;
++      const received = time(() =>
++        A.receiveSyncMessage(peers[dst], state[dst], msg),
++      );
++      [peers[dst], state[dst]] = received.value;
++      sent++;
++      messages.push({
++        round,
++        from: src === 1 ? "Bob" : "Alice",
++        bytes: msg.length,
++        generateMs: g.ms,
++        receiveMs: received.ms,
++      });
++    }
++    if (!sent) break;
++  }
++  for (const peer of peers) {
++    assert.deepEqual(A.getHeads(peer).sort(), expected);
++    assert.equal(A.stats(peer).numChanges, n);
++  }
++  const result = {
++    branchAt: 150,
++    aliceChanges,
++    bobChanges: bobChanges.length,
++    oneWayNativeDeltaBytes: since.length,
++    nativeApplyToWarmAliceMs: applied.ms,
++    syncMessages: messages,
++    headsAndHistoryVerified: true,
++    scope:
++      "Native transport with genuine Coedit commands. No Coedit post-merge admission, lineage or rendering measured.",
++  };
++  writeFileSync(process.argv[2], JSON.stringify(result, null, 2));
++  console.log(JSON.stringify(result));
++} finally {
++  await server.close();
++}
+diff --git a/scripts/probe-checkpoint-sizes.mjs b/scripts/probe-checkpoint-sizes.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..86dd0cbbef34701d9dfd2805dafbfec1d2a4c244
+--- /dev/null
++++ b/scripts/probe-checkpoint-sizes.mjs
+@@ -0,0 +1,141 @@
++import { createServer } from "vite";
++import * as A from "@automerge/automerge";
++import assert from "node:assert/strict";
++import { writeFileSync } from "node:fs";
++
++const dir = process.cwd();
++const server = await createServer({
++  root: dir,
++  configFile: false,
++  server: { middlewareMode: true, hmr: false },
++  optimizeDeps: { noDiscovery: true, include: [] },
++  logLevel: "error",
++});
++try {
++  const { createAutomergeImmutableRunCarrierFactory: createFactory } =
++    await server.ssrLoadModule(
++      "/qualification/step3/immutableRuns/automergeCarrier.ts",
++    );
++  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
++  const factory = createFactory(
++    { encode: (x) => x, decode: (x) => x },
++    { compare: cmp, comparePrimary: cmp },
++    { purePositionDecoder: true },
++  );
++  const root = "a1000000-0000-4000-8000-000000000001",
++    inlineContentId = "a1000000-0000-4000-8000-000000000002";
++  const carrier = factory.create(root),
++    origin = { kind: "human", id: "o0" },
++    initial = "a".repeat(1024);
++  carrier.applyChange({
++    context: { actorId: "seed", effectId: "seed" },
++    placements: [],
++    inlineContents: [{ inlineContentId, blockId: root }],
++    payloads: [
++      {
++        kind: "replace-text",
++        inlineContentId,
++        mediaType: "text/plain",
++        text: initial,
++        origin,
++      },
++    ],
++  });
++  let receipt = carrier.readOrdinaryTextRange(inlineContentId, 0, 0).revision;
++  const doc = () => carrier.native.document;
++  const time = (fn) => {
++    const t = performance.now(),
++      value = fn();
++    return { value, ms: performance.now() - t };
++  };
++  const base = A.save(doc()),
++    nativeDeltas = [],
++    points = [];
++  let previousHeads = A.getHeads(doc()),
++    lastFullBeforeFinal,
++    lastFull;
++  for (let i = 0; i < 5000; i++) {
++    const payload =
++      i % 2 === 0
++        ? { kind: "insert-text", inlineContentId, offset: 1, text: "h", origin }
++        : { kind: "delete-text", inlineContentId, start: 1, end: 2 };
++    receipt = carrier.applyOrdinaryChange(
++      {
++        context: { actorId: "history", effectId: String(i) },
++        payloads: [payload],
++      },
++      receipt,
++    );
++    const n = i + 1;
++    if (n % 100 === 0) {
++      const full = time(() => A.save(doc())),
++        diff = time(() => A.saveSince(doc(), previousHeads));
++      nativeDeltas.push(diff.value);
++      points.push({
++        n,
++        full: full.value.byteLength,
++        delta: diff.value.byteLength,
++        saveMs: full.ms,
++        deltaMs: diff.ms,
++      });
++      previousHeads = A.getHeads(doc());
++      if (n === 4900) lastFullBeforeFinal = full.value;
++      if (n === 5000) lastFull = full.value;
++    }
++  }
++  assert.deepEqual(carrier.snapshot().payloads.get(inlineContentId).spans, [
++    { text: initial, origin },
++  ]);
++  const heads = A.getHeads(doc()),
++    nativeCount = A.stats(doc()).numChanges;
++  const paths = [];
++  function test(label, b, chunks) {
++    const load = time(() => A.load(b));
++    let d = load.value;
++    const applied = time(() => {
++      for (const c of chunks) d = A.loadIncremental(d, c);
++      return d;
++    });
++    assert.deepEqual(A.getHeads(d), heads);
++    assert.equal(A.stats(d).numChanges, nativeCount);
++    paths.push({
++      label,
++      base: b.length,
++      chunks: chunks.length,
++      tailBytes: chunks.reduce((n, c) => n + c.length, 0),
++      nativeDecodeMs: load.ms,
++      nativeTailMs: applied.ms,
++      sameHeadsAndHistoryCount: true,
++    });
++    A.free(d);
++  }
++  test("H5000 full", lastFull, []);
++  test(
++    "H4900 full plus last 100 edits",
++    lastFullBeforeFinal,
++    nativeDeltas.slice(-1),
++  );
++  test("genesis/seed full plus all 50 incremental chunks", base, nativeDeltas);
++  const stats = {
++    baseBytes: base.length,
++    commands: 5000,
++    nativeCount,
++    points,
++    paths,
++    sumFullIncludingSeed: base.length + points.reduce((n, r) => n + r.full, 0),
++    sumOnlyIncrementalIncludingSeed:
++      base.length + nativeDeltas.reduce((n, v) => n + v.length, 0),
++  };
++  writeFileSync(process.argv[2], JSON.stringify(stats, null, 2));
++  console.log(
++    JSON.stringify({
++      nativeCount,
++      points: points.filter((p) => [100, 500, 2500, 4900, 5000].includes(p.n)),
++      paths,
++      sumFullIncludingSeed: stats.sumFullIncludingSeed,
++      sumOnlyIncrementalIncludingSeed: stats.sumOnlyIncrementalIncludingSeed,
++    }),
++  );
++} finally {
++  await server.close();
++}
+diff --git a/scripts/probe-paragraph-lineage.mjs b/scripts/probe-paragraph-lineage.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..44b2c8f3dd43bbe94f4f0aa8045fa6d256f5cb9a
+--- /dev/null
++++ b/scripts/probe-paragraph-lineage.mjs
+@@ -0,0 +1,147 @@
++import { createServer } from "vite";
++const repo = process.cwd();
++const server = await createServer({
++  root: repo,
++  configFile: false,
++  server: { middlewareMode: true, hmr: false },
++  optimizeDeps: { noDiscovery: true, include: [] },
++  logLevel: "silent",
++});
++try {
++  const {
++    createAutomergeImmutableRunCarrierFactory: make,
++    applyAutomergeImmutableRunFixtureTransitionV1: transition,
++  } = await server.ssrLoadModule(
++    "/qualification/step3/immutableRuns/automergeCarrier.ts",
++  );
++  const id = (n) => "ec000000-0000-4000-8000-" + String(n).padStart(12, "0");
++  const [root, lb, rb, li, ri] = [1, 2, 3, 4, 5].map(id);
++  const sourceOrigin = { kind: "human", id: "seed" },
++    insertedOrigin = { kind: "human", id: "bob" };
++  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
++  const fac = (a) =>
++    make(
++      { encode: (x) => x, decode: (x) => x },
++      { compare: cmp, comparePrimary: cmp },
++      { purePositionDecoder: true, ...(a ? { openActor: a } : {}) },
++    );
++  const l = { inlineContentId: li, blockId: lb },
++    r = { inlineContentId: ri, blockId: rb };
++  const dest = (scope, text) => ({
++    ...scope,
++    mediaType: "text/plain",
++    spans: [{ text, origin: sourceOrigin }],
++  });
++  const create = fac().create(root);
++  create.applyChange({
++    context: { actorId: "alice", effectId: "seed" },
++    placements: [{ blockId: lb, placement: { depth: 1, position: "a" } }],
++    inlineContents: [l],
++    payloads: [
++      {
++        kind: "replace-text",
++        inlineContentId: li,
++        text: "blue green",
++        origin: sourceOrigin,
++        mediaType: "text/plain",
++      },
++    ],
++  });
++  const split = (c) =>
++    transition(c, {
++      kind: "split",
++      sources: [l],
++      destinations: [dest(l, "blue "), dest(r, "green")],
++      placements: [{ blockId: rb, placement: { depth: 1, position: "b" } }],
++      context: { actorId: "alice", effectId: "split" },
++    });
++  const join = (c) =>
++    transition(c, {
++      kind: "merge",
++      sources: [l, r],
++      destinations: [dest(l, "blue green")],
++      context: { actorId: "alice", effectId: "join" },
++    });
++  const single = create.encode();
++  const forJoin = fac().load(single);
++  split(forJoin);
++  const splitBytes = forJoin.encode();
++  const writer1 = "00000000000000000000000000000001",
++    writer2 = "fffffffffffffffffffffffffffffffe";
++  const describe = (c) => ({
++    live: [...c.snapshot().payloads].map(([id, v]) => ({
++      id: id === li ? "left" : id === ri ? "right" : id,
++      text: v.text,
++      spans: v.spans.map((s) => [s.text, s.origin.id]),
++    })),
++    effects: [...c.effects().values()]
++      .map((x) => x.actorId + "/" + x.effectId)
++      .sort(),
++  });
++  for (const op of ["split", "join"]) {
++    for (const [wa, wb] of [
++      [writer1, writer2],
++      [writer2, writer1],
++    ]) {
++      const base = op === "split" ? single : splitBytes;
++      const a = fac(wa).load(base),
++        b = fac(wb).load(base);
++      if (op === "split") split(a);
++      else join(a);
++      const inl = op === "split" ? li : ri,
++        pos = op === "split" ? 7 : 2;
++      const rec = b.readOrdinaryTextRange(inl, 0, 0);
++      b.applyOrdinaryChange(
++        {
++          context: { actorId: "bob", effectId: "offline-insert" },
++          payloads: [
++            {
++              kind: "insert-text",
++              inlineContentId: inl,
++              offset: pos,
++              text: "!",
++              origin: insertedOrigin,
++            },
++          ],
++        },
++        rec.revision,
++      );
++      const aBytes = a.encode(),
++        bBytes = b.encode();
++      const before = describe(b);
++      for (const [order, local, remote] of [
++        ["alice-receives", a, bBytes],
++        ["bob-receives", b, aBytes],
++      ]) {
++        try {
++          local.mergeEncoded(remote);
++          console.log(
++            JSON.stringify({
++              op,
++              order,
++              alice: wa,
++              bob: wb,
++              before,
++              beforeStructural: describe(fac().load(aBytes)),
++              after: describe(local),
++              reopened: describe(fac().load(local.encode())),
++            }),
++          );
++        } catch (e) {
++          console.log(
++            JSON.stringify({
++              op,
++              order,
++              alice: wa,
++              bob: wb,
++              before,
++              error: e.message,
++            }),
++          );
++        }
++      }
++    }
++  }
++} finally {
++  await server.close();
++}

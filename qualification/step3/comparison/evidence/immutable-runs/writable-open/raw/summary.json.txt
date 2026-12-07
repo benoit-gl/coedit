@@ -1,0 +1,756 @@
+{
+  "pairs": [
+    {
+      "fixture": "unrelated-packs",
+      "n": 4,
+      "candidate": "message",
+      "logicalTape": "532148ccd2d59863e239737c8ffeb09ff832801d01c2009ffa409aa3e6938efd",
+      "material": "28acf3ccdcca2ccc7c0c453b5cabd3dcf4f2f133bb674fe4c2d166391d3ad06a",
+      "editMedianMs": 1.2123540000000048,
+      "openMedianMs": 12.078933000000006,
+      "seedBytes": 11176,
+      "copies": [
+        [
+          "$root",
+          8
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "unrelated-packs",
+      "n": 4,
+      "candidate": "native",
+      "logicalTape": "532148ccd2d59863e239737c8ffeb09ff832801d01c2009ffa409aa3e6938efd",
+      "material": "28acf3ccdcca2ccc7c0c453b5cabd3dcf4f2f133bb674fe4c2d166391d3ad06a",
+      "editMedianMs": 1.1291005000000496,
+      "openMedianMs": 5.424766999999974,
+      "seedBytes": 2218,
+      "copies": [
+        [
+          "$root",
+          8
+        ],
+        [
+          "liveness",
+          5
+        ],
+        [
+          "inlineContentLiveness",
+          5
+        ],
+        [
+          "payloads",
+          5
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "unrelated-packs",
+      "n": 32,
+      "candidate": "message",
+      "logicalTape": "01c4e33f94cd9d86b8b6817ec7e557c6825e09455a14bf205e53eb05729b969b",
+      "material": "fbf4d58e3da67eb66781a5eaefc20f6cf463b5ff8ff9fcecdeae44f0ea89fc27",
+      "editMedianMs": 1.1439170000001013,
+      "openMedianMs": 67.56252599999993,
+      "seedBytes": 59934,
+      "copies": [
+        [
+          "$root",
+          8
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "unrelated-packs",
+      "n": 32,
+      "candidate": "native",
+      "logicalTape": "01c4e33f94cd9d86b8b6817ec7e557c6825e09455a14bf205e53eb05729b969b",
+      "material": "fbf4d58e3da67eb66781a5eaefc20f6cf463b5ff8ff9fcecdeae44f0ea89fc27",
+      "editMedianMs": 1.0376499999997577,
+      "openMedianMs": 21.083744999999908,
+      "seedBytes": 5758,
+      "copies": [
+        [
+          "$root",
+          8
+        ],
+        [
+          "liveness",
+          33
+        ],
+        [
+          "inlineContentLiveness",
+          33
+        ],
+        [
+          "payloads",
+          33
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "unrelated-packs",
+      "n": 128,
+      "candidate": "message",
+      "logicalTape": "000a703c6c6cf9df620c4e6917824412372cc38bad9d435c1a53af31c478153d",
+      "material": "198b23879c2475b75204b37c80dc6046797288992055581eabb3b6668668d49e",
+      "editMedianMs": 1.3936220000000503,
+      "openMedianMs": 309.68245849999903,
+      "seedBytes": 226947,
+      "copies": [
+        [
+          "$root",
+          8
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "unrelated-packs",
+      "n": 128,
+      "candidate": "native",
+      "logicalTape": "000a703c6c6cf9df620c4e6917824412372cc38bad9d435c1a53af31c478153d",
+      "material": "198b23879c2475b75204b37c80dc6046797288992055581eabb3b6668668d49e",
+      "editMedianMs": 1.0579305000001114,
+      "openMedianMs": 76.30833150000035,
+      "seedBytes": 18845,
+      "copies": [
+        [
+          "$root",
+          8
+        ],
+        [
+          "liveness",
+          129
+        ],
+        [
+          "inlineContentLiveness",
+          129
+        ],
+        [
+          "payloads",
+          129
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "target-history",
+      "n": 4,
+      "candidate": "message",
+      "logicalTape": "21153f9eb0499c314959a11259957efa04d81597954541b5352134ac512217bd",
+      "material": "bef29ed74012bf50db82188180b9afb8b3389558a584c1cd66dfb28d9ea02097",
+      "editMedianMs": 0.7521624999999403,
+      "openMedianMs": 5.098438499999247,
+      "seedBytes": 9248,
+      "copies": [
+        [
+          "$root",
+          8
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "target-history",
+      "n": 4,
+      "candidate": "native",
+      "logicalTape": "21153f9eb0499c314959a11259957efa04d81597954541b5352134ac512217bd",
+      "material": "bef29ed74012bf50db82188180b9afb8b3389558a584c1cd66dfb28d9ea02097",
+      "editMedianMs": 0.610668500000429,
+      "openMedianMs": 1.3875280000002022,
+      "seedBytes": 1480,
+      "copies": [
+        [
+          "$root",
+          8
+        ],
+        [
+          "liveness",
+          1
+        ],
+        [
+          "inlineContentLiveness",
+          1
+        ],
+        [
+          "payloads",
+          1
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "target-history",
+      "n": 32,
+      "candidate": "message",
+      "logicalTape": "40f104b6d4dac16c31b10cfbddd55a97c5eb4bd558404b7ce004be7314c6c6a8",
+      "material": "bef29ed74012bf50db82188180b9afb8b3389558a584c1cd66dfb28d9ea02097",
+      "editMedianMs": 0.8828119999998307,
+      "openMedianMs": 25.419732999999724,
+      "seedBytes": 40941,
+      "copies": [
+        [
+          "$root",
+          8
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "target-history",
+      "n": 32,
+      "candidate": "native",
+      "logicalTape": "40f104b6d4dac16c31b10cfbddd55a97c5eb4bd558404b7ce004be7314c6c6a8",
+      "material": "bef29ed74012bf50db82188180b9afb8b3389558a584c1cd66dfb28d9ea02097",
+      "editMedianMs": 0.687587500000518,
+      "openMedianMs": 2.9460034999992786,
+      "seedBytes": 3136,
+      "copies": [
+        [
+          "$root",
+          8
+        ],
+        [
+          "liveness",
+          1
+        ],
+        [
+          "inlineContentLiveness",
+          1
+        ],
+        [
+          "payloads",
+          1
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "target-history",
+      "n": 128,
+      "candidate": "message",
+      "logicalTape": "9e97c49654d05a0d2f7d54f280d7e41d82b8ff1a1cb3b9fd257617291d8e09f5",
+      "material": "bef29ed74012bf50db82188180b9afb8b3389558a584c1cd66dfb28d9ea02097",
+      "editMedianMs": 1.0205745000002935,
+      "openMedianMs": 129.30394149999938,
+      "seedBytes": 151829,
+      "copies": [
+        [
+          "$root",
+          8
+        ]
+      ],
+      "observations": 6
+    },
+    {
+      "fixture": "target-history",
+      "n": 128,
+      "candidate": "native",
+      "logicalTape": "9e97c49654d05a0d2f7d54f280d7e41d82b8ff1a1cb3b9fd257617291d8e09f5",
+      "material": "bef29ed74012bf50db82188180b9afb8b3389558a584c1cd66dfb28d9ea02097",
+      "editMedianMs": 0.7328144999992219,
+      "openMedianMs": 7.737834499999735,
+      "seedBytes": 7288,
+      "copies": [
+        [
+          "$root",
+          8
+        ],
+        [
+          "liveness",
+          1
+        ],
+        [
+          "inlineContentLiveness",
+          1
+        ],
+        [
+          "payloads",
+          1
+        ]
+      ],
+      "observations": 6
+    }
+  ],
+  "lifecycle": [
+    {
+      "edits": 500,
+      "completed": true,
+      "exit": {
+        "exit": 0,
+        "wall": 7.003301353000097,
+        "maxRssKiB": 434000
+      },
+      "sourceRevision": "1e4064bd9e59cb107602f4deadcc91da817e5425",
+      "harness": "8b08b84072571782ff976c44e06bcbd57b376b6b6bfa004d9904b306ad96f24d",
+      "initialLoadMs": 1302.4955109999999,
+      "phases": {
+        "saveMs": 39.256617000000006,
+        "loadMs": 1117.4861329999999,
+        "captureMs": 13.60316899999998,
+        "materializeMs": 0.20090699999991557,
+        "restoreMs": 11.920388000000003,
+        "mergeMs": 1698.5147879999995,
+        "following": [
+          {
+            "label": "first-after-transition",
+            "ms": 1.5572439999996277
+          },
+          {
+            "label": "following-edit",
+            "ms": 0.8758660000003147
+          }
+        ],
+        "encodedBytes": 591537,
+        "samples": 1
+      },
+      "warmMedianMs": [
+        0.8077950000001692,
+        0.8325920000002043
+      ]
+    },
+    {
+      "edits": 5000,
+      "completed": true,
+      "exit": {
+        "exit": 0,
+        "wall": 703.5447353440004,
+        "maxRssKiB": 1866508
+      },
+      "sourceRevision": "1e4064bd9e59cb107602f4deadcc91da817e5425",
+      "harness": "8b08b84072571782ff976c44e06bcbd57b376b6b6bfa004d9904b306ad96f24d",
+      "initialLoadMs": 154442.473593,
+      "phases": {
+        "saveMs": 456.7707459999947,
+        "loadMs": 164123.69371799997,
+        "captureMs": 182.23328899999615,
+        "materializeMs": 0.30119600001489744,
+        "restoreMs": 117.33777899999404,
+        "mergeMs": 165342.85170899995,
+        "following": [
+          {
+            "label": "first-after-transition",
+            "ms": 2.591465000063181
+          },
+          {
+            "label": "following-edit",
+            "ms": 1.2114419999998063
+          }
+        ],
+        "encodedBytes": 5705520,
+        "samples": 1
+      },
+      "warmMedianMs": [
+        1.083213000005344,
+        1.8974870000092778
+      ]
+    }
+  ],
+  "browser": [
+    {
+      "cadenceMs": 60,
+      "delayed": true,
+      "bursts": 5,
+      "inputs": 900,
+      "editing": 700,
+      "stats": [
+        {
+          "op": "all",
+          "n": 700,
+          "frames": 700,
+          "missing": 0,
+          "frameP90": 14.799999999813735,
+          "frameP99": 16.600000000093132,
+          "publishedP90": 2.6999999997206032,
+          "publishedP99": 7.0,
+          "domP90": 3.1000000000931323,
+          "domP99": 9.899999999906868
+        },
+        {
+          "op": "type",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.799999999813735,
+          "frameP99": 16.399999999906868,
+          "publishedP90": 2.5,
+          "publishedP99": 5.899999999906868,
+          "domP90": 2.8999999999068677,
+          "domP99": 6.100000000093132
+        },
+        {
+          "op": "backspace",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.700000000186265,
+          "frameP99": 16.200000000186265,
+          "publishedP90": 2.5,
+          "publishedP99": 6.300000000279397,
+          "domP90": 2.7999999998137355,
+          "domP99": 6.600000000093132
+        },
+        {
+          "op": "forward-delete",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.800000000279397,
+          "frameP99": 16.700000000186265,
+          "publishedP90": 2.5,
+          "publishedP99": 12.399999999906868,
+          "domP90": 3.0,
+          "domP99": 12.800000000279397
+        },
+        {
+          "op": "replace-selection",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.699999999720603,
+          "frameP99": 16.700000000186265,
+          "publishedP90": 3.3999999999068677,
+          "publishedP99": 7.5,
+          "domP90": 3.7000000001862645,
+          "domP99": 9.199999999720603
+        },
+        {
+          "op": "retype",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.899999999906868,
+          "frameP99": 16.40000000037253,
+          "publishedP90": 2.400000000372529,
+          "publishedP99": 4.7000000001862645,
+          "domP90": 2.6999999997206032,
+          "domP99": 5.2000000001862645
+        }
+      ],
+      "maxDriverBacklog": 1,
+      "maxReceivedAwaitingPublication": 1,
+      "maxPublishedRevisionsSinceObservedFrame": 1,
+      "firstLastQuarterScheduledToPublicationP90": [
+        4.239644499999486,
+        5.295830000075512
+      ],
+      "maxIssuedAwaitingKeydown": 1,
+      "driverMissesAfterDeadline": 900,
+      "driverMissesOver1ms": 80,
+      "driverMissesOneInterval": 0,
+      "maxIssueLatenessMs": 6.327489000001151,
+      "maxInputFrameDrainMs": 1.743974000099115,
+      "maxDownstreamDrainMs": 166.34397400019225,
+      "maxLastDownstreamOffsetFromFinalKeyMs": 166.34397400019225,
+      "maxStoragePending": 3,
+      "maxDeliveryPending": 4,
+      "maxAlignmentHalfRttMs": 0.2971399999951245,
+      "medianFrameIntervalMs": 16.699999999720603
+    },
+    {
+      "cadenceMs": 80,
+      "delayed": true,
+      "bursts": 5,
+      "inputs": 900,
+      "editing": 700,
+      "stats": [
+        {
+          "op": "all",
+          "n": 700,
+          "frames": 700,
+          "missing": 0,
+          "frameP90": 14.300000000279397,
+          "frameP99": 16.5,
+          "publishedP90": 2.5,
+          "publishedP99": 6.7000000001862645,
+          "domP90": 2.8999999999068677,
+          "domP99": 7.899999999906868
+        },
+        {
+          "op": "type",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.300000000279397,
+          "frameP99": 16.399999999906868,
+          "publishedP90": 2.5,
+          "publishedP99": 4.5,
+          "domP90": 2.8000000002793968,
+          "domP99": 5.0
+        },
+        {
+          "op": "backspace",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.199999999720603,
+          "frameP99": 16.399999999906868,
+          "publishedP90": 2.5,
+          "publishedP99": 6.7000000001862645,
+          "domP90": 2.8999999999068677,
+          "domP99": 8.899999999906868
+        },
+        {
+          "op": "forward-delete",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.5,
+          "frameP99": 15.700000000186265,
+          "publishedP90": 2.3999999999068677,
+          "publishedP99": 7.5,
+          "domP90": 2.5,
+          "domP99": 7.899999999906868
+        },
+        {
+          "op": "replace-selection",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.599999999627471,
+          "frameP99": 16.600000000093132,
+          "publishedP90": 2.6000000000931323,
+          "publishedP99": 6.7999999998137355,
+          "domP90": 3.0,
+          "domP99": 7.100000000093132
+        },
+        {
+          "op": "retype",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.100000000093132,
+          "frameP99": 16.5,
+          "publishedP90": 2.400000000372529,
+          "publishedP99": 5.600000000093132,
+          "domP90": 2.7999999998137355,
+          "domP99": 9.0
+        }
+      ],
+      "maxDriverBacklog": 1,
+      "maxReceivedAwaitingPublication": 1,
+      "maxPublishedRevisionsSinceObservedFrame": 1,
+      "firstLastQuarterScheduledToPublicationP90": [
+        4.283158999984153,
+        4.275210000094376
+      ],
+      "maxIssuedAwaitingKeydown": 1,
+      "driverMissesAfterDeadline": 900,
+      "driverMissesOver1ms": 97,
+      "driverMissesOneInterval": 0,
+      "maxIssueLatenessMs": 4.200299999996787,
+      "maxInputFrameDrainMs": 1.6752100000012433,
+      "maxDownstreamDrainMs": 147.7790229999082,
+      "maxLastDownstreamOffsetFromFinalKeyMs": 147.7790229999082,
+      "maxStoragePending": 2,
+      "maxDeliveryPending": 3,
+      "maxAlignmentHalfRttMs": 0.24196300000039628,
+      "medianFrameIntervalMs": 16.699999999720603
+    },
+    {
+      "cadenceMs": 60,
+      "delayed": false,
+      "bursts": 5,
+      "inputs": 900,
+      "editing": 700,
+      "stats": [
+        {
+          "op": "all",
+          "n": 700,
+          "frames": 700,
+          "missing": 0,
+          "frameP90": 15.200000000186265,
+          "frameP99": 16.600000000093132,
+          "publishedP90": 2.3999999999068677,
+          "publishedP99": 5.0,
+          "domP90": 2.6999999997206032,
+          "domP99": 5.600000000093132
+        },
+        {
+          "op": "type",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.800000000279397,
+          "frameP99": 16.5,
+          "publishedP90": 2.3000000002793968,
+          "publishedP99": 4.2999999998137355,
+          "domP90": 2.6000000000931323,
+          "domP99": 4.5
+        },
+        {
+          "op": "backspace",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 15.299999999813735,
+          "frameP99": 16.600000000093132,
+          "publishedP90": 2.5,
+          "publishedP99": 5.0,
+          "domP90": 2.7000000001862645,
+          "domP99": 5.2000000001862645
+        },
+        {
+          "op": "forward-delete",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.800000000279397,
+          "frameP99": 16.300000000279397,
+          "publishedP90": 2.3000000002793968,
+          "publishedP99": 8.0,
+          "domP90": 2.599999999627471,
+          "domP99": 8.199999999720603
+        },
+        {
+          "op": "replace-selection",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.600000000093132,
+          "frameP99": 16.100000000093132,
+          "publishedP90": 2.7999999998137355,
+          "publishedP99": 5.0,
+          "domP90": 3.0,
+          "domP99": 5.2000000001862645
+        },
+        {
+          "op": "retype",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 15.799999999813735,
+          "frameP99": 20.5,
+          "publishedP90": 2.1999999997206032,
+          "publishedP99": 5.0,
+          "domP90": 2.5,
+          "domP99": 20.09999999962747
+        }
+      ],
+      "maxDriverBacklog": 1,
+      "maxReceivedAwaitingPublication": 1,
+      "maxPublishedRevisionsSinceObservedFrame": 1,
+      "firstLastQuarterScheduledToPublicationP90": [
+        4.173279499911587,
+        4.1911114999093115
+      ],
+      "maxIssuedAwaitingKeydown": 1,
+      "driverMissesAfterDeadline": 900,
+      "driverMissesOver1ms": 84,
+      "driverMissesOneInterval": 0,
+      "maxIssueLatenessMs": 5.75709199999983,
+      "maxInputFrameDrainMs": 1.92210000018531,
+      "maxDownstreamDrainMs": 0,
+      "maxLastDownstreamOffsetFromFinalKeyMs": -40.52672050027468,
+      "maxStoragePending": 1,
+      "maxDeliveryPending": 1,
+      "maxAlignmentHalfRttMs": 0.3058725000009872,
+      "medianFrameIntervalMs": 16.699999999720603
+    },
+    {
+      "cadenceMs": 80,
+      "delayed": false,
+      "bursts": 5,
+      "inputs": 900,
+      "editing": 700,
+      "stats": [
+        {
+          "op": "all",
+          "n": 700,
+          "frames": 700,
+          "missing": 0,
+          "frameP90": 14.299999999813735,
+          "frameP99": 16.59999999962747,
+          "publishedP90": 2.5,
+          "publishedP99": 5.699999999720603,
+          "domP90": 2.7999999998137355,
+          "domP99": 6.199999999720603
+        },
+        {
+          "op": "type",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.0,
+          "frameP99": 16.0,
+          "publishedP90": 2.3999999999068677,
+          "publishedP99": 4.600000000093132,
+          "domP90": 2.6999999997206032,
+          "domP99": 5.800000000279397
+        },
+        {
+          "op": "backspace",
+          "n": 200,
+          "frames": 200,
+          "missing": 0,
+          "frameP90": 14.300000000279397,
+          "frameP99": 16.5,
+          "publishedP90": 2.3999999999068677,
+          "publishedP99": 8.899999999906868,
+          "domP90": 2.7000000001862645,
+          "domP99": 11.5
+        },
+        {
+          "op": "forward-delete",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.300000000279397,
+          "frameP99": 16.59999999962747,
+          "publishedP90": 2.2999999998137355,
+          "publishedP99": 3.3999999999068677,
+          "domP90": 2.3999999999068677,
+          "domP99": 3.6999999997206032
+        },
+        {
+          "op": "replace-selection",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.300000000279397,
+          "frameP99": 15.899999999906868,
+          "publishedP90": 2.7999999998137355,
+          "publishedP99": 5.699999999720603,
+          "domP90": 3.1000000000931323,
+          "domP99": 6.199999999720603
+        },
+        {
+          "op": "retype",
+          "n": 100,
+          "frames": 100,
+          "missing": 0,
+          "frameP90": 14.400000000372529,
+          "frameP99": 16.600000000093132,
+          "publishedP90": 2.6000000000931323,
+          "publishedP99": 4.7999999998137355,
+          "domP90": 2.7999999998137355,
+          "domP99": 5.0
+        }
+      ],
+      "maxDriverBacklog": 1,
+      "maxReceivedAwaitingPublication": 1,
+      "maxPublishedRevisionsSinceObservedFrame": 1,
+      "firstLastQuarterScheduledToPublicationP90": [
+        4.4821360000933055,
+        4.607947999931639
+      ],
+      "maxIssuedAwaitingKeydown": 1,
+      "driverMissesAfterDeadline": 900,
+      "driverMissesOver1ms": 102,
+      "driverMissesOneInterval": 0,
+      "maxIssueLatenessMs": 6.465033000000403,
+      "maxInputFrameDrainMs": 1.3821360000001732,
+      "maxDownstreamDrainMs": 0,
+      "maxLastDownstreamOffsetFromFinalKeyMs": -60.692051999882096,
+      "maxStoragePending": 1,
+      "maxDeliveryPending": 1,
+      "maxAlignmentHalfRttMs": 0.26315449999674456,
+      "medianFrameIntervalMs": 16.699999999720603
+    }
+  ]
+}

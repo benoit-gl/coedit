@@ -14,7 +14,9 @@ PR 56 defined [packed Automerge record storage](#automerge-packed-records). Its
 [publication checkpoint](evidence/immutable-runs/packed-publication/README.md) rejects the flat map at the first gate.
 PR 58 planned [records in native change messages](#automerge-change-messages). The
 [publication checkpoint](evidence/immutable-runs/change-message-publication/README.md) finds disqualifying
-native actor registration on the first edit by a valid new actor. Its headless and editor stages remain unexercised.
+native actor registration on the first edit by a valid new actor. A separate
+[writable-open experiment](evidence/immutable-runs/writable-open/REPORT.md) moved registration to activation and
+reached the headless and editor stages. The measured implementation is archived as patches.
 The [negative results](ORDINARY_EDIT_RESULT.md) and the open eligibility disposition remain part of the comparison.
 Gate B owns carrier and structural allocator selection. Gate C owns the Range representation.
 
@@ -568,6 +570,27 @@ change being validated and account for retained indexes, encoded bytes and tempo
 3. **Exercise the editor only after both stages pass.** Repeat the ordinary-work observations through the mounted
    editor and apply the [paced correction workload](../../../docs/MVP_VERIFICATION_PLAN.md#paced-typing-and-correction).
    Reconcile the shared [eligibility evidence](#required-evidence-and-costs) before advancing to final comparison.
+
+#### Design implications of writable open
+
+Opening one writer in the experiment authors an empty native change. Reopening three times added three native changes
+while preserving application effects. A read-only load preserved the heads. A proposed writer-activation boundary
+must account for this cost and give independent writers distinct identities. The native-text plus Origin alternative
+used much less storage, but its binding copied three registries that grew with unrelated Blocks. A fixed bucket count
+still admitted concentrated keys. A retry needs bounded payload and liveness updates and comparable command validation.
+
+The long fixture exercises one 1,024-unit InlineContent at a single gap. It isolates the cost of retained History.
+Paragraph split and join exercise a different requirement. The fixture can resolve an older Range through persisted
+source mappings, yet a concurrent insertion inside the moved text disappeared from the visible split result or
+revived the consumed payload on join. Use the original source position, authored Version and transition evidence to
+evaluate edit delivery across generations. Exercise both delivery orders and reopening with an interior insertion
+before considering exact-boundary affinity or merged-away identity policy at Gate C.
+
+The cold-open profile points to repeated construction of the historical view for each command base. Evaluate one
+validated view advanced along a single-parent chain, with separate views at forks and full replay as the oracle.
+A checkpoint for recovery would also need enough validated state to resume that check against each actual dependency.
+The [recovery design](../../../docs/BROWSER_PERSISTENCE.md#6-open-and-recovery) and
+[portable History verification](../../../docs/PORTABLE_DOCUMENT_FORMAT.md#10-history-verification) own those boundaries.
 
 ## Derived index and publication
 

@@ -1,0 +1,66 @@
+import {createServer} from "./paired/node_modules/vite/dist/node/index.js";
+import * as A from "./paired/node_modules/@automerge/automerge/dist/mjs/entrypoints/fullfat_node.js";
+import assert from "node:assert/strict";
+import {writeFileSync} from "node:fs";
+
+const dir="/workspace/work/paired";
+const server=await createServer({root:dir,configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"error"});
+try {
+  const {createAutomergeImmutableRunCarrierFactory:createFactory} = await server.ssrLoadModule("/qualification/step3/immutableRuns/automergeCarrier.ts");
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  const factory=createFactory({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{purePositionDecoder:true});
+  const root="a1000000-0000-4000-8000-000000000001",inlineContentId="a1000000-0000-4000-8000-000000000002";
+  const carrier=factory.create(root), origin={kind:"human",id:"o0"}, initial="a".repeat(1024);
+  carrier.applyChange({context:{actorId:"seed",effectId:"seed"},placements:[],inlineContents:[{inlineContentId,blockId:root}],payloads:[{kind:"replace-text",inlineContentId,mediaType:"text/plain",text:initial,origin}]});
+  let receipt=carrier.readOrdinaryTextRange(inlineContentId,0,0).revision;
+  const doc=()=>carrier.native.document;
+  const time=(fn)=>{const t=performance.now(),value=fn();return {value,ms:performance.now()-t}};
+  let shared, bob, bobDoc;
+  for (let i=0;i<5000;i++){
+    const payload=i%2===0?{kind:"insert-text",inlineContentId,offset:1,text:"h",origin}:{kind:"delete-text",inlineContentId,start:1,end:2};
+    receipt=carrier.applyOrdinaryChange({context:{actorId:"history",effectId:String(i)},payloads:[payload]},receipt);
+    const n=i+1;
+    if(n===150) {
+      shared=A.getHeads(doc());
+      bob=factory.load(carrier.encode());
+      const bReceipt=bob.readOrdinaryTextRange(inlineContentId,0,0).revision;
+      bob.applyOrdinaryChange({context:{actorId:"bob",effectId:"offline"},payloads:[{kind:"insert-text",inlineContentId,offset:1024,text:"!",origin:{kind:"human",id:"bob"}}]},bReceipt);
+      assert.equal(bob.snapshot().payloads.get(inlineContentId).text,initial+"!");
+      bobDoc=bob.native.document;
+    }
+  }
+  const adoc=doc(),aliceHeads=A.getHeads(adoc),bobHeads=A.getHeads(bobDoc);
+  const expected=[...aliceHeads,...bobHeads].sort();
+  const since=A.saveSince(bobDoc,shared);
+  const bobChanges=A.getChangesSince(bobDoc,shared);
+  const aliceChanges=A.getChangesMetaSince(adoc,shared).length;
+  const local= A.clone(adoc);
+  const applied=time(()=>A.loadIncremental(local,since));
+  assert.deepEqual(A.getHeads(applied.value).sort(),expected);
+  const n=A.stats(adoc).numChanges+bobChanges.length;
+  assert.equal(A.stats(applied.value).numChanges,n);
+  const peers=[A.clone(adoc),A.clone(bobDoc)],state=[A.initSyncState(),A.initSyncState()];
+  const messages=[];
+  for(let round=0;round<30;round++){
+    let sent=0;
+    for(const src of [0,1]){
+      const dst=1-src;
+      let msg;
+      const g=time(()=>A.generateSyncMessage(peers[src],state[src]));
+      [state[src],msg]=g.value;
+      if(!msg)continue;
+      const received=time(()=>A.receiveSyncMessage(peers[dst],state[dst],msg));
+      [peers[dst],state[dst]]=received.value;
+      sent++;
+      messages.push({round,from:src===1?"Bob":"Alice",bytes:msg.length,generateMs:g.ms,receiveMs:received.ms});
+    }
+    if(!sent)break;
+  }
+  for(const peer of peers){
+    assert.deepEqual(A.getHeads(peer).sort(),expected);
+    assert.equal(A.stats(peer).numChanges,n);
+  }
+  const result={branchAt:150,aliceChanges,bobChanges:bobChanges.length,oneWayNativeDeltaBytes:since.length,nativeApplyToWarmAliceMs:applied.ms,syncMessages:messages,headsAndHistoryVerified:true,scope:"Native transport with genuine Coedit commands. No Coedit post-merge admission, lineage or rendering measured."};
+  writeFileSync("/workspace/work/probe-checkpoint-peer.json",JSON.stringify(result,null,2));
+  console.log(JSON.stringify(result));
+}finally{await server.close()}
