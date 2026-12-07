@@ -3,7 +3,7 @@ import { withinNativeTrace } from "./step3-native-trace-interval.mjs";
 import assert from "node:assert/strict";
 import {
   createPackedBuilder,
-  packedLayout,
+  packedLayoutId,
   publishPacked,
   verifyPacked,
 } from "./step3-native-publication-packed.mjs";
@@ -93,12 +93,14 @@ export function sourceIdentity() {
 function assertSources(fixture, layout, dimension, size) {
   if (
     fixture.schema !==
-      (layout === "packed"
-        ? "merge10-packed-native-publication-fixture-v1"
+      (layout !== "trie"
+        ? packedFixtureSchema(layout)
         : "merge10-native-publication-fixture-v2") ||
     fixture.layout !==
-      (layout === "packed" ? packedLayout : "step3-immutable-runs-v1") ||
-    (layout === "packed" &&
+      (layout !== "trie"
+        ? packedLayoutId(layout)
+        : "step3-immutable-runs-v1") ||
+    (layout !== "trie" &&
       (fixture.dimension !== dimension ||
         fixture.size !== size ||
         fixture.priorTargetEdits !==
@@ -109,6 +111,8 @@ function assertSources(fixture, layout, dimension, size) {
   )
     throw new Error("fixture schema or source identity mismatch");
 }
+const packedFixtureSchema = (layout) =>
+  `merge10-${layout}-native-publication-fixture-v1`;
 const compare = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 const codec = Object.freeze({
   encode(value) {
@@ -165,7 +169,9 @@ async function build(server, size, output, layout, dimension) {
   const native = Reflect.get(carrier, "native");
   const originalPublish = native.publish.bind(native);
   const packed =
-    layout === "packed" ? await createPackedBuilder(server, native) : undefined;
+    layout !== "trie"
+      ? await createPackedBuilder(server, native, layout)
+      : undefined;
   if (packed) {
     native.publish = (command) => {
       originalPublish(command);
@@ -291,10 +297,10 @@ async function build(server, size, output, layout, dimension) {
   const command = captured.command;
   const fixture = Object.freeze({
     schema: packed
-      ? "merge10-packed-native-publication-fixture-v1"
+      ? packedFixtureSchema(layout)
       : "merge10-native-publication-fixture-v2",
     sourceManifest: sourceIdentity(),
-    layout: packed ? packedLayout : native.layout,
+    layout: packed ? packedLayoutId(layout) : native.layout,
     runSourceUnits: native.runSourceUnits,
     unrelatedCommands,
     targetInline,
@@ -415,12 +421,13 @@ async function main() {
     layout = "trie",
     dimension = "unrelated-packs",
     rawSize,
+    actorMode = "existing",
   ] = process.argv.slice(2);
   if (
     !fixturePath ||
     value === undefined ||
     !["build", "measure", "copies", "verify"].includes(phase) ||
-    !["trie", "packed"].includes(layout) ||
+    !["trie", "packed", "change-message"].includes(layout) ||
     !["unrelated-packs", "target-history"].includes(dimension) ||
     (layout === "trie" &&
       (dimension !== "unrelated-packs" || phase === "copies"))
@@ -447,11 +454,18 @@ async function main() {
         : Number(rawSize);
     assertSources(fixture, layout, dimension, size);
     await withServer(async (server) => {
-      if (layout === "packed") {
+      if (layout !== "trie") {
         const result =
           phase === "verify"
-            ? await verifyPacked(server, fixture, value)
-            : await publishPacked(server, fixture, value, phase === "copies");
+            ? await verifyPacked(server, fixture, value, layout)
+            : await publishPacked(
+                server,
+                fixture,
+                value,
+                phase === "copies",
+                layout,
+                actorMode,
+              );
         if (result)
           fs.writeSync(1, `PACKED_RESULT ${JSON.stringify(result)}\n`);
       } else if (phase === "measure") await measure(server, fixture, value);

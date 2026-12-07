@@ -170,3 +170,15 @@ For the gated lifecycle, the design specifies the
 [checkpoint workload and heap](evidence/immutable-runs/pr55-lifecycle/README.md#source-and-method).
 If the exact input tape is unavailable, regenerate the logical workload and record the new fixture binding.
 Preserve process exit, phase completion, memory and the final oracle status, including on failure.
+
+## Change-message qualification checkpoint
+
+The native runner also accepts `--layout change-message`. It uses the packed profile's ordinary command and
+independent trie oracle. The change-message interval includes preparing and encoding the command's packs, its full
+native metadata writer and advancing the Ref index. The flat-map control prepares its packs outside the interval.
+The native traces count WASM activity in both cases. The copy worker covers the interval's JavaScript map copies
+via the same binding observation. The checkpoint includes neither carrier activation nor source-index replay.
+
+The [change-message evidence](evidence/immutable-runs/change-message-publication/README.md) owns the run's exact
+actor modes and commands. The lifecycle runner refuses this layout before creating output. The publication failure
+stopped the [qualification sequence](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#qualification-order-for-change-messages).

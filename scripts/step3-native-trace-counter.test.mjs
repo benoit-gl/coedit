@@ -35,6 +35,30 @@ describe("native publication trace interval", () => {
     expect(result.selectedCallFunctions).toEqual([["7:commit_impl", 2]]);
   });
 
+  it("attributes native work only inside an actor insertion call", () => {
+    const counter = createTraceCounter();
+    for (const line of [
+      "TRACE_BEGIN actor",
+      '  1: ~wasm-function[10] "<Automerge>::insert_actor" {',
+      "liftoff func: 10: 0x001 load from 0x123",
+      '  2: ~wasm-function[11] "remap" {',
+      "liftoff func: 11: 0x002 store to 0x124",
+      "  2: }",
+      "  1: }",
+      '  1: ~wasm-function[12] "commit" {',
+      "liftoff func: 12: 0x001 load from 0x456",
+      "  1: }",
+      "TRACE_END actor",
+    ])
+      counter.consume(line);
+    expect(counter.finish()).toMatchObject({
+      calls: 3,
+      loads: 2,
+      stores: 1,
+      actorInsertion: { entries: 1, calls: 2, loads: 1, stores: 1 },
+    });
+  });
+
   it("keeps incomplete counts without certifying completion", () => {
     const counter = createTraceCounter();
     counter.consume("TRACE_BEGIN partial");

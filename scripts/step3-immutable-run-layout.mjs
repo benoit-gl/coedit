@@ -10,7 +10,12 @@ export function readImmutableRunLayout(args) {
   });
   if (values.layout === undefined) return "trie";
   const [layout] = values.layout;
-  if (values.layout.length !== 1 || !["trie", "packed"].includes(layout))
-    throw new Error("--layout requires exactly one of trie or packed");
+  if (
+    values.layout.length !== 1 ||
+    !["trie", "packed", "change-message"].includes(layout)
+  )
+    throw new Error(
+      "--layout requires exactly one of trie, packed, or change-message",
+    );
   return layout;
 }

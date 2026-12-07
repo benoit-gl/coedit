@@ -22,9 +22,9 @@ const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(opt("--root", resolve(here, ".."))),
   out = opt("--out");
 const layout = readImmutableRunLayout(av);
-if (layout === "packed")
+if (layout !== "trie")
   throw Error(
-    "Packed lifecycle unavailable: this layout has no integrated carrier factory.",
+    `Lifecycle unavailable for ${layout}: this layout has no integrated carrier factory.`,
   );
 if (!out) throw Error("--out required");
 if (existsSync(out)) throw Error("refusing to overwrite " + out);

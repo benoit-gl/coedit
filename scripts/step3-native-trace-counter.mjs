@@ -15,6 +15,8 @@ export function createTraceCounter(boundary = "text") {
   let loads = 0;
   let stores = 0;
   let calls = 0;
+  let actorDepth;
+  const actorInsertion = { entries: 0, calls: 0, loads: 0, stores: 0 };
   const memory = new Map();
   const functions = new Map();
   const names = new Map();
@@ -75,22 +77,37 @@ export function createTraceCounter(boundary = "text") {
         const row = memory.get(event[1]) ?? { loads: 0, stores: 0 };
         if (event[2] === "load from") {
           loads++;
+          if (actorDepth !== undefined) actorInsertion.loads++;
           row.loads++;
         } else {
           stores++;
+          if (actorDepth !== undefined) actorInsertion.stores++;
           row.stores++;
         }
         memory.set(event[1], row);
       }
       const call =
-        /^\s*\d+:\s+[~ ]*wasm-function\[(\d+)\](?:\s+"([^"]*)")?\s+\{/.exec(
+        /^\s*(\d+):\s+[~ ]*wasm-function\[(\d+)\](?:\s+"([^"]*)")?\s+\{/.exec(
           line,
         );
       if (call) {
         calls++;
-        if (call[2]) names.set(call[1], call[2]);
-        const key = call[2] ? `${call[1]}:${call[2]}` : call[1];
+        const [, depthText, id, name] = call;
+        const depth = Number(depthText);
+        if (actorDepth !== undefined && depth <= actorDepth)
+          actorDepth = undefined;
+        if (name?.endsWith("::insert_actor")) {
+          actorDepth = depth;
+          actorInsertion.entries++;
+        }
+        if (actorDepth !== undefined) actorInsertion.calls++;
+        if (name) names.set(id, name);
+        const key = name ? `${id}:${name}` : id;
         functions.set(key, (functions.get(key) ?? 0) + 1);
+      } else if (actorDepth !== undefined) {
+        const returned = /^\s*(\d+):\s*\}/.exec(line);
+        if (returned && Number(returned[1]) <= actorDepth)
+          actorDepth = undefined;
       }
     },
     snapshot() {
@@ -102,6 +119,7 @@ export function createTraceCounter(boundary = "text") {
         stores,
         memoryEvents: loads + stores,
         calls,
+        actorInsertion: { ...actorInsertion },
         topMemoryFunctions: top(memory, (row) => row.loads + row.stores).map(
           ([id, row]) => ({ id, name: names.get(id) ?? null, ...row }),
         ),
