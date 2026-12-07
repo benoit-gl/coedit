@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { readImmutableRunLayout } from "./step3-immutable-run-layout.mjs";
 import {
   packedLabel,
-  packedLayout,
+  packedLayoutId,
   packWidth,
 } from "./step3-native-publication-packed.mjs";
 import { parseArgs } from "node:util";
@@ -25,13 +25,15 @@ import { root, sourceIdentity } from "./step3-native-publication-worker.mjs";
 
 const args = process.argv.slice(2);
 const layout = readImmutableRunLayout(args);
-const packed = layout === "packed";
+const packed = layout !== "trie";
+const layoutId = packed ? packedLayoutId(layout) : "step3-immutable-runs-v1";
 const { values, tokens } = parseArgs({
   args,
   tokens: true,
   options: {
     layout: { type: "string" },
     dimension: { type: "string" },
+    actor: { type: "string" },
     fixtures: { type: "string" },
     out: { type: "string" },
     note: { type: "string" },
@@ -46,17 +48,28 @@ for (const token of tokens) {
     throw new Error("expected each native publication option once");
   names.add(token.name);
 }
+const actorMode = values.actor ?? "existing";
+if (
+  values.actor !== undefined &&
+  (layout !== "change-message" ||
+    !["existing", "fresh-before", "fresh-after"].includes(actorMode))
+)
+  throw new Error(
+    "--actor requires change-message layout and existing, fresh-before, or fresh-after",
+  );
 const dimension = values.dimension ?? "unrelated-packs";
 if (
   (values.dimension !== undefined && !packed) ||
   !["unrelated-packs", "target-history"].includes(dimension)
 )
   throw new Error(
-    "--dimension requires packed layout and unrelated-packs or target-history",
+    "--dimension requires packed or change-message layout and unrelated-packs or target-history",
   );
 const fixtureDirectory = values.fixtures;
 if (fixtureDirectory !== undefined && (!packed || !fixtureDirectory))
-  throw new Error("--fixtures requires packed layout and a fixture directory");
+  throw new Error(
+    "--fixtures requires packed or change-message layout and a fixture directory",
+  );
 const out = values.out;
 if (!out) throw new Error("--out directory is required");
 const mode = values.mode ?? (values.smoke ? "smoke" : "calls");
@@ -104,12 +117,13 @@ record({
   mode,
   sizes,
   layout,
-  layoutId: packed ? packedLayout : "step3-immutable-runs-v1",
+  layoutId,
   ...(packed
     ? {
         dimension,
         packWidth,
         fixtureDirectory,
+        ...(layout === "change-message" ? { actorMode } : {}),
         edit: {
           offset: 2,
           insertedText: "X",
@@ -135,14 +149,14 @@ record({
   },
   note: values.note ?? null,
   scope: packed
-    ? "shared prepared ordinary command, packed record writes and full native metadata in one Automerge.change; separate binding-copy observation; packed physical reopen and shared projection; carrier integration, source-index replay and latency excluded"
+    ? "shared prepared ordinary command, packed records and full native metadata in one Automerge.change; separate binding-copy observation; physical reopen and shared projection; carrier integration, source-index replay and latency excluded"
     : "native-publication-only; diagnostic reconstruction and source-index replay stub; no latency or eligibility verdict",
 });
 let activeCounter;
 const point = (size) =>
   packed
     ? {
-        layoutId: packedLayout,
+        layoutId,
         packWidth,
         dimension,
         size,
@@ -174,6 +188,7 @@ async function run(phase, size, fixture, after, fixtureSha256) {
       layout,
       dimension,
       String(size),
+      actorMode,
     ],
     { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
   );
@@ -224,7 +239,7 @@ async function run(phase, size, fixture, after, fixtureSha256) {
     throw new Error("missing packed native publication observation");
   const counts = counter?.finish();
   const expectedLabel = packed
-    ? packedLabel(dimension, size)
+    ? packedLabel(layout, dimension, size, actorMode)
     : `ordinary-native-publication-${size}`;
   if (
     (measured || phase === "copies") &&
@@ -286,7 +301,7 @@ try {
     mode,
     sizes,
     layout,
-    ...(packed ? { layoutId: packedLayout, packWidth, dimension } : {}),
+    ...(packed ? { layoutId, packWidth, dimension } : {}),
   });
 } catch (error) {
   record({

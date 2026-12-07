@@ -331,10 +331,11 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     landed the immutable-run implementation and trie checkpoint with unresolved long-history lifecycle evidence.
     PR 56 landed the [packed Automerge layout plan](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records).
     Its [publication checkpoint](qualification/step3/comparison/evidence/immutable-runs/packed-publication/README.md)
-    rejects the flat packed map at the native-work gate. Next, test one
-    [change-message layout in qualification order](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#qualification-order-for-change-messages).
-    A failed or inconclusive checkpoint returns this unit to planning. Editor work follows successful native
-    publication and headless peer lifecycle checkpoints.
+    rejects the flat packed map at the native-work gate. PR 58 planned the change-message experiment.
+    Its [publication checkpoint](qualification/step3/comparison/evidence/immutable-runs/change-message-publication/README.md)
+    found a native operation-column and object-index rewrite on a valid first edit by a newly loaded peer.
+    Return to unit 10 planning before further carrier integration. The paced browser workload remains part of
+    [verification](docs/MVP_VERIFICATION_PLAN.md#paced-typing-and-correction).
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
     Another material design choice or change in unit scope requires a return to planning before implementation.

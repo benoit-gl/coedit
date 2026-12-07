@@ -4,14 +4,24 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import * as fs from "node:fs";
 
-export const packedLayout = "step3-immutable-runs-packed-v1";
+const packedLayout = "step3-immutable-runs-packed-v1";
+const messageLayout = "step3-immutable-runs-change-message-v1";
+export const packedLayoutId = (layout) =>
+  layout === "packed" ? packedLayout : messageLayout;
 export const packWidth = 64;
 const moduleDir = "/qualification/step3/immutableRuns/";
 // Reusing a saved baseline across trace modes must reproduce the exact measured change.
+const messageAuthor = "bbbb0000000000000000000000000001";
+const freshActors = {
+  "fresh-before": "aaab0000000000000000000000000001",
+  "fresh-after": "cccc0000000000000000000000000001",
+};
 const measuredActor = "aabb0000000000000000000000000001";
 
-export function packedLabel(dimension, size) {
-  return `packed-native-publication-${dimension}-${size}`;
+export function packedLabel(layout, dimension, size, actorMode = "existing") {
+  return layout === "packed"
+    ? `packed-native-publication-${dimension}-${size}`
+    : `${layout}-native-publication-${dimension}-${actorMode}-${size}`;
 }
 
 function rawMetadata(doc) {
@@ -32,49 +42,71 @@ async function modules(server) {
   );
   assert.equal(storage.PACKED_LAYOUT_V1, packedLayout);
   assert.equal(storage.PACK_WIDTH_V1, packWidth);
-  return { A, storage, prepareImmutableRunCommandMetadataV1 };
+  const changeMessages = await server.ssrLoadModule(
+    moduleDir + "changeMessageRecords.ts",
+  );
+  assert.equal(changeMessages.CHANGE_MESSAGE_LAYOUT_V1, messageLayout);
+  return { A, storage, changeMessages, prepareImmutableRunCommandMetadataV1 };
 }
 
-function assertLayout(doc) {
-  assert.deepEqual(Object.entries(doc.layout), [[packedLayout, true]]);
+function assertLayout(doc, layout) {
+  assert.deepEqual(Object.entries(doc.layout), [
+    [packedLayoutId(layout), true],
+  ]);
+  assert.equal(Object.hasOwn(doc, "records"), layout === "packed");
 }
 
-// Shared by fixture authoring, the direct copy observer, and the traced worker.
-// Only the native change is marked. Both physical packing and metadata preparation
-// happen before the callback, and both writers run inside the same transaction.
-function preparePublication(api, doc, packs, command) {
-  assertLayout(doc);
+// Shared by fixture authoring, exact-copy observation, and tracing.
+function preparePublication(api, doc, packs, command, layout) {
+  assertLayout(doc, layout);
   const writeMetadata = api.prepareImmutableRunCommandMetadataV1(command);
-  const message = `immutable-run:${JSON.stringify(command.manifest.ref)}`;
+  const message =
+    layout === "packed"
+      ? `immutable-run:${JSON.stringify(command.manifest.ref)}`
+      : api.changeMessages.encodeChangeMessageV1(packs);
   return () =>
     api.A.change(doc, { message, time: 0 }, (draft) => {
-      api.storage.writeRecordPacksV1(draft.records, packs);
+      if (layout === "packed")
+        api.storage.writeRecordPacksV1(draft.records, packs);
       writeMetadata(draft);
     });
 }
 
-export async function createPackedBuilder(server, native) {
+export async function createPackedBuilder(server, native, layout) {
   const api = await modules(server);
   const index = new api.storage.PackedRecordIndexV1();
   const genesis = index.prepare(native.activate().entries);
   assert.equal(genesis.length, 1);
   assert.equal(genesis[0].entries.length, 1);
   const records = {};
-  api.storage.writeRecordPacksV1(records, genesis);
-  let doc = api.A.from({
+  if (layout === "packed") api.storage.writeRecordPacksV1(records, genesis);
+  const metadata = {
     ...rawMetadata(Reflect.get(native, "document")),
-    layout: { [packedLayout]: true },
-    records,
-  });
+    layout: { [packedLayoutId(layout)]: true },
+    ...(layout === "packed" ? { records } : {}),
+  };
+  let doc =
+    layout === "packed"
+      ? api.A.from(metadata)
+      : api.A.change(
+          api.A.init({ actor: messageAuthor }),
+          {
+            message: api.changeMessages.encodeChangeMessageV1(genesis),
+            time: 0,
+          },
+          (draft) => {
+            Object.assign(draft, metadata);
+          },
+        );
   index.adopt(genesis);
   return {
     append(command) {
       const packs = index.prepare(command.entries);
-      doc = preparePublication(api, doc, packs, command)();
+      doc = preparePublication(api, doc, packs, command, layout)();
       index.adopt(packs);
     },
     baseline() {
-      assertLayout(doc);
+      assertLayout(doc, layout);
       assert.deepEqual(
         rawMetadata(doc),
         rawMetadata(Reflect.get(native, "document")),
@@ -89,6 +121,9 @@ export async function createPackedBuilder(server, native) {
       assert.equal(packs[0].entries.length, command.entries.length);
       return {
         packWidth,
+        ...(layout === "change-message"
+          ? { publicationActor: api.A.getActorId(doc) }
+          : {}),
         expectedMetadata: rawMetadata(Reflect.get(native, "document")),
         expectedCanonicals: [
           ...Reflect.get(native, "canonicalByUuid").values(),
@@ -144,20 +179,36 @@ function observeCopies(doc, publish) {
   }
 }
 
-export async function publishPacked(server, fixture, afterPath, observe) {
+export async function publishPacked(
+  server,
+  fixture,
+  afterPath,
+  observe,
+  layout,
+  actorMode,
+) {
   const api = await modules(server);
   const { A, storage } = api;
   assert.equal(fixture.packWidth, packWidth);
   const doc = A.load(Buffer.from(fixture.baselineBase64, "base64"), {
-    actor: measuredActor,
+    actor: freshActors[actorMode] ?? fixture.publicationActor ?? measuredActor,
   });
-  const packs = storage.prepareRecordPacksV1(fixture.command.entries);
+  const index =
+    layout === "change-message"
+      ? api.changeMessages.auditChangeMessageRecordsV1(doc)
+      : undefined;
+  const prepared = storage.prepareRecordPacksV1(fixture.command.entries);
   assert.deepEqual(
-    packs.map((p) => p.key),
+    prepared.map(({ key }) => key),
     fixture.expectedPackKeys,
   );
-  const publish = preparePublication(api, doc, packs, fixture.command);
-  const label = packedLabel(fixture.dimension, fixture.size);
+  const publish = () => {
+    const packs = index ? index.prepare(fixture.command.entries) : prepared;
+    const next = preparePublication(api, doc, packs, fixture.command, layout)();
+    if (index) index.adopt(A.getHeads(next)[0], packs);
+    return next;
+  };
+  const label = packedLabel(layout, fixture.dimension, fixture.size, actorMode);
   if (observe) {
     const widths = Object.fromEntries(
       observedMaps(doc).map(([name, value]) => [
@@ -165,23 +216,22 @@ export async function publishPacked(server, fixture, afterPath, observe) {
         Object.keys(value).length,
       ]),
     );
+    const beforeSize = index?.size;
     const { next, copies } = observeCopies(doc, publish);
     const change = A.decodeChange(A.getLastLocalChange(next));
-    const authoredPackWrites = change.ops.filter(
-      (op) => op.obj === A.getObjectId(doc.records),
-    );
+    const recordsId =
+      layout === "packed" ? A.getObjectId(doc.records) : undefined;
+    const authoredPackWrites = change.ops.filter((op) => op.obj === recordsId);
     assert.deepEqual(
       authoredPackWrites.map((op) => op.key).sort(),
-      [...fixture.expectedPackKeys].sort(),
+      layout === "packed" ? [...fixture.expectedPackKeys].sort() : [],
     );
     assert.deepEqual(change.deps, A.getHeads(doc));
     // This fixed insertion has only the semantic-root replacement in its genuine
     // registry delta. Check the underlying operations against both native object IDs.
     assert.deepEqual(fixture.command.nativeDelta.structural, []);
     assert.deepEqual(fixture.command.nativeDelta.descriptors, []);
-    const metadataOps = change.ops.filter(
-      (op) => op.obj !== A.getObjectId(doc.records),
-    );
+    const metadataOps = change.ops.filter((op) => op.obj !== recordsId);
     assert.deepEqual(metadataOps, [
       {
         action: "makeMap",
@@ -197,14 +247,31 @@ export async function publishPacked(server, fixture, afterPath, observe) {
         pred: [],
       },
     ]);
+    if (index) {
+      const written = api.changeMessages.decodeChangeMessageV1(change.message);
+      assert.deepEqual(
+        written.map(({ key }) => key),
+        fixture.expectedPackKeys,
+      );
+      for (const entry of fixture.command.entries)
+        assert.equal(index.resolve(next, entry.ref).canonical, entry.canonical);
+    }
     return {
       label,
       widths,
       copies,
       changeHash: change.hash,
-      baselinePacks: widths.records,
-      appendedPacks: packs.length,
-      recordsPerPack: packs.map((p) => p.entries.length),
+      ...(layout === "packed"
+        ? { baselinePacks: widths.records }
+        : {
+            baselineChanges: A.stats(doc).numChanges,
+            messageBytes: Buffer.byteLength(change.message),
+            actorMode,
+            nativeActor: change.actor,
+            adoptedRecords: index.size - beforeSize,
+          }),
+      appendedPacks: prepared.length,
+      recordsPerPack: prepared.map((p) => p.entries.length),
       authoredNativeOps: change.ops.length,
       authoredPackWrites: authoredPackWrites.length,
       authoredMetadataOps: metadataOps.length,
@@ -219,16 +286,23 @@ export async function publishPacked(server, fixture, afterPath, observe) {
   fs.writeFileSync(afterPath, A.save(next), { flag: "wx" });
 }
 
-export async function verifyPacked(server, fixture, afterPath) {
-  const { A, storage } = await modules(server);
+export async function verifyPacked(server, fixture, afterPath, layout) {
+  const { A, storage, changeMessages } = await modules(server);
   const { ImmutableRunProtocolV1 } = await server.ssrLoadModule(
     moduleDir + "protocol.ts",
   );
   const doc = A.load(fs.readFileSync(afterPath));
-  assertLayout(doc);
+  assertLayout(doc, layout);
   assert.deepEqual(rawMetadata(doc), fixture.expectedMetadata);
-  const index = storage.auditPackedRecordsV1(doc);
+  const index =
+    layout === "packed"
+      ? storage.auditPackedRecordsV1(doc)
+      : changeMessages.auditChangeMessageRecordsV1(doc);
   const entries = [...index.entries()];
+  if (layout === "change-message") {
+    for (const entry of fixture.command.entries)
+      assert.equal(index.resolve(doc, entry.ref).canonical, entry.canonical);
+  }
   assert.deepEqual(
     entries.map((entry) => entry.canonical).sort(),
     fixture.expectedCanonicals,

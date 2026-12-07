@@ -44,7 +44,11 @@ function encodePack(entries: readonly CanonicalRecordEntry[]): Uint8Array {
   );
 }
 
-function decodePack(key: string, bytes: unknown): PreparedRecordPackV1 {
+/** Checks a single physical pack and returns its exact canonical records. */
+export function decodeRecordPackV1(
+  key: string,
+  bytes: unknown,
+): PreparedRecordPackV1 {
   if (
     !(bytes instanceof Uint8Array) ||
     !/^[0-9a-f]{64}$/u.test(key) ||
@@ -180,9 +184,8 @@ export class PackedRecordIndexV1 {
     const location = this.locations.get(ref[0]);
     if (location === undefined)
       throw new TypeError("Missing packed record Ref.");
-    const entry = decodePack(location.key, records[location.key]).entries[
-      location.slot
-    ];
+    const entry = decodeRecordPackV1(location.key, records[location.key])
+      .entries[location.slot];
     if (entry === undefined) throw new TypeError("Missing packed record slot.");
     matchRecordRefV1(ref, entry);
     return entry;
@@ -194,7 +197,7 @@ function collectPacks(
 ): Map<string, PreparedRecordPackV1> {
   const packs = new Map<string, PreparedRecordPackV1>();
   for (const key of Object.keys(records)) {
-    const pack = decodePack(key, records[key]);
+    const pack = decodeRecordPackV1(key, records[key]);
     // This flat map has only scalar alternatives. No losing map proxy traversal is needed.
     for (const alternative of Object.values(A.getConflicts(records, key) ?? {}))
       if (

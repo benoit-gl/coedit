@@ -12,7 +12,9 @@ PR 54 landed this shared design. PR 55 landed the immutable-run implementation a
 experimental heap budget while opening the peer in the [5,000-edit lifecycle](evidence/immutable-runs/pr55-lifecycle/README.md).
 PR 56 defined [packed Automerge record storage](#automerge-packed-records). Its
 [publication checkpoint](evidence/immutable-runs/packed-publication/README.md) rejects the flat map at the first gate.
-Unit 10 will test [records in native change messages](#automerge-change-messages) against both failures.
+PR 58 planned [records in native change messages](#automerge-change-messages). The
+[publication checkpoint](evidence/immutable-runs/change-message-publication/README.md) finds disqualifying
+native actor registration on the first edit by a valid new actor. Its headless and editor stages remain unexercised.
 The [negative results](ORDINARY_EDIT_RESULT.md) and the open eligibility disposition remain part of the comparison.
 Gate B owns carrier and structural allocator selection. Gate C owns the Range representation.
 
@@ -50,10 +52,10 @@ replacement for native text.
 
 The bootstrap fixes the native layout discriminator for the life of the document. The landed Automerge trie
 uses `step3-immutable-runs-v1`. The packed qualification variant uses `step3-immutable-runs-packed-v1`.
-The proposed change-message layout uses `step3-immutable-runs-change-message-v1`. Each factory verifies its
+The experimental change-message storage primitive uses `step3-immutable-runs-change-message-v1`. Each factory verifies its
 discriminator before decoding records. All three layouts keep the logical Block registry and payload descriptors,
 with text descriptors naming a fresh payload generation. The records below live in a native map for the trie and
-flat packed layouts and in native change history for the proposed layout.
+flat packed layouts and in native change history for the change-message layout.
 
 ```text
 native document
