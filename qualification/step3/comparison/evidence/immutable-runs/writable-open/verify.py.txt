@@ -45,16 +45,19 @@ def rows(name):
     return [json.loads(line) for line in records[name].splitlines()]
 
 
-for n in (500, 5000):
-    journal = rows(f"message-H{n}.jsonl")
-    check(journal[-1] == {"kind": "complete", "complete": True, "semanticsVerified": True}, f"H{n} incomplete")
-    check(rows(f"message-H{n}.monitor.jsonl")[-1]["exit"] == 0, f"H{n} exit")
-    if args.checkout:
-        header = journal[0]
-        for source in header["sourceManifest"]:
-            check(sha((args.checkout / source["relative"]).read_bytes()) == source["sha256"], source["relative"])
-        check(sha((args.checkout / "scripts/step3-immutable-runs.mjs").read_bytes()) == header["harness"]["sha256"],
-              "lifecycle runner")
+for prefix in ("", "replay/"):
+    for n in (500, 5000):
+        journal = rows(f"{prefix}message-H{n}.jsonl")
+        check(journal[-1] == {"kind": "complete", "complete": True, "semanticsVerified": True},
+              f"{prefix}H{n} incomplete")
+        if prefix == "":
+            check(rows(f"message-H{n}.monitor.jsonl")[-1]["exit"] == 0, f"H{n} exit")
+        if args.checkout:
+            header = journal[0]
+            for source in header["sourceManifest"]:
+                check(sha((args.checkout / source["relative"]).read_bytes()) == source["sha256"], source["relative"])
+            harness = args.checkout / "scripts/step3-immutable-runs.mjs"
+            check(sha(harness.read_bytes()) == header["harness"]["sha256"], "lifecycle runner")
 
 pairs = rows("paired-full/pairs.jsonl")
 check(len(pairs) == 96 and all(row["valid"] for row in pairs), "paired qualification")
@@ -78,4 +81,4 @@ if args.checkout:
 
 print(f"Verified {len(records)} observations, fixture files and original source files plus all three patches.")
 if args.checkout:
-    print("Verified patched sources, both lifecycle manifests and installed Automerge bindings.")
+    print("Verified patched sources, both runs’ lifecycle manifests and installed Automerge bindings.")

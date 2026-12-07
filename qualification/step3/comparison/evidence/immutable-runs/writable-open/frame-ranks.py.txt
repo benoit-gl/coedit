@@ -1,0 +1,29 @@
+"""Summarize paced keydown-to-frame ranks, including every scored editing key."""
+import json
+import math
+import sys
+from pathlib import Path
+
+
+def rank_bounds(samples, total, percentile):
+    index = math.ceil(total * percentile / 100) - 1
+    missing = total - len(samples)
+    lower = sorted(samples + [0] * missing)[index]
+    upper = sorted(samples + [math.inf] * missing)[index]
+    return [round(lower, 3), round(upper, 3) if math.isfinite(upper) else None]
+
+
+bursts = [json.loads(row) for row in Path(sys.argv[1]).read_text().splitlines()]
+result = []
+for cadence in (80, 60):
+    for delayed in (False, True):
+        cell = [b for b in bursts if (b["cad"], b["delay"]) == (cadence, delayed) and b["iteration"] >= 0]
+        if len(cell) != 5 or any(not b["exact"] or b["applied"] != 140 or b["writes"] != 140 for b in cell):
+            raise ValueError("Incomplete or incorrect paced burst")
+        edits = [r for b in cell for r in b["rows"] if r["editing"]]
+        for name in ["all", "type", "backspace", "forward-delete", "replace-selection", "retype"]:
+            group = [r for r in edits if name == "all" or r["op"] == name]
+            times = [r["frameAt"] - r["keydownAt"] for r in group if "frameAt" in r]
+            result.append(dict(cadence=cadence, delayed=delayed, operation=name, edits=len(group), frames=len(times),
+                               p90Ms=rank_bounds(times, len(group), 90), p99Ms=rank_bounds(times, len(group), 99)))
+print(json.dumps(result, indent=2))

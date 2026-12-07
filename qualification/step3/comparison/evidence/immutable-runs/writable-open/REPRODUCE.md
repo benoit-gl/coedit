@@ -40,6 +40,8 @@ The archived samples support independent recomputation of the summaries.
 python3 "$run/original/summarize.py" "$run/original"
 cmp "$run/original/summary.json" "$archive/raw/summary.json.txt"
 python3 "$run/original/profile-summary.py" "$run/original"
+python3 "$archive/frame-ranks.py.txt" "$run/original/replay/browser-paced/bursts.jsonl" > "$run/replay-ranks.json"
+cmp "$run/replay-ranks.json" "$run/original/replay/frame-ranks.json"
 python3 "$archive/check-followup.py.txt" "$run/original/followup/probe-paragraph-lineage.jsonl" \
   "$run/original/followup/probe-checkpoint-sizes.json" "$run/original/followup/probe-checkpoint-peer.json"
 ```

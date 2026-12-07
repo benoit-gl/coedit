@@ -99,6 +99,28 @@ reader and physical fixtures exercised the original semantic and rejection check
 passed alongside the six unchanged differential/record tests. [Original failures](raw/carrier-tests.log.gz.b64) ·
 [Adapted checks](raw/message-compat.log.gz.b64)
 
+## Replay from the archived patches
+
+A clean PR 59 checkout with the patches applied independently completed H500 and H5000. At 5,000 edits, initial
+open took 142.31 s, second open 156.87 s and inbound merge 162.87 s. The direct rerun retained the original case
+and heap setting. The RSS supervisor data above belongs to the first run.
+[Replay H500](raw/replay/message-H500.jsonl) · [Replay H5000](raw/replay/message-H5000.jsonl)
+
+All twenty scored browser bursts again checked final text and Origin and drained both downstreams.
+Fifteen of the 2,800 editing revisions lacked their own frame observation. The table bounds nearest-rank p99 by
+assigning unobserved latencies first zero and then an unbounded upper value. With eight missing revisions at 60 ms
+under normal delivery, the p99 is inconclusive against the experimental 75 ms target. Parts of this replay
+overlapped repository checks on the same machine. The samples do not establish the cause of the difference.
+
+| Interval | Downstream | Frames / edits | Keydown to frame p90 |              p99 bounds |
+| -------- | ---------- | -------------: | -------------------: | ----------------------: |
+| 80 ms    | Normal     |      697 / 700 |              15.3 ms |            35.5–40.1 ms |
+| 80 ms    | Delayed    |      700 / 700 |              14.6 ms |                 18.7 ms |
+| 60 ms    | Normal     |      692 / 700 |         15.6–15.8 ms | ≥20.3 ms, upper unknown |
+| 60 ms    | Delayed    |      696 / 700 |         15.6–15.8 ms |            29.2–56.7 ms |
+
+[Replay samples](raw/replay/browser-paced/bursts.jsonl.gz.b64) · [Per-operation bounds](raw/replay/frame-ranks.json.txt)
+
 ## Concurrent edits across paragraph splits and joins
 
 Both writers opened the same saved state. Alice split or joined adjacent paragraphs while Bob inserted a human-Origin

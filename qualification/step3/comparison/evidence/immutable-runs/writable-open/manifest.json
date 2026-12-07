@@ -400,6 +400,42 @@
       "bytes": 308,
       "sha256": "ce0463a5420183c1738648c46309b77637e851a5ea1b7ff2a3ec8c8205b1e8c2",
       "encoding": "identity"
+    },
+    "replay/message-H500.jsonl": {
+      "file": "raw/replay/message-H500.jsonl",
+      "bytes": 22645,
+      "sha256": "bda8e8c602087c88d7a83d40acb974ed7fed2779e3efd9bcd9f2b0863c1464aa",
+      "encoding": "identity"
+    },
+    "replay/message-H5000.jsonl": {
+      "file": "raw/replay/message-H5000.jsonl",
+      "bytes": 22659,
+      "sha256": "551f3edc73cd286544cda7e072215c9ce57e07a2b0601d0bca96f09fa5b4bdcf",
+      "encoding": "identity"
+    },
+    "replay/browser-paced/bursts.jsonl": {
+      "file": "raw/replay/browser-paced/bursts.jsonl.gz.b64",
+      "bytes": 1302406,
+      "sha256": "4a0f3f8dca0c18b424d811f81c72696952dded5d534b5378942b6613bf968319",
+      "encoding": "gzip+base64"
+    },
+    "replay/browser-paced/environment.jsonl": {
+      "file": "raw/replay/browser-paced/environment.jsonl",
+      "bytes": 284,
+      "sha256": "8a9dc5bfac4f6bec5c731170d4a50439e5f418d17fc5a4f4d3d47cca5a28b927",
+      "encoding": "identity"
+    },
+    "replay/browser-paced/mounted.jsonl": {
+      "file": "raw/replay/browser-paced/mounted.jsonl",
+      "bytes": 393,
+      "sha256": "7045b3238d3c4c2f50e2ec30dda3de95b709b16f2b6b1e492ff3bb0e5cc03dc7",
+      "encoding": "identity"
+    },
+    "replay/frame-ranks.json": {
+      "file": "raw/replay/frame-ranks.json.txt",
+      "bytes": 4928,
+      "sha256": "77f6e8b0009f65603b071a4a1d5c2a81bd17ba34dcdbeec2c624338b03fa6c69",
+      "encoding": "identity"
     }
   },
   "patches": {
