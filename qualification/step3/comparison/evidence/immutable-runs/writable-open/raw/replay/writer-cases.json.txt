@@ -1,0 +1,32 @@
+[
+  {
+    "name": "message",
+    "readonlyHeads": [
+      "21e9154c857f9aa951649e42e31526c358e363c24f873bd5bd96902bc4ba5f37"
+    ],
+    "concurrent": true,
+    "duplicate": true,
+    "followingWriter": "0000000000000000000000000000000b",
+    "followingSequence": 4,
+    "reopenCount": 3,
+    "extraChanges": 3,
+    "historyCount": 36,
+    "capture": true,
+    "concurrentDeleteEdit": true
+  },
+  {
+    "name": "native",
+    "readonlyHeads": [
+      "8570e2e67579e6e1a8c2647faefd4dd5418d2dbf0708fc2d2bc87886d97d38d3"
+    ],
+    "concurrent": true,
+    "duplicate": true,
+    "followingWriter": "0000000000000000000000000000000b",
+    "followingSequence": 3,
+    "reopenCount": 3,
+    "extraChanges": 3,
+    "historyCount": 36,
+    "capture": true,
+    "concurrentDeleteEdit": true
+  }
+]

@@ -139,3 +139,60 @@ The standalone native-text [reproduction log](raw/preflight/attributed-native-re
 this archive. It verified 5,000 messages and eight historical views and saved 26,918 bytes. The two native branches
 retained the expected Origins after merge. The integrated comparison additionally exercises ownership, liveness,
 command metadata and the editor carrier API.
+
+From the unpatched preflight checkout, reproduce both actor controls on the exact saved fixtures. The original
+existing-actor run built these fixtures and the fresh-actor run reused them. Compare the six resulting native saves
+byte for byte with the archived outputs.
+
+```sh
+for mode in existing fresh-before; do
+  node scripts/step3-native-publication.mjs --layout change-message --dimension unrelated-packs \
+    --mode calls --sizes 4,32,128 --actor "$mode" --fixtures "$run/original/preflight/u-existing" --out "$out/$mode"
+  for n in 4 32 128; do
+    cmp "$out/$mode/$n-after.am" "$run/original/preflight/$mode/$n-after.am"
+  done
+done
+```
+
+## Zero-history lifecycle control
+
+Reconstruct the earlier source state in its own checkout. Compare all 103 recorded source hashes, the harness hash,
+case configuration and terminal semantic result to the archived H0 run.
+
+```sh
+git -C "$repo" worktree add --detach "$run/h0" "$base"
+cd "$run/h0"
+git apply --include=qualification/step3/immutableRuns/nativeDocument.ts "$archive/prototype.patch"
+npm run bootstrap
+node --max-old-space-size=2048 scripts/step3-immutable-runs.mjs --case baseline --out "$out/H0.jsonl"
+python3 - "$run/original/preflight/message-baseline.jsonl" "$out/H0.jsonl" <<'PY'
+import json, sys
+from pathlib import Path
+old, new = ([json.loads(line) for line in Path(p).read_text().splitlines()] for p in sys.argv[1:])
+assert old[0]["sourceManifest"] == new[0]["sourceManifest"]
+assert old[0]["harness"]["sha256"] == new[0]["harness"]["sha256"]
+assert old[0]["configuration"] == new[0]["configuration"]
+assert old[-1] == new[-1] == {"kind": "complete", "complete": True, "semanticsVerified": True}
+PY
+```
+
+## Inspect the independent replay
+
+The extracted `replay/paired-full` contains both physical encodings for each fixture and the second 96-row journal.
+The shared logical tapes are under `paired-full`. The archive verifier checks each row's input hash, baseline byte
+count and reopened material hash across both runs. It also checks both trace matrices and the prepared-edit controls.
+To rerun the writer and trace cases against the replay's exact native baselines, use the fully patched checkout.
+
+```sh
+cd "$run/checkout"
+replay="$run/original/replay"
+node scripts/writer-cases.mjs "$replay/paired-full" "$out/replay-writers.json"
+cmp "$out/replay-writers.json" "$replay/writer-cases.json"
+node scripts/paired-native-trace.mjs "$replay/paired-full" "$out/replay-trace"
+python3 "$run/original/profile-summary.py" "$replay"
+python3 "$archive/check-followup.py.txt" "$run/original/followup/probe-paragraph-lineage.jsonl" \
+  "$replay/followup/probe-checkpoint-sizes.json" "$replay/followup/probe-checkpoint-peer.json"
+```
+
+The profile summary is written to `$replay/cold-profile-summary.json`. The replay's bucket, split/join and preliminary
+registration journals matched the archived originals byte for byte. Use those originals for either run.
