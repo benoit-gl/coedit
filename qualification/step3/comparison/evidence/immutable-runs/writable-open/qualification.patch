@@ -1,0 +1,1763 @@
+diff --git a/qualification/step3/experiments/fixtures.mjs b/qualification/step3/experiments/fixtures.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..645078c6446a55d858000b2d3c799e4c47a624ae
+--- /dev/null
++++ b/qualification/step3/experiments/fixtures.mjs
+@@ -0,0 +1,33 @@
++export const uuid=n=>"a1000000-0000-4000-8000-"+n.toString(16).padStart(12,"0");
++export const target=uuid(3), root=uuid(1), origin={kind:"human",id:"probe"};
++export function tape(dimension,size,text="seed"){
++  const seed={
++    context:{actorId:"probe",effectId:"target-create"},
++    placements:[{blockId:uuid(2),placement:{position:"a",depth:1}}],
++    inlineContents:[{inlineContentId:target,blockId:uuid(2)}],
++    payloads:[{kind:"replace-text",inlineContentId:target,mediaType:"text/plain",text,origin}]
++  };
++  const prior=Array.from({length:size},(_,i)=>{
++    if(dimension==="target-history") return {
++      context:{actorId:"history",effectId:"target-history-"+i},
++      payloads:[i%2?{kind:"delete-text",inlineContentId:target,start:1,end:2}:{kind:"insert-text",inlineContentId:target,offset:1,text:"h",origin}]};
++    const blockId=uuid(100+i*2), inlineContentId=uuid(101+i*2);
++    return {context:{actorId:"history",effectId:"unrelated-"+i},
++      placements:[{blockId,placement:{position:"u"+String(i).padStart(4,"0"),depth:1}}],
++      inlineContents:[{inlineContentId,blockId}],
++      payloads:[{kind:"replace-text",inlineContentId,mediaType:"text/plain",text:"u",origin}]};
++  });
++  const insert={context:{actorId:"probe",effectId:"measured-ordinary"},payloads:[{kind:"insert-text",inlineContentId:target,offset:2,text:"X",origin}]};
++  return {seed,prior,insert};
++}
++export function ordinary(c,command){
++  const receipt=c.readOrdinaryTextRange(target,0,0);
++  c.applyOrdinaryChange(command,receipt.revision);
++}
++export function seedFixture(c,fixture){
++  c.applyChange(fixture.seed);
++  for(const cmd of fixture.prior) {
++    if(cmd.placements) c.applyChange(cmd);
++    else ordinary(c,cmd);
++  }
++}
+diff --git a/qualification/step3/experiments/pace.html b/qualification/step3/experiments/pace.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..aa2e6c451f1f2e098af367f177435cb4a5485a7b
+--- /dev/null
++++ b/qualification/step3/experiments/pace.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><title>Coedit qualification</title><style>.ProseMirror{white-space:pre-wrap;overflow-wrap:anywhere}</style><div id="editor"></div><script type="module" src="./pace.mjs"></script></html>
+diff --git a/qualification/step3/experiments/pace.mjs b/qualification/step3/experiments/pace.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..28796d128e3a6a71ffce1d3e8829d3a22f1cc6d1
+--- /dev/null
++++ b/qualification/step3/experiments/pace.mjs
+@@ -0,0 +1,123 @@
++import * as A from "@automerge/automerge";
++import {TextSelection} from "prosemirror-state";
++import {createAutomergeImmutableRunCarrierFactory} from "../immutableRuns/automergeCarrier.ts";
++import {mountIncrementalProseMirrorEditor} from "../editor/incrementalProsemirror.ts";
++import {nativeTextFromProseMirror} from "../editor/prosemirrorAdapter.ts";
++import {uuid,root,target,origin,tape,seedFixture} from "./fixtures.mjs";
++const cmp=(a,b)=>a<b?-1:a>b?1:0;
++const factory=createAutomergeImmutableRunCarrierFactory({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{purePositionDecoder:true});
++const typed={kind:"human",id:"paced-writer"};
++const initial="seed"+"a".repeat(1020);
++const motif=[["x","type"],["y","type"],["Backspace","backspace"],["Delete","forward-delete"],
++  ["ArrowLeft","select",true],["z","replace-selection"],["Backspace","backspace"],["e","retype"],["ArrowLeft","move"]];
++const check=(ok,msg)=>{if(!ok)throw Error(msg)};
++function model(n){
++  let seq=0,caret=2,anchor=2,revision=0;
++  const units=Array.from(initial,ch=>[ch,origin.id]), rows=[];
++  for(let i=0;i<n;i++) for(const [key,op,shift=false] of motif){
++    const lo=Math.min(caret,anchor),hi=Math.max(caret,anchor);
++    if(key==="ArrowLeft"){caret=shift?Math.max(0,caret-1):Math.max(0,lo-1);if(!shift)anchor=caret}
++    else {
++      if(key==="Backspace"){const at=lo===hi?lo-1:lo;units.splice(at,hi-at);caret=anchor=at}
++      else if(key==="Delete"){units.splice(lo,hi===lo?1:hi-lo);caret=anchor=lo}
++      else {units.splice(lo,hi-lo,[key,typed.id]);caret=anchor=lo+1}
++      revision++;
++    }
++    rows.push({seq:seq++,key,op,shift,revision,editing:key!=="ArrowLeft",expected:units.map(u=>u[0]).join("")});
++  }
++  return {rows,units};
++}
++const req=r=>new Promise((res,rej)=>{r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
++async function write(db,key,bytes){
++ await new Promise((res,rej)=>{const tx=db.transaction("changes","readwrite");tx.oncomplete=res;tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error);tx.objectStore("changes").put(bytes,key)});
++}
++const sleep=ms=>new Promise(r=>setTimeout(r,ms));
++let fixture, session;
++async function baseline(){
++ if(!fixture){const boot=factory.create(root);seedFixture(boot,tape("unrelated-packs",32,initial));fixture=boot.encode()}
++ return fixture;
++}
++function verify(c,units){
++ const s=c.snapshot(),p=s.payloads.get(target);
++ check(p.text===units.map(x=>x[0]).join(""),"canonical text diverged");
++ const actual=p.spans.flatMap(span=>Array.from(span.text,ch=>[ch,span.origin.id,span.origin.kind]));
++ check(actual.length===units.length && actual.every(([ch,id,kind],i)=>ch===units[i][0] && id===units[i][1] && kind==="human"),"Origin diverged");
++ for(let i=0;i<32;i++)check(s.payloads.get(uuid(101+i*2)).text==="u","unrelated text changed");
++}
++window.startBurst=async function({cycles,delay}){
++ const bytes=await baseline(), c=factory.load(bytes), ready=c.encode();
++ const open=indexedDB.open("paired-"+crypto.randomUUID(),1);
++ open.onupgradeneeded=()=>open.result.createObjectStore("changes");
++ const db=await req(open);await write(db,0,ready);
++ let peer=A.load(ready),writes=0,applied=0,revision=0,received=0,active=null,ctx=0,error=null;
++ let persist=Promise.resolve(),deliver=Promise.resolve(),lastPublished=null,running=true,rafId,peakPersist=0,peakDeliver=0;
++ const {rows,units}=model(cycles);
++ const host=document.querySelector("#editor");host.replaceChildren();
++ const carrierApply=c.applyOrdinaryChange.bind(c);
++ c.applyOrdinaryChange=(change,receipt)=>{
++   const row=active;
++   check(row?.editing && row.publishedAt===undefined,"publication without matching editing key");
++   const rev=carrierApply(change,receipt);row.publishedAt=performance.now();
++   check(++revision===row.revision,"revision does not match input model");
++   const delta=A.getLastLocalChange(c.native.document);
++   check(!!delta,"missing incremental update");
++   lastPublished=row;
++   const seq=revision,baseTime=performance.now();
++   const persistAt=baseTime+(delay?120:0),deliverAt=baseTime+(delay?220:0);
++   persist=persist.then(async()=>{await sleep(Math.max(0,persistAt-performance.now()));await write(db,seq,delta);writes++;row.storedAt=performance.now()});
++   deliver=deliver.then(async()=>{await sleep(Math.max(0,deliverAt-performance.now()));[peer]=A.applyChanges(peer,[delta]);applied++;row.peerAt=performance.now()});
++   peakPersist=Math.max(peakPersist,revision-writes);peakDeliver=Math.max(peakDeliver,revision-applied);
++   return rev;
++ };
++ const mounted=mountIncrementalProseMirrorEditor({carrier:c,inlineContentId:target,element:host,origin:typed,nextContext:()=>({actorId:"paced",effectId:String(++ctx)})});
++ mounted.view.focus();mounted.view.dispatch(mounted.view.state.tr.setSelection(TextSelection.create(mounted.view.state.doc,2)));
++ function keydown(e){
++   const row=rows[received++];
++   if(!row || row.key!==e.key || row.shift!==e.shiftKey){error="key sequence mismatch at "+received;return}
++   row.keydownAt=performance.now();active=row;
++ }
++ document.addEventListener("keydown",keydown,true);
++ function observeDom(now){
++   if(lastPublished && lastPublished.domAt===undefined && mounted.view.dom.textContent===lastPublished.expected &&
++       nativeTextFromProseMirror(mounted.view.state.doc)===lastPublished.expected)lastPublished.domAt=now;
++ }
++ const observer=new MutationObserver(()=>observeDom(performance.now()));observer.observe(mounted.view.dom,{childList:true,characterData:true,subtree:true});
++ let prevFrame=null;const frameIntervals=[];
++ function frame(){
++   const now=performance.now();if(prevFrame!==null)frameIntervals.push(now-prevFrame);prevFrame=now;
++   observeDom(now);if(lastPublished?.domAt!==undefined && lastPublished.frameAt===undefined && mounted.view.dom.textContent===lastPublished.expected)lastPublished.frameAt=now;
++   if(running)rafId=requestAnimationFrame(frame);
++ }
++ rafId=requestAnimationFrame(frame);
++ session=async()=>{
++   await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
++   check(!error,error);check(received===rows.length,"input count mismatch");
++   check(revision===rows.at(-1).revision,"missing publications");
++   verify(c,units);check(nativeTextFromProseMirror(mounted.view.state.doc)===rows.at(-1).expected && mounted.view.dom.textContent===rows.at(-1).expected,"final DOM mismatch");
++   await Promise.all([persist,deliver]);check(writes===revision && applied===revision,"undrained downstream");
++   const updates=await req(db.transaction("changes").objectStore("changes").getAll());
++   const restored=A.load(updates[0]);const [recovered]=A.applyChanges(restored,updates.slice(1));
++   for(const replica of [peer,recovered]){
++     check(JSON.stringify(A.getHeads(replica))===JSON.stringify(A.getHeads(c.native.document)),"downstream heads mismatch");
++     verify(factory.load(A.save(replica)),units);
++   }
++   running=false;cancelAnimationFrame(rafId);observer.disconnect();document.removeEventListener("keydown",keydown,true);mounted.unmount();
++   const name=db.name;db.close();await req(indexedDB.deleteDatabase(name));
++   return {rows:rows.map(({expected,...r})=>r),frameIntervals,peakPersist,peakDeliver,revision,writes,applied,exact:true};
++ };
++ return rows.map(({key,shift})=>({key,shift}));
++};
++window.finishBurst=()=>session();
++window.mountedCopyProbe=async function(dim,n,register){
++ const boot=factory.create(root);seedFixture(boot,tape(dim,n));
++ const c=factory.load(boot.encode());let i=0;
++ const m=mountIncrementalProseMirrorEditor({element:document.querySelector("#editor"),carrier:c,inlineContentId:target,origin,nextContext:()=>({actorId:"mounted",effectId:String(++i)})});
++ m.view.focus();m.view.dispatch(m.view.state.tr.setSelection(TextSelection.create(m.view.state.doc,2)));
++ const doc=c.native.document,maps=new Map([[doc,["$root",Object.keys(doc).length]]]);
++ for(const [key,v] of Object.entries(doc))maps.set(v,[key,Object.keys(v).length]);
++ const copies=[],assign=Object.assign;
++ Object.assign=function(t,...s){const out=assign(t,...s);for(const v of s)if(maps.has(v))copies.push(maps.get(v));return out};
++ try{m.view.dispatch(m.view.state.tr.insertText("X"))}finally{Object.assign=assign}
++ const p=c.snapshot().payloads.get(target);check(p.text==="seXed" && p.spans.every(s=>s.origin.id===origin.id),"mounted copy probe diverged");
++ m.unmount();return {dim,n,copies,ok:true};
++};
+diff --git a/qualification/step3/integrated/bucketNative.ts b/qualification/step3/integrated/bucketNative.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..df528673baba8d36467542feb3e831dc8edd3043
+--- /dev/null
++++ b/qualification/step3/integrated/bucketNative.ts
+@@ -0,0 +1,1161 @@
++import * as Automerge from "@automerge/automerge";
++
++import type { BlockId, InlineContentId } from "../../../src/domain/index.js";
++import {
++  parseBlockId,
++  parseInlineContentId,
++} from "../../../src/domain/index.js";
++import type {
++  StructuralPlacement,
++  StructuralPositionCodec,
++  StructuralPositionOrdering,
++} from "../../../src/carrier/index.js";
++import {
++  decodeStructuralPlacement,
++  encodeStructuralPlacement,
++} from "../../../src/carrier/index.js";
++import {
++  assertTextOffset,
++  assertTextRange,
++  isQualificationFineGrainedMediaType,
++} from "../payload/carrier.js";
++import type {
++  QualificationOrigin,
++  QualificationPayloadSnapshot,
++  QualificationTextSpan,
++} from "../payload/carrier.js";
++import type {
++  IntegratedCarrierQualificationOptions,
++  IntegratedDocumentCarrier,
++  IntegratedDocumentCarrierFactory,
++  IntegratedDocumentChange,
++  IntegratedDocumentSnapshot,
++  IntegratedInlineContentCreation,
++  QualificationStableTextPosition,
++  QualificationWorkCounters,
++  QualificationTextAffinity,
++} from "./carrier.js";
++import {
++  decodeEffectContext,
++  encodeEffectContext,
++  qualificationEffectIdentity,
++} from "./effectContext.js";
++import {
++  decodePayloadEffect,
++  derivePayloadEffectBases,
++  encodePayloadEffect,
++  payloadEffectFrontier,
++} from "./replacementEvidence.js";
++import type { RecordedPayloadEffect } from "./replacementEvidence.js";
++import type { QualificationEffectContext } from "./effectContext.js";
++import {
++  captureHistoricalState,
++  decodeHistoricalState,
++} from "./historicalState.js";
++import {
++  encodeAppliedEffectEnvelope,
++  encodeRestoreEffectEnvelope,
++} from "./effectEnvelope.js";
++
++import { isOrdinaryTextChange } from "./ordinaryEdit.js";
++import { IndexedOrdinary } from "./indexedOrdinary.js";
++import { recordPayload, recordTokens } from "./workCounters.js";
++
++const ORIGIN_MARK = "__coedit_origin";
++
++interface TextState extends Record<string, unknown> {
++  kind: "text";
++  mediaType: string;
++  text: string;
++  replacementEffectId?: string;
++}
++interface OpaqueState extends Record<string, unknown> {
++  kind: "opaque";
++  mediaType: string;
++  bytes: number[];
++  origin: string;
++  replacementEffectId?: string;
++}
++type Buckets<V> = Record<string, Record<string,V>>;
++const bucketId = (id:string) => id.slice(-1);
++const emptyBuckets = <V>(): Buckets<V> => Object.fromEntries(Array.from("0123456789abcdef",key=>[key,{}]));
++const bucketEntries = <T>(buckets:Buckets<T>):[string,T][]=>Object.values(buckets).flatMap(bucket=>Object.entries(bucket));
++interface State extends Record<string, unknown> {
++  rootId: string;
++  lineageId: string;
++  blocks: Record<string, string>;
++  liveness: Buckets<Record<string, number>>;
++  inlineContentOwners: Record<string, string>;
++  inlineContentLiveness: Buckets<Record<string, number>>;
++  payloads: Buckets<TextState | OpaqueState>;
++  historicalStates: Record<string, string>;
++}
++
++/** Automerge candidate backed by one native document for integrated qualification. */
++class AutomergeIntegratedDocumentCarrier<
++  Position,
++> implements IntegratedDocumentCarrier<Position> {
++  public readonly candidate = "automerge" as const;
++  private document: Automerge.Doc<State>;
++  private evidence = new Map<string, CommandMessage>();
++  // The lifecycle harness inspects this object for representation-specific diagnostic fields.
++  public get native() { return this.document; }
++  private payloadEffectHeads: readonly string[] = [];
++  // Only ordinary edits preserve this proof. Other successful transitions
++  // try to refresh it without moving legacy validation errors to that call.
++  private ordinaryProjectionValidated = false;
++  private indexedOrdinary: IndexedOrdinary | undefined;
++  private ordinaryRevision = Symbol("ordinary-edit");
++
++  public constructor(
++    private readonly positionCodec: StructuralPositionCodec<Position>,
++    rootId?: BlockId,
++    encoded?: Uint8Array,
++    private readonly options: IntegratedCarrierQualificationOptions & {openActor?: string} = {},
++  ) {
++    if (encoded !== undefined) this.document = Automerge.load<State>(encoded, options.openActor ? {actor:options.openActor} : {});
++    else if (rootId !== undefined)
++      this.document = Automerge.from<State>({
++        rootId,
++        lineageId: crypto.randomUUID(),
++        blocks: {},
++        liveness: emptyBuckets(),
++        inlineContentOwners: {},
++        inlineContentLiveness: emptyBuckets(),
++        payloads: emptyBuckets(),
++        historicalStates: {},
++      });
++    else
++      throw new TypeError(
++        "Integrated carrier creation requires a root identity.",
++      );
++    parseBlockId(this.document.rootId);
++    requireLineageId(this.document.lineageId);
++    this.evidence = readMessages(this.document);
++    if(encoded) this.document = Automerge.emptyChange(this.document,{message:"[]"});
++    this.payloadEffectHeads = payloadEffectFrontier(
++      this.recordedPayloadEffects(),
++    );
++    this.refreshOrdinaryProjectionValidation();
++  }
++
++  public applyChange(change: IntegratedDocumentChange<Position>): void {
++    const cache = this.indexedOrdinary;
++    const staged =
++      cache && isOrdinaryTextChange(change)
++        ? cache.stage(change.payloads ?? [], this.candidate)
++        : undefined;
++    const targeted: IntegratedDocumentSnapshot<Position> | undefined =
++      staged !== undefined
++        ? {
++            rootId: parseBlockId(this.document.rootId),
++            payloads: new Map(),
++            inlineContentOwners: new Map(),
++            placements: new Map(),
++            blockLiveness: new Map(),
++          }
++        : this.ordinaryEditSnapshot(change);
++    this.ordinaryProjectionValidated = false;
++    const snapshot = targeted ?? this.snapshot();
++    if (staged === undefined)
++      validateChange(
++        change,
++        snapshot,
++        targeted === undefined
++          ? new Set(Object.keys(this.document.inlineContentOwners))
++          : new Set<string>(),
++      );
++    const inlineContents =
++      targeted === undefined
++        ? prepareInlineContentCreations(
++            change,
++            snapshot,
++            new Set(
++              Object.keys(this.document.inlineContentOwners).map(
++                parseInlineContentId,
++              ),
++            ),
++            new Set([
++              this.document.rootId,
++              ...bucketEntries(this.document.liveness).map(([id])=>id),
++            ]),
++          )
++        : [];
++    const context = this.prepareContext(change.context);
++    const evidence =
++      context === undefined || (change.payloads?.length ?? 0) === 0
++        ? undefined
++        : {
++            id: context.id,
++            encoded: encodePayloadEffect(
++              context.id,
++              this.payloadEffectHeads,
++              change.payloads ?? [],
++              derivePayloadEffectBases(
++                change.payloads ?? [],
++                context.id,
++                (inlineContentId) =>
++                  replacementEffectId(this.document.payloads[bucketId(inlineContentId)]![inlineContentId]),
++              ),
++            ),
++          };
++    const deletes = prepareDeletes(change.deleteBlockIds ?? [], snapshot);
++    const envelope =
++      context === undefined
++        ? undefined
++        : {
++            id: context.id,
++            encoded: encodeAppliedEffectEnvelope(
++              crypto.randomUUID(),
++              (change.placements ?? []).map((update) => ({
++                blockId: update.blockId,
++                encoded: encodeStructuralPlacement(
++                  update.placement,
++                  this.positionCodec,
++                ),
++              })),
++              inlineContents,
++              deletes,
++              evidence?.id,
++            ),
++          };
++    // Preserve the receipt for rejected preparation; invalidate before native mutation.
++    this.indexedOrdinary = undefined;
++    this.ordinaryRevision = Symbol("ordinary-edit");
++    const message = makeMessage(context, envelope, evidence);
++    const writer = Automerge.getActorId(this.document);
++    this.document = Automerge.change(this.document, {message:JSON.stringify(message)}, (draft) => {
++      for (const blockId of deletes)
++        retireObservedTokens(draft.liveness, blockId);
++      for (const update of change.placements ?? []) {
++        if (update.blockId === draft.rootId)
++          throw new TypeError("The integrated root cannot have a placement.");
++        draft.blocks[update.blockId] = encodeStructuralPlacement(
++          update.placement,
++          this.positionCodec,
++        );
++        addLiveToken(draft.liveness, update.blockId, writer);
++      }
++      for (const creation of inlineContents) {
++        draft.inlineContentOwners[creation.inlineContentId] = creation.blockId;
++        addLiveToken(draft.inlineContentLiveness, creation.inlineContentId, writer);
++      }
++      for (const update of change.payloads ?? []) {
++        const ownerId = draft.inlineContentOwners[update.inlineContentId];
++        if (ownerId === undefined)
++          throw new TypeError("Integrated InlineContent owner is missing.");
++        if (update.kind === "replace-text") {
++          addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++          addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
++          draft.payloads[bucketId(update.inlineContentId)]![update.inlineContentId] = {
++            kind: "text",
++            mediaType: update.mediaType,
++            text: "",
++            ...(context === undefined
++              ? {}
++              : { replacementEffectId: context.id }),
++          };
++          if (update.text.length > 0) {
++            Automerge.splice(
++              draft,
++              ["payloads",bucketId(update.inlineContentId),update.inlineContentId,"text"],
++              0,
++              0,
++              update.text,
++            );
++            Automerge.mark(
++              draft,
++              ["payloads",bucketId(update.inlineContentId),update.inlineContentId,"text"],
++              { start: 0, end: update.text.length, expand: "none" },
++              ORIGIN_MARK,
++              encodeOrigin(update.origin),
++            );
++          }
++        } else if (update.kind === "replace-opaque") {
++          addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++          addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
++          draft.payloads[bucketId(update.inlineContentId)]![update.inlineContentId] = {
++            kind: "opaque",
++            mediaType: update.mediaType,
++            bytes: [...update.bytes],
++            origin: encodeOrigin(update.origin),
++            ...(context === undefined
++              ? {}
++              : { replacementEffectId: context.id }),
++          };
++        } else {
++          const payload = draft.payloads[bucketId(update.inlineContentId)]![update.inlineContentId];
++          if (payload?.kind !== "text")
++            throw new TypeError(
++              "Fine-grained operations require an existing text payload.",
++            );
++          if (update.kind === "insert-text") {
++            if (update.text.length > 0) {
++              addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++              addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
++              Automerge.splice(
++                draft,
++                ["payloads",bucketId(update.inlineContentId),update.inlineContentId,"text"],
++                update.offset,
++                0,
++                update.text,
++              );
++              Automerge.mark(
++                draft,
++                ["payloads",bucketId(update.inlineContentId),update.inlineContentId,"text"],
++                {
++                  start: update.offset,
++                  end: update.offset + update.text.length,
++                  expand: "none",
++                },
++                ORIGIN_MARK,
++                encodeOrigin(update.origin),
++              );
++            }
++          } else if (update.start !== update.end) {
++            addLiveToken(draft.liveness, parseBlockId(ownerId), writer);
++            addLiveToken(draft.inlineContentLiveness, update.inlineContentId, writer);
++            Automerge.splice(
++              draft,
++              ["payloads",bucketId(update.inlineContentId),update.inlineContentId,"text"],
++              update.start,
++              update.end - update.start,
++            );
++          }
++        }
++      }
++    });
++    if (message.length) this.evidence.set(message[0],message);
++    if (evidence !== undefined) this.payloadEffectHeads = [evidence.id];
++    if (staged !== undefined && cache !== undefined) {
++      cache.publish(staged);
++      this.indexedOrdinary = cache;
++      this.ordinaryProjectionValidated = true;
++      return;
++    }
++    this.ordinaryProjectionValidated =
++      (this.options.ordinaryEditVariant !== "snapshot" ||
++        this.options.editorProjectionVariant === "targeted") &&
++      !this.requiresPlacementPreflight() &&
++      isOrdinaryTextChange(change) &&
++      (change.payloads ?? []).every(
++        (payload) =>
++          snapshot.payloads.get(payload.inlineContentId)?.kind === "text",
++      );
++    if (
++      !this.ordinaryProjectionValidated ||
++      this.options.ordinaryEditVariant === "incremental"
++    )
++      this.refreshOrdinaryProjectionValidation();
++  }
++
++  private requiresPlacementPreflight(): boolean {
++    return (
++      !this.options.purePositionDecoder &&
++      Object.keys(this.document.blocks).length > 0
++    );
++  }
++
++  private refreshOrdinaryProjectionValidation(): void {
++    this.ordinaryProjectionValidated = false;
++    this.indexedOrdinary = undefined;
++    if (
++      this.options.ordinaryEditVariant === "snapshot" &&
++      this.options.editorProjectionVariant !== "targeted"
++    )
++      return;
++    try {
++      // Preserve observable decoder calls unless the fixture explicitly opts in
++      // to a pure, deterministic and stable decoder.
++      if (this.requiresPlacementPreflight()) return;
++      const validatedSnapshot = this.snapshot();
++      // Ordinary full preflight parses retained IDs too, including identities
++      // hidden from the visible snapshot. Both checks must succeed.
++      for (const id of Object.keys(this.document.inlineContentOwners))
++        parseInlineContentId(id);
++      if (this.options.ordinaryEditVariant === "incremental")
++        this.indexedOrdinary = IndexedOrdinary.fromSnapshot(
++          validatedSnapshot,
++          this.candidate,
++          this.options.workCounters,
++        );
++      this.ordinaryProjectionValidated = true;
++    } catch {
++      // This is speculative read-only work, not a new acceptance boundary.
++      // Retry the original preflight on the next edit to preserve error order.
++      return;
++    }
++  }
++
++  private ordinaryEditSnapshot(
++    change: IntegratedDocumentChange<Position>,
++  ): IntegratedDocumentSnapshot<Position> | undefined {
++    if (
++      this.options.ordinaryEditVariant === "snapshot" ||
++      !this.ordinaryProjectionValidated ||
++      this.requiresPlacementPreflight() ||
++      !isOrdinaryTextChange(change)
++    )
++      return undefined;
++    const rootId = parseBlockId(this.document.rootId);
++    const payloads = new Map<InlineContentId, QualificationPayloadSnapshot>();
++    const inlineContentOwners = new Map<InlineContentId, BlockId>();
++    for (const update of change.payloads ?? []) {
++      const id = update.inlineContentId;
++      if (payloads.has(id)) continue;
++      const rawOwner = this.document.inlineContentOwners[id];
++      if (rawOwner === undefined) return undefined;
++      if (
++        !isLive(
++          this.document.inlineContentLiveness,
++          id,
++          this.options.workCounters,
++        )
++      )
++        return undefined;
++      if (
++        rawOwner !== rootId &&
++        !isLive(this.document.liveness, rawOwner, this.options.workCounters)
++      )
++        return undefined;
++      const owner = parseBlockId(rawOwner);
++      const payload = this.document.payloads[bucketId(id)]![id];
++      if (payload === undefined) return undefined;
++      const projected = recordPayload(
++        this.options.workCounters,
++        id,
++        projectPayload(this.document, id, payload),
++      );
++      if (projected.kind !== "text") return undefined;
++      payloads.set(id, projected);
++      inlineContentOwners.set(id, owner);
++    }
++    return {
++      rootId,
++      payloads,
++      inlineContentOwners,
++      placements: new Map(),
++      blockLiveness: new Map([[rootId, true]]),
++    };
++  }
++
++  public snapshot(): IntegratedDocumentSnapshot<Position> {
++    if (this.options.workCounters) this.options.workCounters.snapshots++;
++    const placements = new Map<BlockId, StructuralPlacement<Position>>();
++    const liveBlocks = liveBlockIds(this.document, this.options.workCounters);
++    const blockLiveness = new Map<BlockId, boolean>([
++      [parseBlockId(this.document.rootId), true],
++    ]);
++    for (const [rawId, tokens] of bucketEntries(this.document.liveness)) {
++      const values = Object.values(tokens);
++      recordTokens(this.options.workCounters, rawId, values.length);
++      blockLiveness.set(
++        parseBlockId(rawId),
++        values.some((value) => value > 0),
++      );
++    }
++    blockLiveness.set(parseBlockId(this.document.rootId), true);
++    for (const [rawId, encoded] of Object.entries(this.document.blocks)) {
++      if (!liveBlocks.has(rawId)) continue;
++      if (this.options.workCounters)
++        this.options.workCounters.placementDecodes++;
++      placements.set(
++        parseBlockId(rawId),
++        decodeStructuralPlacement(encoded, this.positionCodec),
++      );
++    }
++    const payloads = new Map<InlineContentId, QualificationPayloadSnapshot>();
++    const inlineContentOwners = new Map<InlineContentId, BlockId>();
++    for (const [rawId, rawOwnerId] of Object.entries(
++      this.document.inlineContentOwners,
++    )) {
++      if (
++        !isLive(
++          this.document.inlineContentLiveness,
++          rawId,
++          this.options.workCounters,
++        )
++      )
++        continue;
++      if (!liveBlocks.has(rawOwnerId)) continue;
++      const payload = this.document.payloads[bucketId(rawId)]![rawId];
++      if (payload === undefined)
++        throw new TypeError("Integrated InlineContent payload is missing.");
++      const inlineContentId = parseInlineContentId(rawId);
++      inlineContentOwners.set(inlineContentId, parseBlockId(rawOwnerId));
++      payloads.set(
++        inlineContentId,
++        recordPayload(
++          this.options.workCounters,
++          rawId,
++          projectPayload(this.document, rawId, payload),
++        ),
++      );
++    }
++    return {
++      rootId: parseBlockId(this.document.rootId),
++      blockLiveness,
++      placements,
++      inlineContentOwners,
++      payloads,
++    };
++  }
++
++  public captureHistoricalState(): string {
++    const token = crypto.randomUUID();
++    const state = captureHistoricalState(this.snapshot(), this.positionCodec);
++    this.document = Automerge.change(this.document, (draft) => {
++      draft.historicalStates[token] = state;
++    });
++    return token;
++  }
++
++  public materializeHistoricalState(
++    token: string,
++  ): IntegratedDocumentSnapshot<Position> {
++    const state = this.document.historicalStates[token];
++    if (state === undefined)
++      throw new TypeError("Historical qualification state is unknown.");
++    const snapshot = decodeHistoricalState(state, this.positionCodec);
++    if (snapshot.rootId !== this.document.rootId)
++      throw new TypeError("Historical qualification root is invalid.");
++    return snapshot;
++  }
++
++  public restoreHistoricalState(
++    token: string,
++    context?: QualificationEffectContext,
++  ): void {
++    this.ordinaryProjectionValidated = false;
++    this.indexedOrdinary = undefined;
++    this.ordinaryRevision = Symbol("ordinary-edit");
++    const target = this.materializeHistoricalState(token);
++    const effect = this.prepareContext(context);
++    const envelope =
++      effect === undefined
++        ? undefined
++        : {
++            id: effect.id,
++            encoded: encodeRestoreEffectEnvelope(
++              crypto.randomUUID(),
++              target,
++              this.positionCodec,
++            ),
++          };
++    for (const [id, owner] of target.inlineContentOwners)
++      if (this.document.inlineContentOwners[id] !== owner)
++        throw new TypeError("Historical InlineContent ownership is invalid.");
++    for (const id of target.placements.keys())
++      if (
++        this.document.blocks[id] === undefined ||
++        this.document.liveness[bucketId(id)]![id] === undefined
++      )
++        throw new TypeError("Historical Block lifetime is missing.");
++    for (const id of target.inlineContentOwners.keys())
++      if (this.document.inlineContentLiveness[bucketId(id)]![id] === undefined)
++        throw new TypeError("Historical InlineContent lifetime is missing.");
++    const placements = [...target.placements].map(([id, placement]) => ({
++      id,
++      encoded: encodeStructuralPlacement(placement, this.positionCodec),
++      livenessToken: crypto.randomUUID(),
++    }));
++    const inlineContentLiveness = [...target.inlineContentOwners.keys()].map(
++      (id) => ({ id, livenessToken: crypto.randomUUID() }),
++    );
++    const message = makeMessage(effect,envelope,undefined);
++    this.document = Automerge.change(this.document,{message:JSON.stringify(message)},(draft) => {
++      for (const id of bucketEntries(draft.liveness).map(([id])=>id))
++        if (id !== draft.rootId) retireObservedTokens(draft.liveness, id);
++      for (const id of bucketEntries(draft.inlineContentLiveness).map(([id])=>id))
++        retireObservedTokens(draft.inlineContentLiveness, id);
++      for (const { id, encoded, livenessToken } of placements) {
++        draft.blocks[id] = encoded;
++        addLiveToken(draft.liveness, id, livenessToken);
++      }
++      for (const { id, livenessToken } of inlineContentLiveness)
++        addLiveToken(draft.inlineContentLiveness, id, livenessToken);
++      for (const [id, payload] of target.payloads) {
++        if (payload.kind === "opaque") {
++          draft.payloads[bucketId(id)]![id] = {
++            kind: "opaque",
++            mediaType: payload.mediaType,
++            bytes: [...payload.bytes],
++            origin: encodeOrigin(payload.origin),
++          };
++        } else {
++          draft.payloads[bucketId(id)]![id] = {
++            kind: "text",
++            mediaType: payload.mediaType,
++            text: "",
++          };
++          let offset = 0;
++          for (const span of payload.spans) {
++            Automerge.splice(
++              draft,
++              ["payloads",bucketId(id),id,"text"],
++              offset,
++              0,
++              span.text,
++            );
++            Automerge.mark(
++              draft,
++              ["payloads",bucketId(id),id,"text"],
++              { start: offset, end: offset + span.text.length, expand: "none" },
++              ORIGIN_MARK,
++              encodeOrigin(span.origin),
++            );
++            offset += span.text.length;
++          }
++        }
++      }
++    });
++    if(message.length) this.evidence.set(message[0],message);
++    this.refreshOrdinaryProjectionValidation();
++  }
++
++  public recordedPayloadEffects(): readonly RecordedPayloadEffect[] {
++    return [...this.evidence.values()].filter((row)=>row[3]!==null).map(row=>[row[0],row[3]!] as const)
++      .sort(([left], [right]) => left.localeCompare(right))
++      .map(([, encoded]) => decodePayloadEffect(encoded));
++  }
++
++  public nativeLifecycle() {
++    return { kind: "none" as const, availability: "unavailable" as const };
++  }
++
++  public effects(): ReadonlyMap<string, QualificationEffectContext> {
++    return new Map(
++      [...this.evidence.values()].map(row=>[row[0],row[1]] as const)
++        .sort(([left], [right]) => left.localeCompare(right))
++        .map(([id, encoded]) => [id, decodeEffectContext(encoded)]),
++    );
++  }
++
++  public readOrdinaryTextRange(
++    inlineContentId: InlineContentId,
++    start: number,
++    end: number,
++  ) {
++    const result = this.indexedOrdinary?.read(inlineContentId, start, end);
++    return result === undefined
++      ? undefined
++      : { ...result, revision: this.ordinaryRevision };
++  }
++
++  public prepareOrdinaryText(): boolean {
++    this.ordinaryRevision = Symbol("ordinary-edit");
++    this.refreshOrdinaryProjectionValidation();
++    return this.indexedOrdinary !== undefined;
++  }
++
++  public applyOrdinaryChange(
++    change: IntegratedDocumentChange<Position>,
++    revision: symbol,
++  ): symbol {
++    if (
++      revision !== this.ordinaryRevision ||
++      this.indexedOrdinary === undefined
++    )
++      throw new Error("Stale ordinary edit revision.");
++    if (!isOrdinaryTextChange(change))
++      throw new TypeError("Expected an ordinary text change.");
++    this.applyChange(change);
++    return this.ordinaryRevision;
++  }
++
++  public projectEditorPayload(
++    inlineContentId: InlineContentId,
++  ): QualificationPayloadSnapshot | undefined {
++    if (
++      this.options.editorProjectionVariant === "targeted" &&
++      this.ordinaryProjectionValidated &&
++      !this.requiresPlacementPreflight()
++    ) {
++      const value = this.targetedEditorPayload(inlineContentId);
++      if (value?.kind === "text") return value;
++    }
++    return this.snapshot().payloads.get(inlineContentId);
++  }
++
++  private targetedEditorPayload(
++    inlineContentId: InlineContentId,
++  ): QualificationPayloadSnapshot | undefined {
++    const rootId = parseBlockId(this.document.rootId);
++    const rawOwner = this.document.inlineContentOwners[inlineContentId];
++    if (rawOwner === undefined) return undefined;
++    if (
++      !isLive(
++        this.document.inlineContentLiveness,
++        inlineContentId,
++        this.options.workCounters,
++      )
++    )
++      return undefined;
++    if (
++      rawOwner !== rootId &&
++      !isLive(this.document.liveness, rawOwner, this.options.workCounters)
++    )
++      return undefined;
++    parseBlockId(rawOwner);
++    const payload = this.document.payloads[bucketId(inlineContentId)]![inlineContentId];
++    return payload === undefined
++      ? undefined
++      : recordPayload(
++          this.options.workCounters,
++          inlineContentId,
++          projectPayload(this.document, inlineContentId, payload),
++        );
++  }
++
++  public createStableTextPosition(
++    inlineContentId: InlineContentId,
++    editorUtf16Offset: number,
++    affinity: QualificationTextAffinity,
++  ): QualificationStableTextPosition {
++    const indexed = this.indexedOrdinary?.read(inlineContentId, 0, 0);
++    if (indexed === undefined) {
++      const payload = this.projectEditorPayload(inlineContentId);
++      if (payload?.kind !== "text")
++        throw new TypeError("Stable positions require a live text payload.");
++      assertTextOffset(editorUtf16Offset, payload.text);
++    } else if (
++      !Number.isSafeInteger(editorUtf16Offset) ||
++      editorUtf16Offset < 0 ||
++      editorUtf16Offset > indexed.length
++    )
++      throw new RangeError("Text offset is outside the current native string.");
++    const textObjectId = Automerge.getObjectId(
++      this.document.payloads[bucketId(inlineContentId)]![inlineContentId],
++      "text",
++    );
++    if (textObjectId === null)
++      throw new TypeError("Stable positions require a native text object.");
++    return {
++      candidate: "automerge",
++      inlineContentId,
++      textObjectId,
++      cursor: Automerge.getCursor(
++        this.document,
++        ["payloads",bucketId(inlineContentId),inlineContentId,"text"],
++        editorUtf16Offset,
++        affinity,
++      ),
++    };
++  }
++
++  public resolveStableTextPosition(
++    position: QualificationStableTextPosition,
++  ): number | undefined {
++    if (position.candidate !== "automerge")
++      throw new TypeError("Stable text position belongs to another candidate.");
++    const indexed = this.indexedOrdinary?.read(position.inlineContentId, 0, 0);
++    if (indexed === undefined) {
++      const payload = this.projectEditorPayload(position.inlineContentId);
++      if (payload?.kind !== "text") return undefined;
++    }
++    if (
++      Automerge.getObjectId(
++        this.document.payloads[bucketId(position.inlineContentId)]![position.inlineContentId],
++        "text",
++      ) !== position.textObjectId
++    )
++      return undefined;
++    return Automerge.getCursorPosition(
++      this.document,
++      ["payloads",bucketId(position.inlineContentId),position.inlineContentId,"text"],
++      position.cursor,
++    );
++  }
++
++  private prepareContext(
++    context?: QualificationEffectContext,
++  ): { id: string; encoded: string } | undefined {
++    if (context === undefined) return undefined;
++    const encoded = encodeEffectContext(context);
++    const id = qualificationEffectIdentity(context);
++    if (this.evidence.has(id))
++      throw new TypeError("Qualification effect identity cannot be reused.");
++    return { id, encoded };
++  }
++
++  public encode(): Uint8Array {
++    return Automerge.save(this.document);
++  }
++
++  public mergeEncoded(encoded: Uint8Array): void {
++    this.ordinaryProjectionValidated = false;
++    this.indexedOrdinary = undefined;
++    this.ordinaryRevision = Symbol("ordinary-edit");
++    const remote = Automerge.load<State>(encoded);
++    if (remote.rootId !== this.document.rootId)
++      throw new TypeError("Integrated replicas must share one root identity.");
++    const currentLineage = requireLineageId(this.document.lineageId);
++    const remoteLineage = requireLineageId(remote.lineageId);
++    if (remoteLineage !== currentLineage)
++      throw new TypeError(
++        "Integrated replicas must share one replica lineage.",
++      );
++    const merged = new Map(this.evidence);
++    for(const [key,entry] of readMessages(remote)){
++      const existing = merged.get(key);
++      if(existing && JSON.stringify(existing)!==JSON.stringify(entry))
++        throw new TypeError("Conflicting command message for one effect");
++      merged.set(key,entry);
++    }
++    const heads = payloadEffectFrontier([...merged.values()].flatMap(row=>row[3]===null?[]:[decodePayloadEffect(row[3])]));
++    this.document = Automerge.merge(this.document, remote);
++    this.evidence = merged;
++    this.payloadEffectHeads = heads;
++    this.refreshOrdinaryProjectionValidation();
++  }
++}
++
++/** Creates the Automerge integrated qualification factory. */
++export function createAutomergeIntegratedDocumentCarrierFactory<Position>(
++  positionCodec: StructuralPositionCodec<Position>,
++  positionOrdering: StructuralPositionOrdering<Position>,
++  options: IntegratedCarrierQualificationOptions & {openActor?: string} = {},
++): IntegratedDocumentCarrierFactory<Position> {
++  return {
++    candidate: "automerge",
++    positionCodec,
++    positionOrdering,
++    create: (rootId) =>
++      new AutomergeIntegratedDocumentCarrier(
++        positionCodec,
++        rootId,
++        undefined,
++        options,
++      ),
++    load: (encoded) =>
++      new AutomergeIntegratedDocumentCarrier(
++        positionCodec,
++        undefined,
++        encoded,
++        options,
++      ),
++  };
++}
++
++function validateChange<Position>(
++  change: IntegratedDocumentChange<Position>,
++  snapshot: IntegratedDocumentSnapshot<Position>,
++  retainedInlineIds: ReadonlySet<string>,
++): void {
++  for (const placement of change.placements ?? [])
++    if (placement.blockId === snapshot.rootId)
++      throw new TypeError("The integrated root cannot have a placement.");
++    else if (snapshot.blockLiveness.get(placement.blockId) === false)
++      throw new TypeError("Integrated Block identity cannot be reused.");
++    else if (retainedInlineIds.has(placement.blockId))
++      throw new TypeError("Integrated durable identity is already used.");
++  const working = new Map(snapshot.payloads);
++  for (const update of change.payloads ?? []) {
++    if (update.kind === "replace-text") {
++      if (!isQualificationFineGrainedMediaType(update.mediaType))
++        throw new TypeError(
++          "Text replacement requires an allowlisted Media Type.",
++        );
++      assertAutomergeExactText(update.text);
++      working.set(update.inlineContentId, {
++        kind: "text",
++        mediaType: update.mediaType,
++        text: update.text,
++        spans:
++          update.text.length === 0
++            ? []
++            : [{ text: update.text, origin: update.origin }],
++      });
++    } else if (update.kind === "replace-opaque") {
++      if (isQualificationFineGrainedMediaType(update.mediaType))
++        throw new TypeError("Allowlisted Media Types require text payloads.");
++      working.set(update.inlineContentId, {
++        kind: "opaque",
++        mediaType: update.mediaType,
++        bytes: update.bytes.slice(),
++        origin: update.origin,
++      });
++    } else {
++      const payload = working.get(update.inlineContentId);
++      if (payload?.kind !== "text")
++        throw new TypeError(
++          "Fine-grained operations require an existing text payload.",
++        );
++      if (update.kind === "insert-text") {
++        assertTextOffset(update.offset, payload.text);
++        if (update.text.length === 0)
++          throw new TypeError("Text insertion requires nonempty text.");
++        assertAutomergeExactText(update.text);
++        assertAutomergeBoundary(payload.text, update.offset);
++        const text =
++          payload.text.slice(0, update.offset) +
++          update.text +
++          payload.text.slice(update.offset);
++        assertAutomergeExactText(text);
++        working.set(update.inlineContentId, {
++          ...payload,
++          text,
++        });
++      } else {
++        assertTextRange(update.start, update.end, payload.text);
++        if (update.start !== update.end) {
++          assertAutomergeBoundary(payload.text, update.start);
++          assertAutomergeBoundary(payload.text, update.end);
++        }
++        const text =
++          payload.text.slice(0, update.start) + payload.text.slice(update.end);
++        assertAutomergeExactText(text);
++        working.set(update.inlineContentId, {
++          ...payload,
++          text,
++        });
++      }
++    }
++  }
++}
++
++function prepareInlineContentCreations<Position>(
++  change: IntegratedDocumentChange<Position>,
++  snapshot: IntegratedDocumentSnapshot<Position>,
++  retainedOwnershipIds: ReadonlySet<InlineContentId>,
++  retainedBlockIds: ReadonlySet<string>,
++): readonly IntegratedInlineContentCreation[] {
++  const created = new Set<InlineContentId>();
++  const availableBlocks = new Set([
++    snapshot.rootId,
++    ...snapshot.placements.keys(),
++  ]);
++  for (const placement of change.placements ?? [])
++    availableBlocks.add(placement.blockId);
++  const payloadIds = new Set(
++    (change.payloads ?? []).map((payload) => payload.inlineContentId),
++  );
++  for (const creation of change.inlineContents ?? []) {
++    if (retainedOwnershipIds.has(creation.inlineContentId))
++      throw new TypeError("Integrated InlineContent ownership is immutable.");
++    if (
++      retainedBlockIds.has(creation.inlineContentId) ||
++      (change.placements ?? []).some(
++        (placement) => String(placement.blockId) === creation.inlineContentId,
++      )
++    )
++      throw new TypeError("Integrated durable identity is already used.");
++    if (created.has(creation.inlineContentId))
++      throw new TypeError("Integrated InlineContent creation is duplicated.");
++    if (!availableBlocks.has(creation.blockId))
++      throw new TypeError(
++        "Integrated InlineContent owner must be a live Block.",
++      );
++    if (!payloadIds.has(creation.inlineContentId))
++      throw new TypeError(
++        "Integrated InlineContent creation requires a payload.",
++      );
++    created.add(creation.inlineContentId);
++  }
++  for (const payload of change.payloads ?? []) {
++    if (
++      !snapshot.inlineContentOwners.has(payload.inlineContentId) &&
++      !created.has(payload.inlineContentId)
++    )
++      throw new TypeError(
++        "Integrated payload requires an owned InlineContent.",
++      );
++  }
++  return change.inlineContents ?? [];
++}
++
++function prepareDeletes<Position>(
++  deletes: readonly BlockId[],
++  snapshot: IntegratedDocumentSnapshot<Position>,
++): readonly BlockId[] {
++  const unique = new Set<BlockId>();
++  for (const blockId of deletes) {
++    if (blockId === snapshot.rootId)
++      throw new TypeError("The integrated root cannot be deleted.");
++    if (!snapshot.placements.has(blockId))
++      throw new TypeError("Integrated deletion requires a live Block.");
++    unique.add(blockId);
++  }
++  return [...unique];
++}
++
++function addLiveToken(
++  liveness: Buckets<Record<string, number>>,
++  id: string,
++  token: string = crypto.randomUUID(),
++): void {
++  if (liveness[bucketId(id)]![id] === undefined) {
++    liveness[bucketId(id)]![id] = { [token]: 1 };
++    return;
++  }
++  liveness[bucketId(id)]![id][token] = (liveness[bucketId(id)]![id][token] ?? 0) + 1;
++}
++
++function retireObservedTokens(
++  liveness: Buckets<Record<string, number>>,
++  id: string,
++): void {
++  const tokens = liveness[bucketId(id)]![id];
++  if (tokens === undefined) return;
++  for (const token of Object.keys(tokens)) delete tokens[token];
++}
++
++function isLive(
++  liveness: Buckets<Record<string, number>> | undefined,
++  id: string,
++  counters?: QualificationWorkCounters,
++): boolean {
++  if (liveness === undefined) return true;
++  const values = Object.values(liveness[bucketId(id)]![id] ?? {});
++  recordTokens(counters, id, values.length);
++  return values.some((value) => value > 0);
++}
++
++function liveBlockIds(
++  document: Automerge.Doc<State>,
++  counters?: QualificationWorkCounters,
++): ReadonlySet<string> {
++  const live = new Set<string>([document.rootId]);
++  for (const [blockId, tokens] of bucketEntries(document.liveness)) {
++    const values = Object.values(tokens);
++    recordTokens(counters, blockId, values.length);
++    if (values.some((value) => value > 0)) live.add(blockId);
++  }
++  return live;
++}
++
++function replacementEffectId(
++  payload: TextState | OpaqueState | undefined,
++): string | undefined {
++  const value = payload?.replacementEffectId;
++  if (value === undefined) return undefined;
++  if (typeof value !== "string" || value.length === 0)
++    throw new TypeError("Integrated payload replacement branch is invalid.");
++  return value;
++}
++
++type CommandMessage = [string,string,string,string|null];
++function makeMessage(context: {id:string,encoded:string}|undefined,envelope:{id:string,encoded:string}|undefined,payload:{id:string,encoded:string}|undefined):CommandMessage|[] {
++  if(!context || !envelope) return [];
++  return [context.id,context.encoded,envelope.encoded,payload?.encoded??null];
++}
++function readMessages(doc:Automerge.Doc<State>) {
++  const entries = new Map<string,CommandMessage>();
++  for(const change of Automerge.getAllChanges(doc)){
++    const decoded=Automerge.decodeChange(change);
++    if(!decoded.message) continue;
++    const row=JSON.parse(decoded.message);
++    if(!Array.isArray(row)) throw new TypeError("Invalid command message");
++    if(!row.length) continue;
++    if(row.length!==4 || row.slice(0,3).some(v=>typeof v!=="string") || (row[3]!==null && typeof row[3]!=="string"))
++      throw new TypeError("Invalid command tuple");
++    const ctx=decodeEffectContext(row[1]);
++    if(JSON.stringify([ctx.actorId,ctx.effectId])!==row[0] || entries.has(row[0])) throw new TypeError("Invalid effect identity");
++    JSON.parse(row[2]);
++    if(row[3]!==null && decodePayloadEffect(row[3]).effectId!==row[0]) throw new TypeError("Payload mismatch");
++    entries.set(row[0],row as CommandMessage);
++  }
++  return entries;
++}
++function projectPayload(
++  document: Automerge.Doc<State>,
++  rawId: string,
++  payload: TextState | OpaqueState,
++): QualificationPayloadSnapshot {
++  if (payload.kind === "opaque")
++    return {
++      kind: "opaque",
++      mediaType: payload.mediaType,
++      bytes: Uint8Array.from(payload.bytes),
++      origin: parseOrigin(payload.origin),
++    };
++  const spans: QualificationTextSpan[] = [];
++  for(const span of Automerge.spans(document,["payloads",bucketId(rawId),rawId,"text"])){
++    if(span.type!=="text" || typeof span.marks?.[ORIGIN_MARK]!=="string") throw new TypeError("Missing Origin");
++    spans.push({text:span.value,origin:parseOrigin(span.marks[ORIGIN_MARK] as string)});
++  }
++  if(spans.map(span=>span.text).join("")!==payload.text) throw new TypeError("Text/Origin version mismatch");
++  return {
++    kind: "text",
++    mediaType: payload.mediaType,
++    text: payload.text,
++    spans,
++  };
++}
++function parseOrigin(value: string): QualificationOrigin {
++  const parsed: unknown = JSON.parse(value);
++  if (
++    typeof parsed !== "object" ||
++    parsed === null ||
++    !("id" in parsed) ||
++    typeof parsed.id !== "string" ||
++    !("kind" in parsed) ||
++    !["human", "imported", "automation", "ai", "unknown"].includes(
++      String(parsed.kind),
++    )
++  )
++    throw new TypeError("Integrated payload Origin is invalid.");
++  return parsed as QualificationOrigin;
++}
++
++function assertOrigin(origin: QualificationOrigin): void {
++  const id = origin.id;
++  const kind = origin.kind;
++  if (
++    typeof id !== "string" ||
++    !["human", "imported", "automation", "ai", "unknown"].includes(kind)
++  )
++    throw new TypeError("Integrated payload Origin is invalid.");
++}
++
++function encodeOrigin(origin: QualificationOrigin): string {
++  const id = origin.id;
++  const kind = origin.kind;
++  assertOrigin({ id, kind });
++  return JSON.stringify({ id, kind });
++}
++
++// Automerge indexes Unicode scalar values internally. Cutting a surrogate pair
++// can address a different native range even when the JavaScript result happens
++// to be well formed after the cut joins two different pairs.
++function assertAutomergeBoundary(text: string, offset: number): void {
++  if (offset <= 0 || offset >= text.length) return;
++  const before = text.charCodeAt(offset - 1);
++  const after = text.charCodeAt(offset);
++  if (
++    before >= 0xd800 &&
++    before <= 0xdbff &&
++    after >= 0xdc00 &&
++    after <= 0xdfff
++  )
++    throw new TypeError(
++      "Automerge cannot preserve this ECMAScript string exactly.",
++    );
++}
++
++function assertAutomergeExactText(text: string): void {
++  for (let index = 0; index < text.length; index += 1) {
++    const codeUnit = text.charCodeAt(index);
++    if (codeUnit >= 0xd800 && codeUnit <= 0xdbff) {
++      const next = text.charCodeAt(index + 1);
++      if (index + 1 >= text.length || next < 0xdc00 || next > 0xdfff) {
++        throw new TypeError(
++          "Automerge cannot preserve this ECMAScript string exactly.",
++        );
++      }
++      index += 1;
++      continue;
++    }
++    if (codeUnit >= 0xdc00 && codeUnit <= 0xdfff) {
++      throw new TypeError(
++        "Automerge cannot preserve this ECMAScript string exactly.",
++      );
++    }
++  }
++}
++
++function requireLineageId(value: unknown): string {
++  if (typeof value !== "string" || value.length === 0)
++    throw new TypeError("Integrated replica lineage is missing.");
++  return value;
++}
+diff --git a/scripts/bucket-control.mjs b/scripts/bucket-control.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bdf9006c112b2cf3cc21da8e7e75d75cc67b136
+--- /dev/null
++++ b/scripts/bucket-control.mjs
+@@ -0,0 +1,39 @@
++import {createServer} from "vite";
++import fs from "node:fs";
++import assert from "node:assert/strict";
++import {createHash} from "node:crypto";
++import {root,target,tape,seedFixture,ordinary,uuid} from "../qualification/step3/experiments/fixtures.mjs";
++const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"silent"});
++try{
++ const get=mod=>server.ssrLoadModule("/qualification/step3/"+mod+".ts");
++ const message=(await get("immutableRuns/automergeCarrier")).createAutomergeImmutableRunCarrierFactory;
++ const native=(await get("integrated/bucketNative")).createAutomergeIntegratedDocumentCarrierFactory;
++ const cmp=(a,b)=>a<b?-1:a>b?1:0;
++ for(const distribution of ["regular","concentrated"])for(const size of [4,32,128]){
++  const f=tape("unrelated-packs",size);
++  if(distribution==="concentrated") f.prior.forEach((r,i)=>{
++   const block=uuid(0x102+32*i),content=uuid(0x103+32*i);
++   r.placements[0].blockId=block;r.inlineContents[0]={blockId:block,inlineContentId:content};r.payloads[0].inlineContentId=content;
++  });
++  const hash=createHash("sha256").update(JSON.stringify(f)).digest("hex");
++  for(const [name,make] of [["message",message],["native-16",native]]){
++   const fac=make({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{purePositionDecoder:true,ordinaryEditVariant:"incremental"});
++   const b=fac.create(root);seedFixture(b,f);const c=fac.load(b.encode());
++   const doc=name==="message"?c.native.document:c.native,maps=new Map([[doc,["root",Object.keys(doc).length]]]);
++   for(const [k,v] of Object.entries(doc)){
++    if(!v || typeof v!=="object")continue;
++    maps.set(v,[k,Object.keys(v).length]);if(name==="native-16"&&["liveness","inlineContentLiveness","payloads"].includes(k)){
++     for(const [bucket,obj] of Object.entries(v))maps.set(obj,[k+"/"+bucket,Object.keys(obj).length]);
++    }
++   }
++   const copies=[],assign=Object.assign;
++   Object.assign=function(t,...src){const r=assign(t,...src);for(const v of src)if(maps.has(v)&&/automerge_wasm/.test(new Error().stack.split("\n")[2]))copies.push(maps.get(v));return r};
++   try{ordinary(c,f.insert)}finally{Object.assign=assign}
++   const s=fac.load(c.encode()).snapshot();const p=s.payloads.get(target);
++   assert.equal(p.text,"seXed");assert.ok(p.spans.every(s=>s.origin.id==="probe"));
++   for(const x of f.prior)assert.equal(s.payloads.get(x.payloads[0].inlineContentId).text,"u");
++   assert.equal(s.placements.size,size+1);
++   fs.appendFileSync(process.argv[2],JSON.stringify({name,distribution,size,hash,copies,exact:true})+"\n");
++  }
++ }
++}finally{await server.close()}
+diff --git a/scripts/check-message-compat.mjs b/scripts/check-message-compat.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..880584c0e20516cbdd6a2b6b0bbf858adf35d978
+--- /dev/null
++++ b/scripts/check-message-compat.mjs
+@@ -0,0 +1,42 @@
++import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
++import { join } from "node:path";
++import { spawnSync } from "node:child_process";
++
++// Run the original expectations through a reader for the experimental physical format.
++// Keep the tracked original test sources and the lifecycle runner byte-for-byte intact.
++const source = "qualification/step3/immutableRuns";
++const dir = mkdtempSync(join(source, "message-check-"));
++const get = name => readFileSync(join(source, name), "utf8");
++const under = (name, code) => {
++  const dest = join(dir, name);
++  // These temporary tests live one directory below the originals.
++  writeFileSync(dest, code.replace(/(from ")\.(\.?\/)/g, '$1../.$2'));
++  return dest;
++};
++
++try {
++  let carrier = get("automergeCarrier.test.ts");
++  // Use a valid empty record message so both forged native writes reach
++  // the original rootless-change authorization check.
++  carrier = carrier.replace("forged = A.change(forged, (draft) => {\n      draft.placements", 'forged = A.change(forged, {message:"[]"}, (draft) => {\n      draft.placements');
++  carrier = carrier.replace('}>(left.encode()),\n      (draft)', '}>(left.encode()),\n      {message:"[]"},\n      (draft)');
++  carrier = carrier.replace("A.getAllChanges(merged).length + 1,","A.getAllChanges(merged).length + 2,");
++  carrier = carrier.replace("expect(recovered.snapshot().payloads.get(inlineId))", `const added = A.getChanges(merged, native).map(bytes => A.decodeChange(bytes));
++    expect(added.map(c => c.ops.length > 0)).toEqual([true, false]);
++    expect(added[1]?.message).toBe("[]");
++    expect(added[1]?.deps).toEqual([added[0]?.hash]);
++    expect(recovered.snapshot().payloads.get(inlineId))`);
++  let ranges = get("rangeTransition.test.ts");
++  ranges = 'import { decodeChangeMessageV1 } from "./changeMessageRecords.js";\n' + ranges;
++  const start = ranges.indexOf("    for (const op of A.decodeChange(change).ops)");
++  const stop = ranges.indexOf("  const records = ",start);
++  if (start < 0 || stop < start) throw Error("Persisted Range reader changed");
++  ranges = ranges.slice(0, start) + `    for (const pack of decodeChangeMessageV1(A.decodeChange(change).message))
++      for (const entry of pack.entries) entries.set(entry.key, entry);
++` + ranges.slice(stop);
++  const files = [under("carrier.test.ts", carrier), under("range.test.ts", ranges)];
++  const res = spawnSync("node_modules/.bin/vitest", ["run", "--maxWorkers=1", ...files], {stdio:"inherit"});
++  process.exitCode = res.status ?? 1;
++} finally {
++  rmSync(dir, {recursive:true, force:true});
++}
+diff --git a/scripts/pace-experiment.mjs b/scripts/pace-experiment.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..144ee9a77a78f1055d31e7dea095990df5691ed5
+--- /dev/null
++++ b/scripts/pace-experiment.mjs
+@@ -0,0 +1,48 @@
++import {createServer} from "vite";
++import {chromium} from "playwright";
++import fs from "node:fs";
++import path from "node:path";
++import os from "node:os";
++import {performance} from "node:perf_hooks";
++import {setTimeout as sleep} from "node:timers/promises";
++const out=process.argv[2], smoke=process.argv.includes("--smoke");
++fs.mkdirSync(out,{recursive:false});
++const server=await createServer({configFile:false,root:process.cwd(),resolve:{alias:[{find:/^@automerge\/automerge$/,replacement:path.resolve("node_modules/@automerge/automerge/dist/mjs/entrypoints/fullfat_base64.js")}]},server:{host:"127.0.0.1",port:0,hmr:false},logLevel:"error"});
++await server.listen();
++const url="http://127.0.0.1:"+server.httpServer.address().port+"/qualification/step3/experiments/pace.html";
++let browser;
++try{
++ browser=await chromium.launch({headless:true});
++ const ctx=await browser.newContext({viewport:{width:1200,height:800}});
++ const page=await ctx.newPage();page.on("pageerror",e=>console.error("PAGE",e));
++ await page.goto(url);await page.waitForFunction(()=>typeof window.startBurst==="function");
++ const cdp=await ctx.newCDPSession(page);
++ const write=(name,row)=>fs.appendFileSync(out+"/"+name,JSON.stringify(row)+"\n");
++ write("environment.jsonl",{browser:browser.version(),node:process.version,os:os.release(),cpu:os.cpus()[0].model,logicalCPUs:os.cpus().length,platform:process.platform,refreshSignal:"first requestAnimationFrame callback observing exact published DOM revision",cycles:smoke?1:20,warmupCycles:smoke?1:3,measuredBurstsPerCell:smoke?1:5});
++ if(!smoke) for(const dim of ["unrelated-packs","target-history"]) for(const n of [4,32,128])write("mounted.jsonl",await page.evaluate(([dim,n])=>window.mountedCopyProbe(dim,n),[dim,n]));
++ const schedule=[{cad:80,delay:false},{cad:60,delay:true},{cad:80,delay:true},{cad:60,delay:false}];
++ for(let iteration=smoke?0:-1;iteration<(smoke?1:5);iteration++){
++  const order=smoke?schedule.slice(0,1):schedule.map((_,i)=>schedule[(i+iteration+5)%4]);
++  for(const {cad,delay} of order){
++   const keys=await page.evaluate(args=>window.startBurst(args),{cycles:smoke?1:iteration<0?3:20,delay});
++   const samples=[];
++   for(let i=0;i<9;i++){const t=performance.now();const b=await page.evaluate(()=>performance.now());const end=performance.now();samples.push({offset:b-(t+end)/2,rtt:end-t})}
++   const calibration=samples.sort((a,b)=>a.rtt-b.rtt)[0];
++   const first=performance.now()+150, driver=[], pending=[];
++   for(let i=0;i<keys.length;i++){
++    const {key,shift}=keys[i], target=first+i*cad;
++    while(performance.now()<target) await sleep(Math.max(0,target-performance.now()-1));
++    const actual=performance.now(),letter=key.length===1,code=letter?"Key"+key.toUpperCase():key;
++    const virtual=letter?key.toUpperCase().charCodeAt(0):({ArrowLeft:37,Backspace:8,Delete:46})[key];
++    const params={key,code,windowsVirtualKeyCode:virtual,modifiers:shift?8:0};
++    pending.push(cdp.send("Input.dispatchKeyEvent",{...params,type:letter?"keyDown":"rawKeyDown",...(letter?{text:key,unmodifiedText:key}:{})}));
++    pending.push(cdp.send("Input.dispatchKeyEvent",{...params,type:"keyUp"}));
++    driver.push({scheduledAt:target+calibration.offset,issuedAt:actual+calibration.offset});
++   }
++   await Promise.all(pending);
++   const record=await page.evaluate(()=>window.finishBurst());
++   record.rows.forEach((r,i)=>Object.assign(r,driver[i]));
++   write("bursts.jsonl",{cad,delay,iteration,calibration,...record});console.log("verified",iteration,cad,delay,record.revision);
++  }
++ }
++}finally{await browser?.close();await server.close()}
+diff --git a/scripts/pair-experiment.mjs b/scripts/pair-experiment.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea27fba73262f195048488183041950c77083a03
+--- /dev/null
++++ b/scripts/pair-experiment.mjs
+@@ -0,0 +1,89 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import {createHash} from "node:crypto";
++import {createServer} from "vite";
++import * as A from "@automerge/automerge";
++import {root,target,tape,seedFixture,ordinary,origin,uuid} from "../qualification/step3/experiments/fixtures.mjs";
++const out=process.argv[2], sizes=process.argv.slice(3).map(Number);
++fs.mkdirSync(out,{recursive:false});
++const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"error"});
++const codec={encode:x=>x,decode:x=>x}, compare=(a,b)=>a<b?-1:a>b?1:0;
++const ordering={compare,comparePrimary:compare};
++const modules=["immutableRuns/automergeCarrier","integrated/automergeIntegratedDocumentCarrier"];
++const names=["message","native"];
++const functions=[];
++for(const mod of modules) {
++ const loaded=await server.ssrLoadModule("/qualification/step3/"+mod+".ts");
++ functions.push(loaded.createAutomergeImmutableRunCarrierFactory??loaded.createAutomergeIntegratedDocumentCarrierFactory);
++}
++const factory=(idx,actor)=>functions[idx](codec,ordering,{purePositionDecoder:true,ordinaryEditVariant:"incremental",openActor:actor});
++const digest=x=>createHash("sha256").update(x).digest("hex");
++function history(c){return [...c.effects().values()].filter(x=>x.actorId!=="bootstrap").map(x=>[x.actorId,x.effectId]).sort()}
++function material(c){
++  const s=c.snapshot(), sorted=m=>[...m].sort(([a],[b])=>a.localeCompare(b));
++  return {root:s.rootId,owners:sorted(s.inlineContentOwners),placements:sorted(s.placements),
++    payloads:sorted(s.payloads).map(([id,p])=>[id,p.mediaType,p.text,p.spans.flatMap(span=>[...span.text].map(()=>[span.origin.kind,span.origin.id]))])};
++}
++function oracle(c,f,after){
++ const s=c.snapshot();
++ assert.equal(s.rootId,root);
++ const commands=[f.seed,...f.prior,...(after?[f.insert]:[])];
++ assert.deepEqual(history(c),commands.map(x=>[x.context.actorId,x.context.effectId]).sort());
++ const placements=commands.flatMap(x=>x.placements??[]);
++ assert.equal(s.placements.size,placements.length);
++ for(const v of placements) assert.deepEqual(s.placements.get(v.blockId),v.placement);
++ const owners=commands.flatMap(x=>x.inlineContents??[]);
++ assert.equal(s.inlineContentOwners.size,owners.length);
++ for(const v of owners){
++   assert.equal(s.inlineContentOwners.get(v.inlineContentId),v.blockId);
++   const p=s.payloads.get(v.inlineContentId),want=v.inlineContentId===target?(after?"seXed":"seed"):"u";
++   assert.equal(p.text,want);
++   assert.equal(p.spans.map(x=>x.text).join(""),want);
++   assert.ok(p.spans.every(x=>x.origin.kind===origin.kind && x.origin.id===origin.id));
++ }
++}
++const nativeDoc=(c,idx)=>idx===0?c.native.document:c.native;
++function observe(c,idx,change){
++ const doc=nativeDoc(c,idx), candidates=new Map([[doc,["$root",Object.keys(doc).length]]]);
++ for(const [name,map] of Object.entries(doc)) if(map && typeof map==="object") candidates.set(map,[name,Object.keys(map).length]);
++ const copies=[],assign=Object.assign;
++ Object.assign=function(target,...sources){
++  const result=assign(target,...sources);
++  for(const src of sources) if(candidates.has(src) && /automerge_wasm/.test(new Error().stack.split("\n")[2])) copies.push(candidates.get(src));
++  return result;
++ };
++ try{ordinary(c,change)}finally{Object.assign=assign}
++ return copies;
++}
++const append=row=>fs.appendFileSync(out+"/pairs.jsonl",JSON.stringify(row)+"\n");
++try{
++ for(const dimension of ["unrelated-packs","target-history"]) for(const size of sizes){
++  const f=tape(dimension,size), inputHash=digest(JSON.stringify(f));
++  fs.writeFileSync(out+"/"+dimension+"-"+size+".json",JSON.stringify(f));
++  const baseline=[], expected=[];
++  for(let idx=0;idx<2;idx++){
++    const boot=factory(idx).create(root);
++    seedFixture(boot,f);oracle(boot,f,false);
++    baseline[idx]=boot.encode();
++    fs.writeFileSync(out+"/"+dimension+"-"+size+"-"+names[idx]+".am",baseline[idx]);
++  }
++  for(const position of ["before","after"]) for(let rep=0;rep<4;rep++) for(const idx of (rep%2?[1,0]:[0,1])){
++    const actor=position==="before"?"00000000000000000000000000000001":"fffffffffffffffffffffffffffffffe";
++    const fact=factory(idx,actor); const raw=A.load(baseline[idx]);
++    const initialHeads=A.getHeads(raw); const originalCount=A.stats(raw).numChanges;
++    const author=A.inspectChange(raw,initialHeads[0]).actor;
++    assert.equal(actor<author,position==="before");
++    const t0=performance.now(), c=fact.load(baseline[idx]), t1=performance.now();
++    const openDoc=nativeDoc(c,idx),reg=A.decodeChange(A.getLastLocalChange(openDoc));
++    assert.deepEqual(reg.ops,[]);assert.deepEqual(reg.deps,initialHeads);assert.equal(reg.actor,actor);
++    assert.equal(A.stats(openDoc).numChanges,originalCount+1);
++    const t2=performance.now();const copies=rep===0?observe(c,idx,f.insert):(ordinary(c,f.insert),null);const t3=performance.now();
++    const encoded=c.encode(); const reopened=factory(idx).load(encoded);oracle(reopened,f,true);
++    const mat=JSON.stringify(material(reopened));
++    if(expected.length) assert.equal(mat,expected[0]);else expected.push(mat);
++    append({dimension,size,inputHash,position,rep,name:names[idx],openMs:t1-t0,editMs:t3-t2,copies,
++      baseBytes:baseline[idx].length,afterBytes:encoded.length,materialHash:digest(mat),effects:history(reopened).length,valid:true});
++  }
++  console.log(dimension,size,"passed");
++ }
++}finally{await server.close()}
+diff --git a/scripts/paired-native-trace.mjs b/scripts/paired-native-trace.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1683479351764e03420e440a9ec76471c65060d8
+--- /dev/null
++++ b/scripts/paired-native-trace.mjs
+@@ -0,0 +1,46 @@
++import fs from "node:fs";
++import path from "node:path";
++import {spawn} from "node:child_process";
++import {createInterface} from "node:readline";
++import assert from "node:assert/strict";
++import {createServer} from "vite";
++import {withinNativeTrace} from "./step3-native-trace-interval.mjs";
++import {createTraceCounter} from "./step3-native-trace-counter.mjs";
++import {tape,target,ordinary} from "../qualification/step3/experiments/fixtures.mjs";
++const [dir,out,mode,dimension,n,position,part]=process.argv.slice(2);
++const actor=position==="before"?"00000000000000000000000000000001":"fffffffffffffffffffffffffffffffe";
++if(mode==="worker"){
++ const handle=Reflect.get(process.stdout,"_handle");
++ if(typeof handle?.setBlocking!=="function") throw Error("missing blocking stdout for V8 tracing");
++ handle.setBlocking(true);
++ const A=await import("@automerge/automerge");
++ const base=fs.readFileSync(path.join(dir,dimension+"-"+n+"-message.am"));
++ if(part==="register"){
++   const d=A.load(base,{actor}),heads=A.getHeads(d);
++   const ready=withinNativeTrace(part,()=>A.emptyChange(d,{message:"[]"}));
++   const change=A.decodeChange(A.getLastLocalChange(ready));
++   assert.equal(change.actor,actor);assert.deepEqual(change.ops,[]);assert.deepEqual(change.deps,heads);
++ }else{
++   const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"silent"});
++   try{
++    const {createAutomergeImmutableRunCarrierFactory:factory}=await server.ssrLoadModule("/qualification/step3/immutableRuns/automergeCarrier.ts");
++    const cmp=(a,b)=>a<b?-1:a>b?1:0;
++    const c=factory({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{openActor:actor,purePositionDecoder:true}).load(base);
++    const cmd=tape(dimension,Number(n)).insert;
++    withinNativeTrace(part,()=>ordinary(c,cmd));
++    const p=c.snapshot().payloads.get(target);assert.equal(p.text,"seXed");assert.ok(p.spans.every(s=>s.origin.id==="probe"));
++    const ch=A.decodeChange(A.getLastLocalChange(c.native.document));assert.equal(ch.actor,actor);assert.equal(ch.seq,2);
++   }finally{await server.close()}
++ }
++}else{
++ fs.mkdirSync(out,{recursive:false});
++ for(const [d,size,pos] of [["unrelated-packs",4,"before"],["unrelated-packs",4,"after"],["target-history",4,"before"],["unrelated-packs",128,"before"],["target-history",128,"before"]]){
++  for(const phase of ["register","edit"]){
++   const child=spawn(process.execPath,["--max-old-space-size=2048","--liftoff-only","--trace-wasm",process.argv[1],dir,out,"worker",d,String(size),pos,phase],{stdio:["ignore","pipe","inherit"]});
++   const exited=new Promise(res=>child.once("close",res));const counter=createTraceCounter("wasm");
++   for await(const line of createInterface({input:child.stdout,crlfDelay:Infinity}))counter.consume(line);
++   assert.equal(await exited,0);const data=counter.finish();
++   fs.appendFileSync(out+"/trace.jsonl",JSON.stringify({dimension:d,size,position:pos,phase,...data})+"\n");console.log(d,size,pos,phase,data.calls,data.actorInsertion);
++  }
++ }
++}
+diff --git a/scripts/profile-message-open.mjs b/scripts/profile-message-open.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fa4bb690167d4fd80a61e8942d341145f0108eef
+--- /dev/null
++++ b/scripts/profile-message-open.mjs
+@@ -0,0 +1,56 @@
++import { Session } from "node:inspector/promises";
++import { writeFileSync } from "node:fs";
++import { createServer } from "vite";
++import assert from "node:assert/strict";
++import { performance } from "node:perf_hooks";
++
++const [countArg, file] = process.argv.slice(2);
++const count = Number(countArg);
++if (!Number.isInteger(count) || count < 2 || count % 2 !== 0 || !file) {
++  throw Error("Expected an even history length and output file");
++}
++const server = await createServer({
++  configFile: false, server: { middlewareMode: true, hmr: false },
++  optimizeDeps: { noDiscovery: true, include: [] }, logLevel: "error",
++});
++const session = new Session();
++try {
++  const { createAutomergeImmutableRunCarrierFactory } = await server.ssrLoadModule(
++    "/qualification/step3/immutableRuns/automergeCarrier.ts",
++  );
++  const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
++  const factory = createAutomergeImmutableRunCarrierFactory(
++    { encode: x => x, decode: x => x }, { compare, comparePrimary: compare }, { purePositionDecoder: true },
++  );
++  const root = "a1000000-0000-4000-8000-000000000001";
++  const target = "a1000000-0000-4000-8000-000000000002";
++  const boot = factory.create(root), origin = { kind: "human", id: "o0" }, text = "a".repeat(1024);
++  boot.applyChange({
++    context: { actorId: "seed", effectId: "seed" }, placements: [],
++    inlineContents: [{inlineContentId:target, blockId:root}],
++    payloads: [{kind:"replace-text",inlineContentId:target,mediaType:"text/plain",text,origin}],
++  });
++  let receipt = boot.readOrdinaryTextRange(target, 0, 0).revision;
++  for (let i = 0; i < count; i++) {
++    const payload = i % 2 === 0
++      ? { kind:"insert-text", inlineContentId:target, offset:1, text:"h", origin }
++      : { kind:"delete-text", inlineContentId:target, start:1,end:2 };
++    receipt = boot.applyOrdinaryChange({
++      context: { actorId:"history",effectId:String(i) }, payloads: [payload],
++    }, receipt);
++  }
++  const bytes = boot.encode();
++  session.connect();
++  await session.post("Profiler.enable");
++  await session.post("Profiler.setSamplingInterval", {interval:1000});
++  await session.post("Profiler.start");
++  const t = performance.now();
++  const ready = factory.load(bytes);
++  const elapsedMs = performance.now() - t;
++  const {profile} = await session.post("Profiler.stop");
++  assert.deepEqual(ready.snapshot().payloads.get(target).spans, [{text,origin}]);
++  writeFileSync(file,JSON.stringify({count,bytes:bytes.length,elapsedMs,exact:true,profile}));
++} finally {
++  session.disconnect();
++  await server.close();
++}
+diff --git a/scripts/writer-cases.mjs b/scripts/writer-cases.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..65f23afa7c5948744166d9f127d5c7e7f0dd5518
+--- /dev/null
++++ b/scripts/writer-cases.mjs
+@@ -0,0 +1,59 @@
++import assert from "node:assert/strict";
++import fs from "node:fs";
++import {createServer} from "vite";
++import * as A from "@automerge/automerge";
++import {target,uuid,ordinary,origin} from "../qualification/step3/experiments/fixtures.mjs";
++const dir=process.argv[2],out=process.argv[3];
++const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"error"});
++const get=mod=>server.ssrLoadModule("/qualification/step3/"+mod+".ts");
++const {createAutomergeImmutableRunCarrierFactory:m}=await get("immutableRuns/automergeCarrier");
++const {createAutomergeIntegratedDocumentCarrierFactory:n}=await get("integrated/automergeIntegratedDocumentCarrier");
++const {auditChangeMessageRecordsV1}=await get("immutableRuns/changeMessageRecords");
++const cmp=(a,b)=>a<b?-1:a>b?1:0;
++const id=i=>i.toString(16).padStart(32,"0");
++const command=(effectId,char)=>({context:{actorId:"writer-check",effectId},payloads:[{kind:"insert-text",inlineContentId:target,offset:2,text:char,origin:{kind:"human",id:char}}]});
++const expectedOrigins=(c)=>{
++ const p=c.snapshot().payloads.get(target);return p.spans.flatMap(s=>[...s.text].map(ch=>[ch,s.origin.id]));
++};
++const records=[];
++try{
++ for(const [name,fn] of [["message",m],["native",n]]){
++  const factory=actor=>fn({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{purePositionDecoder:true,ordinaryEditVariant:"incremental",openActor:actor});
++  const doc=c=>name==="message"?c.native.document:c.native;
++  const source=fs.readFileSync(dir+"/unrelated-packs-32-"+name+".am");
++  const read=A.load(source), before=A.getHeads(read);
++  if(name==="message")assert.ok(auditChangeMessageRecordsV1(read).size>32);else assert.ok(A.spans(read,["payloads",target,"text"]).length);
++  assert.deepEqual(A.getHeads(read),before);assert.deepEqual(A.getHeads(A.load(A.save(read))),before);
++  const left=factory(id(11)).load(source), right=factory(id(12)).load(source);
++  const stages=[];
++  for(const [c,idNum] of [[left,11],[right,12]]){
++   const reg=A.decodeChange(A.getLastLocalChange(doc(c)));assert.equal(reg.seq,1);assert.deepEqual(reg.ops,[]);assert.deepEqual(reg.deps,before);
++   assert.equal(reg.actor,id(idNum));
++  }
++  ordinary(left,command("left","L"));ordinary(right,command("right","R"));
++  const leftBytes=left.encode(), rightBytes=right.encode();
++  left.mergeEncoded(rightBytes); right.mergeEncoded(leftBytes);
++  assert.deepEqual(expectedOrigins(left),expectedOrigins(right));
++  assert.deepEqual(expectedOrigins(left).slice(2,4).sort(),[["L","L"],["R","R"]]);
++  const beforeDuplicate=left.snapshot().payloads.get(target);left.mergeEncoded(rightBytes);assert.deepEqual(left.snapshot().payloads.get(target),beforeDuplicate);
++  const lastWriterSequence=A.getAllChanges(doc(left)).map(A.decodeChange).filter(ch=>ch.actor===id(11)).at(-1).seq;
++  ordinary(left,command("post-merge","M"));
++  const follow=A.decodeChange(A.getLastLocalChange(doc(left)));assert.equal(follow.actor,id(11));assert.equal(follow.seq,lastWriterSequence+1);
++  const capture=left.captureHistoricalState();const frozen=left.materializeHistoricalState(capture).payloads.get(target);
++  const expectedHistory=left.effects().size;let reopened=left,extraChanges=0;
++  for(let i=0;i<3;i++){
++    const bytes=reopened.encode(),prev=A.getHeads(doc(reopened));const count=A.stats(doc(reopened)).numChanges;
++    reopened=factory(id(20+i)).load(bytes);const reg=A.decodeChange(A.getLastLocalChange(doc(reopened)));
++    assert.deepEqual(reg.ops,[]);assert.deepEqual(reg.deps,prev);assert.equal(reg.actor,id(20+i));
++    assert.equal(reopened.effects().size,expectedHistory);assert.deepEqual(reopened.materializeHistoricalState(capture).payloads.get(target),frozen);
++    extraChanges+=A.stats(doc(reopened)).numChanges-count;
++  }
++  const del=factory(id(40)).load(source), edit=factory(id(41)).load(source);
++  del.applyChange({context:{actorId:"writer-check",effectId:"delete-block"},deleteBlockIds:[uuid(2)]});
++  ordinary(edit,command("concurrent-edit","V"));
++  const d=del.encode(),e=edit.encode();edit.mergeEncoded(d);del.mergeEncoded(e);
++  assert.deepEqual(expectedOrigins(edit),expectedOrigins(del));assert.ok(expectedOrigins(del).some(([ch,id])=>ch==="V"&&id==="V"));
++  records.push({name,readonlyHeads:before,concurrent:true,duplicate:true,followingWriter:follow.actor,followingSequence:follow.seq,reopenCount:3,extraChanges,historyCount:expectedHistory,capture:true,concurrentDeleteEdit:true});
++ }
++ fs.writeFileSync(out,JSON.stringify(records,null,2));
++}finally{await server.close()}

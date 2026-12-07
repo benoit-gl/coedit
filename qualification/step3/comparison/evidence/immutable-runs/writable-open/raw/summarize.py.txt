@@ -1,0 +1,83 @@
+"""Summarize the raw journals, retaining incomplete frame ranks as bounds."""
+import json,math,statistics,sys
+from pathlib import Path
+from collections import defaultdict
+root=Path(sys.argv[1])
+def rows(path): return [json.loads(line) for line in path.read_text().splitlines()]
+def q(x,p):
+    return sorted(x)[math.ceil(len(x)*p)-1] if x else None
+def bounded(vals,total,p):
+    unknown=total-len(vals)
+    if not unknown:return q(vals,p)
+    low=q(vals+[0]*unknown,p)
+    high=q(vals+[float('inf')]*unknown,p)
+    return {'min':low,'max':high if math.isfinite(high) else None}
+def max_pending(starts,ends):
+    points=sorted([(x,1) for x in starts]+[(x,-1) for x in ends])
+    count=peak=0
+    for _,v in points:
+        count+=v
+        peak=max(peak,count)
+    return peak
+pairs=defaultdict(list)
+for r in rows(root/'paired-full/pairs.jsonl'):
+    assert r['valid']
+    pairs[(r['dimension'],r['size'],r['name'])].append(r)
+summary={}
+summary['pairs']=[]
+for (fixture,n,name),group in pairs.items():
+    timed=[r for r in group if r['rep']>0]
+    assert len(group)==8 and len(timed)==6
+    assert len({r['inputHash'] for r in group})==len({r['materialHash'] for r in group})==1
+    summary['pairs'].append(dict(fixture=fixture,n=n,candidate=name,logicalTape=group[0]['inputHash'],material=group[0]['materialHash'],editMedianMs=statistics.median(r['editMs'] for r in timed),openMedianMs=statistics.median(r['openMs'] for r in timed),seedBytes=group[0]['baseBytes'],copies=group[0]['copies'],observations=len(timed)))
+summary['lifecycle']=[]
+for n in (500,5000):
+    log=rows(root/f'message-H{n}.jsonl')
+    monitor=rows(root/f'message-H{n}.monitor.jsonl')[-1]
+    data=next((r for r in log if r['kind']=='case'),None)
+    if data:
+        summary['lifecycle'].append(dict(edits=n,completed=log[-1]['complete'],exit=monitor,sourceRevision=log[0]['sourceRevision'],harness=log[0]['harness']['sha256'],initialLoadMs=data['initialLoadMs'],phases={k:v for k,v in data['lifecycle'].items() if k!='memory'},warmMedianMs=[x['medianMs'] for x in data['profiles']]))
+    else:summary['lifecycle'].append(dict(edits=n,completed=False,lastStage=log[-1]['kind'],exit=monitor))
+summary['browser']=[]
+groups=defaultdict(list)
+for r in rows(root/'browser-paced/bursts.jsonl'):
+    if r['iteration']>=0:groups[(r['cad'],r['delay'])].append(r)
+assert len(groups)==4
+for (cad,delay),bursts in groups.items():
+    assert len(bursts)==5 and all(b['exact'] and b['applied']==b['writes']==140 for b in bursts)
+    all_rows=[r for b in bursts for r in b['rows']]
+    edits=[r for r in all_rows if r['editing']]
+    assert len(edits)==700 and len(all_rows)==900
+    stats=[]
+    for op in ['all','type','backspace','forward-delete','replace-selection','retype']:
+        rr=[r for r in edits if r['op']==op or op=='all']
+        frame=[r['frameAt']-r['keydownAt'] for r in rr if 'frameAt' in r]
+        pub=[r['publishedAt']-r['keydownAt'] for r in rr]
+        dom=[r['domAt']-r['keydownAt'] for r in rr if 'domAt' in r]
+        stats.append(dict(op=op,n=len(rr),frames=len(frame),missing=len(rr)-len(frame),frameP90=bounded(frame,len(rr),.90),frameP99=bounded(frame,len(rr),.99),publishedP90=q(pub,.90),publishedP99=q(pub,.99),domP90=bounded(dom,len(rr),.90),domP99=bounded(dom,len(rr),.99)))
+    drain=[];downstream=[];qdriver=[];qinput=[];scheduled=[];qcanonical=[];qframe=[];quartiles=[[],[]]
+
+    for b in bursts:
+        rr=b['rows'];ee=[r for r in rr if r['editing']]
+        last=rr[-1]['scheduledAt']
+        drain.append(max([r['keydownAt'] for r in rr]+[r['frameAt'] for r in ee if 'frameAt' in r])-last)
+        downstream.append(max(max(r['storedAt'],r['peerAt']) for r in ee)-last)
+        qdriver.append(max_pending([r['scheduledAt'] for r in rr],[r['issuedAt'] for r in rr]))
+        qinput.append(max_pending([r['issuedAt'] for r in rr],[r['keydownAt'] for r in rr]))
+        scheduled.extend(r['issuedAt']-r['scheduledAt'] for r in rr)
+        qcanonical.append(max_pending([r['keydownAt'] for r in ee],[r['publishedAt'] for r in ee]))
+        events=[]
+        for row in ee:
+            events.append((row['publishedAt'],1,row['revision']))
+            if 'frameAt' in row: events.append((row['frameAt'],2,row['revision']))
+        latest=observed=peak=0
+        for _,event,rev in sorted(events):
+            if event==1:latest=max(latest,rev)
+            else: observed=max(observed,rev)
+            peak=max(peak,latest-observed)
+        qframe.append(peak)
+        for values,segment in zip(quartiles,[ee[:len(ee)//4],ee[-len(ee)//4:]]):
+            values.extend(r['publishedAt']-r['scheduledAt'] for r in segment)
+
+    summary['browser'].append(dict(cadenceMs=cad,delayed=delay,bursts=len(bursts),inputs=len(all_rows),editing=len(edits),stats=stats,maxDriverBacklog=max(qdriver),maxReceivedAwaitingPublication=max(qcanonical),maxPublishedRevisionsSinceObservedFrame=max(qframe),firstLastQuarterScheduledToPublicationP90=[q(x,.9) for x in quartiles],maxIssuedAwaitingKeydown=max(qinput),driverMissesAfterDeadline=sum(x>0 for x in scheduled),driverMissesOver1ms=sum(x>1 for x in scheduled),driverMissesOneInterval=sum(x>cad for x in scheduled),maxIssueLatenessMs=max(scheduled),maxInputFrameDrainMs=max(drain),maxDownstreamDrainMs=max(0,max(downstream)),maxLastDownstreamOffsetFromFinalKeyMs=max(downstream),maxStoragePending=max(b['peakPersist'] for b in bursts),maxDeliveryPending=max(b['peakDeliver'] for b in bursts),maxAlignmentHalfRttMs=max(b['calibration']['rtt']/2 for b in bursts),medianFrameIntervalMs=statistics.median(x for b in bursts for x in b['frameIntervals'])))
+(root/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')

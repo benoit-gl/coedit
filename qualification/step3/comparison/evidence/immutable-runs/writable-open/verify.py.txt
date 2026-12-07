@@ -1,0 +1,84 @@
+"""Verify the archive, optionally unpack observations and check a patched scratch checkout."""
+import argparse
+import base64
+import gzip
+import hashlib
+import json
+from pathlib import Path
+
+archive = Path(__file__).resolve().parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--checkout", type=Path, help="PR 59 with the three patches and lockfile dependencies")
+parser.add_argument("--extract-to", type=Path, help="new directory for original, decoded observation files")
+args = parser.parse_args()
+manifest = json.loads((archive / "manifest.json").read_text())
+if args.extract_to:
+    args.extract_to.mkdir(parents=True, exist_ok=False)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+records = {}
+for name, item in manifest["observations"].items():
+    data = (archive / item["file"]).read_bytes()
+    if item["encoding"] == "gzip+base64":
+        data = gzip.decompress(base64.b64decode(data))
+    check(len(data) == item["bytes"] and sha(data) == item["sha256"], name)
+    records[name] = data
+    if args.extract_to:
+        dest = args.extract_to / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+
+for name, digest in manifest["patches"].items():
+    check(sha((archive / name).read_bytes()) == digest, name)
+
+
+def rows(name):
+    return [json.loads(line) for line in records[name].splitlines()]
+
+
+for prefix in ("", "replay/"):
+    for n in (500, 5000):
+        journal = rows(f"{prefix}message-H{n}.jsonl")
+        check(journal[-1] == {"kind": "complete", "complete": True, "semanticsVerified": True},
+              f"{prefix}H{n} incomplete")
+        if prefix == "":
+            check(rows(f"message-H{n}.monitor.jsonl")[-1]["exit"] == 0, f"H{n} exit")
+        if args.checkout:
+            header = journal[0]
+            for source in header["sourceManifest"]:
+                check(sha((args.checkout / source["relative"]).read_bytes()) == source["sha256"], source["relative"])
+            harness = args.checkout / "scripts/step3-immutable-runs.mjs"
+            check(sha(harness.read_bytes()) == header["harness"]["sha256"], "lifecycle runner")
+
+pairs = rows("paired-full/pairs.jsonl")
+check(len(pairs) == 96 and all(row["valid"] for row in pairs), "paired qualification")
+for dim in ("unrelated-packs", "target-history"):
+    for n in (4, 32, 128):
+        group = [row for row in pairs if row["dimension"] == dim and row["size"] == n]
+        check(len(group) == 16 and len({r["inputHash"] for r in group}) == len({r["materialHash"] for r in group}) == 1,
+              f"{dim} {n} material")
+browser = rows("browser-paced/bursts.jsonl")
+check(len(browser) == 24 and all(row["exact"] for row in browser), "browser")
+for cadence in (60, 80):
+    for delayed in (False, True):
+        cell = [r for r in browser if r["cad"] == cadence and r["delay"] == delayed and r["iteration"] >= 0]
+        check(len(cell) == 5 and all(len(r["rows"]) == 180 and r["writes"] == r["applied"] == 140 for r in cell),
+              f"browser {cadence} {delayed}")
+
+if args.checkout:
+    for section in ("measuredSources", "installedAutomerge", "portableDrivers"):
+        for name, digest in manifest[section].items():
+            check(sha((args.checkout / name).read_bytes()) == digest, name)
+
+print(f"Verified {len(records)} observations, fixture files and original source files plus all three patches.")
+if args.checkout:
+    print("Verified patched sources, both runs’ lifecycle manifests and installed Automerge bindings.")

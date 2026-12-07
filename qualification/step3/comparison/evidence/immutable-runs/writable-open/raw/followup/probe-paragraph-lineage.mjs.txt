@@ -1,0 +1,35 @@
+import {createServer} from './paired/node_modules/vite/dist/node/index.js';
+const repo="/workspace/work/paired";
+const server=await createServer({root:repo,configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"silent"});
+try {
+const {createAutomergeImmutableRunCarrierFactory:make,applyAutomergeImmutableRunFixtureTransitionV1:transition}=await server.ssrLoadModule("/qualification/step3/immutableRuns/automergeCarrier.ts");
+const id=n=>"ec000000-0000-4000-8000-"+String(n).padStart(12,"0");
+const [root,lb,rb,li,ri]=[1,2,3,4,5].map(id);const sourceOrigin={kind:"human",id:"seed"}, insertedOrigin={kind:"human",id:"bob"};
+const cmp=(a,b)=>a<b?-1:a>b?1:0;
+const fac=a=>make({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{purePositionDecoder:true,...(a?{openActor:a}: {})});
+const l={inlineContentId:li,blockId:lb},r={inlineContentId:ri,blockId:rb};
+const dest=(scope,text)=>({...scope,mediaType:"text/plain",spans:[{text,origin:sourceOrigin}]});
+const create=fac().create(root);
+create.applyChange({context:{actorId:"alice",effectId:"seed"},placements:[{blockId:lb,placement:{depth:1,position:"a"}}],inlineContents:[l],payloads:[{kind:"replace-text",inlineContentId:li,text:"blue green",origin:sourceOrigin,mediaType:"text/plain"}]});
+const split=c=>transition(c,{kind:"split",sources:[l],destinations:[dest(l,"blue "),dest(r,"green")],placements:[{blockId:rb,placement:{depth:1,position:"b"}}],context:{actorId:"alice",effectId:"split"}});
+const join=c=>transition(c,{kind:"merge",sources:[l,r],destinations:[dest(l,"blue green")],context:{actorId:"alice",effectId:"join"}});
+const single=create.encode();const forJoin=fac().load(single);split(forJoin);const splitBytes=forJoin.encode();
+const writer1="00000000000000000000000000000001",writer2="fffffffffffffffffffffffffffffffe";
+const describe=c=>({live:[...c.snapshot().payloads].map(([id,v])=>({id:id===li?"left":id===ri?"right":id,text:v.text,spans:v.spans.map(s=>[s.text,s.origin.id])})),effects:[...c.effects().values()].map(x=>x.actorId+"/"+x.effectId).sort()});
+for(const op of ["split","join"]){
+ for(const [wa,wb] of [[writer1,writer2],[writer2,writer1]]){
+  const base=op==="split"?single:splitBytes;
+  const a=fac(wa).load(base),b=fac(wb).load(base);
+  if(op==="split")split(a);else join(a);
+  const inl=op==="split"?li:ri, pos=op==="split"?7:2;
+  const rec=b.readOrdinaryTextRange(inl,0,0);
+  b.applyOrdinaryChange({context:{actorId:"bob",effectId:"offline-insert"},payloads:[{kind:"insert-text",inlineContentId:inl,offset:pos,text:"!",origin:insertedOrigin}]},rec.revision);
+  const aBytes=a.encode(),bBytes=b.encode();
+  const before=describe(b);
+  for(const [order,local,remote] of [["alice-receives",a,bBytes],["bob-receives",b,aBytes]]){
+   try {local.mergeEncoded(remote);console.log(JSON.stringify({op,order,alice:wa,bob:wb,before,beforeStructural:describe(fac().load(aBytes)),after:describe(local),reopened:describe(fac().load(local.encode()))}));}
+   catch(e){console.log(JSON.stringify({op,order,alice:wa,bob:wb,before,error:e.message}));}
+  }
+ }
+}
+}finally {await server.close();}

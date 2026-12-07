@@ -334,8 +334,10 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     rejects the flat packed map at the native-work gate. PR 58 planned the change-message experiment.
     Its [publication checkpoint](qualification/step3/comparison/evidence/immutable-runs/change-message-publication/README.md)
     found a native operation-column and object-index rewrite on a valid first edit by a newly loaded peer.
-    Return to unit 10 planning before further carrier integration. The paced browser workload remains part of
-    [verification](docs/MVP_VERIFICATION_PLAN.md#paced-typing-and-correction).
+    A [scratch writable-open candidate](qualification/step3/comparison/evidence/immutable-runs/writable-open/REPORT.md)
+    completed the long lifecycle and paced typing. It still misplaces concurrent edits across paragraph transitions.
+    Unit 10 remains in planning. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
+    separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
     Another material design choice or change in unit scope requires a return to planning before implementation.

@@ -1,0 +1,20 @@
+import json,collections,sys
+from pathlib import Path
+root=Path(sys.argv[1])
+row=json.loads((root/'cold-H1250.json').read_text())
+p=row.pop('profile');nodes={n['id']:n for n in p['nodes']}
+parents={ch:n['id'] for n in p['nodes'] for ch in n.get('children',[])}
+self_time=collections.Counter();inclusive=collections.Counter();total=0
+for sid,dt in zip(p['samples'],p['timeDeltas']):
+ total+=dt
+ stack=[]
+ while sid is not None:
+  f=nodes[sid]['callFrame']
+  name=f['functionName'] or '<anonymous>';loc=f['url'].split('/')[-1].split('?')[0]
+  stack.append((loc+' '+name).strip())
+  sid=parents.get(sid)
+ self_time[stack[0]]+=dt
+ for key in set(stack):inclusive[key]+=dt
+def pct(table):return [[k,round(v*100/total,2)] for k,v in table.most_common(45)]
+row.update(sampleCount=len(p['samples']),sampledSeconds=total/1e6,selfPercent=pct(self_time),inclusivePercent=pct(inclusive))
+(root/'cold-profile-summary.json').write_text(json.dumps(row,indent=2)+'\n')

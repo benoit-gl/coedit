@@ -117,6 +117,12 @@ Malformed, missing, mis-hashed, incompatible, or over-capacity records produce a
 partially open or replace another active engine. Recovery diagnostics offer export of recoverable raw evidence where
 safe; they do not improvise a repaired document silently.
 
+The [checkpoint and peer probes](../qualification/step3/comparison/evidence/immutable-runs/writable-open/REPORT.md#checkpoint-storage-and-peer-sync)
+motivate measuring native decode and Coedit validation separately. Evaluate resuming a repository-validated checkpoint
+bound to exact native heads and a compatible validator version. An unfamiliar portable file still requires
+[History verification](PORTABLE_DOCUMENT_FORMAT.md#10-history-verification). For a live peer, evaluate native sync
+against its current heads and reconstruct an older command base only where semantic validation needs it.
+
 Recovery of causal replacement state must produce the same deterministic current whole-payload winner as direct
 materialization. Packet or record replay order cannot become an accidental winner selector.
 

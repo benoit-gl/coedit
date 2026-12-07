@@ -506,3 +506,10 @@ so the bounded ordinary-work observations leave Merge 10 eligibility open.
 The [native publication checkpoint](evidence/immutable-runs/packed-publication/README.md) records the first gate
 of the PR 56 plan. One ordinary command copies the existing flat pack map as unrelated state grows.
 The layout fails the ordinary-work criterion. Its integrated lifecycle stages did not proceed.
+
+## Scratch writable-open qualification
+
+The [experiment archive](evidence/immutable-runs/writable-open/REPORT.md) preserves the PR 59 base, prototype and
+runner patches, exact inputs and original observations. Writable open completed the 5,000-edit lifecycle and paced
+Chromium profile. A two-replica paragraph fixture exposed concurrent split/join intent failures. The separate
+checkpoint probes measured native storage and sync. Unit 10 and carrier selection remain open.

@@ -30,7 +30,9 @@ The [unit 10 assessment](MERGE_10_DESIGN_ASSESSMENT.md) preserves those countere
 [packed layout](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records). Its
 [publication checkpoint](evidence/immutable-runs/packed-publication/README.md) records the flat-map rejection. The
 [change-message checkpoint](evidence/immutable-runs/change-message-publication/README.md) records the native
-first-edit rejection. The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
+first-edit rejection. The [writable-open archive](evidence/immutable-runs/writable-open/REPORT.md) preserves the
+matched native-text alternative, completed lifecycle and browser runs, split/join failures and checkpoint probes.
+The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,
 its reproducible headless runner, source-bound JavaScript work observations and lifecycle intervals.

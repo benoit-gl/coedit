@@ -1,0 +1,10 @@
+unrelated-packs 4 before register 1423 { entries: 1, calls: 454, loads: 0, stores: 0 }
+unrelated-packs 4 before edit 6566 { entries: 0, calls: 0, loads: 0, stores: 0 }
+unrelated-packs 4 after register 987 { entries: 1, calls: 20, loads: 0, stores: 0 }
+unrelated-packs 4 after edit 6565 { entries: 0, calls: 0, loads: 0, stores: 0 }
+target-history 4 before register 1431 { entries: 1, calls: 454, loads: 0, stores: 0 }
+target-history 4 before edit 6175 { entries: 0, calls: 0, loads: 0, stores: 0 }
+unrelated-packs 128 before register 1565 { entries: 1, calls: 517, loads: 0, stores: 0 }
+unrelated-packs 128 before edit 6379 { entries: 0, calls: 0, loads: 0, stores: 0 }
+target-history 128 before register 1553 { entries: 1, calls: 509, loads: 0, stores: 0 }
+target-history 128 before edit 6246 { entries: 0, calls: 0, loads: 0, stores: 0 }

@@ -1,0 +1,22 @@
+
+> coedit@0.1.0 test:browser
+> vitest run --config vitest.browser.config.mjs qualification/step3/immutableRuns/incrementalEditor.browser.test.ts
+
+
+ RUN  v4.0.18 /workspace/work/paired
+
+1:14:21 PM [vite] (client) Re-optimizing dependencies because vite config has changed
+stderr | unknown test
+using deprecated parameters for `initSync()`; pass a single object instead
+ ✓ |chromium| qualification/step3/immutableRuns/incrementalEditor.browser.test.ts (1 test) 208ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  13:14:21
+   Duration  2.14s (transform 0ms, setup 0ms, import 504ms, tests 208ms, environment 0ms)
+
+npm notice
+npm notice New major version of npm available! 11.9.0 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

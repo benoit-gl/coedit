@@ -1,0 +1,39 @@
+{
+  "branchAt": 150,
+  "aliceChanges": 4850,
+  "bobChanges": 2,
+  "oneWayNativeDeltaBytes": 4500,
+  "nativeApplyToWarmAliceMs": 11.92998499999976,
+  "syncMessages": [
+    {
+      "round": 0,
+      "from": "Alice",
+      "bytes": 6300,
+      "generateMs": 2.979486000000179,
+      "receiveMs": 1.5264769999994314
+    },
+    {
+      "round": 0,
+      "from": "Bob",
+      "bytes": 4774,
+      "generateMs": 1.0358719999994719,
+      "receiveMs": 4.546894999999495
+    },
+    {
+      "round": 1,
+      "from": "Alice",
+      "bytes": 5695918,
+      "generateMs": 722.7876459999998,
+      "receiveMs": 369.66938800000025
+    },
+    {
+      "round": 1,
+      "from": "Bob",
+      "bytes": 138,
+      "generateMs": 2.2167490000001635,
+      "receiveMs": 11.22784700000011
+    }
+  ],
+  "headsAndHistoryVerified": true,
+  "scope": "Native transport with genuine Coedit commands. No Coedit post-merge admission, lineage or rendering measured."
+}

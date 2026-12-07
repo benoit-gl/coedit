@@ -1,0 +1,51 @@
+import {createServer} from "./paired/node_modules/vite/dist/node/index.js";
+import * as A from "./paired/node_modules/@automerge/automerge/dist/mjs/entrypoints/fullfat_node.js";
+import assert from "node:assert/strict";
+import {writeFileSync} from "node:fs";
+
+const dir="/workspace/work/paired";
+const server=await createServer({root:dir,configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true,include:[]},logLevel:"error"});
+try {
+  const {createAutomergeImmutableRunCarrierFactory:createFactory} = await server.ssrLoadModule("/qualification/step3/immutableRuns/automergeCarrier.ts");
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  const factory=createFactory({encode:x=>x,decode:x=>x},{compare:cmp,comparePrimary:cmp},{purePositionDecoder:true});
+  const root="a1000000-0000-4000-8000-000000000001",inlineContentId="a1000000-0000-4000-8000-000000000002";
+  const carrier=factory.create(root), origin={kind:"human",id:"o0"}, initial="a".repeat(1024);
+  carrier.applyChange({context:{actorId:"seed",effectId:"seed"},placements:[],inlineContents:[{inlineContentId,blockId:root}],payloads:[{kind:"replace-text",inlineContentId,mediaType:"text/plain",text:initial,origin}]});
+  let receipt=carrier.readOrdinaryTextRange(inlineContentId,0,0).revision;
+  const doc=()=>carrier.native.document;
+  const time=(fn)=>{const t=performance.now(),value=fn();return {value,ms:performance.now()-t}};
+  const base=A.save(doc()),nativeDeltas=[],points=[];
+  let previousHeads=A.getHeads(doc()),lastFullBeforeFinal,lastFull;
+  for (let i=0;i<5000;i++){
+    const payload=i%2===0?{kind:"insert-text",inlineContentId,offset:1,text:"h",origin}:{kind:"delete-text",inlineContentId,start:1,end:2};
+    receipt=carrier.applyOrdinaryChange({context:{actorId:"history",effectId:String(i)},payloads:[payload]},receipt);
+    const n=i+1;
+    if (n%100===0){
+      const full=time(()=>A.save(doc())),diff=time(()=>A.saveSince(doc(),previousHeads));
+      nativeDeltas.push(diff.value);
+      points.push({n,full:full.value.byteLength,delta:diff.value.byteLength,saveMs:full.ms,deltaMs:diff.ms});
+      previousHeads=A.getHeads(doc());
+      if(n===4900)lastFullBeforeFinal=full.value;
+      if(n===5000)lastFull=full.value;
+    }
+  }
+  assert.deepEqual(carrier.snapshot().payloads.get(inlineContentId).spans,[{text:initial,origin}]);
+  const heads=A.getHeads(doc()),nativeCount=A.stats(doc()).numChanges;
+  const paths=[];
+  function test(label,b,chunks){
+    const load=time(()=>A.load(b));
+    let d=load.value;
+    const applied=time(()=>{for(const c of chunks)d=A.loadIncremental(d,c);return d});
+    assert.deepEqual(A.getHeads(d),heads);
+    assert.equal(A.stats(d).numChanges,nativeCount);
+    paths.push({label,base:b.length,chunks:chunks.length,tailBytes:chunks.reduce((n,c)=>n+c.length,0),nativeDecodeMs:load.ms,nativeTailMs:applied.ms,sameHeadsAndHistoryCount:true});
+    A.free(d);
+  }
+  test("H5000 full",lastFull,[]);
+  test("H4900 full plus last 100 edits",lastFullBeforeFinal,nativeDeltas.slice(-1));
+  test("genesis/seed full plus all 50 incremental chunks",base,nativeDeltas);
+  const stats={baseBytes:base.length,commands:5000,nativeCount,points,paths,sumFullIncludingSeed:base.length+points.reduce((n,r)=>n+r.full,0),sumOnlyIncrementalIncludingSeed:base.length+nativeDeltas.reduce((n,v)=>n+v.length,0)};
+  writeFileSync("/workspace/work/probe-checkpoint-sizes.json",JSON.stringify(stats,null,2));
+  console.log(JSON.stringify({nativeCount,points:points.filter(p=>[100,500,2500,4900,5000].includes(p.n)),paths,sumFullIncludingSeed:stats.sumFullIncludingSeed,sumOnlyIncrementalIncludingSeed:stats.sumOnlyIncrementalIncludingSeed}));
+}finally{await server.close()}

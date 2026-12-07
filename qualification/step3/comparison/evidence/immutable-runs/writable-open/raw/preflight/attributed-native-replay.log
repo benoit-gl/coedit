@@ -1,0 +1,3 @@
+build complete
+5,000 native command messages and dependency edges verified
+{"node":"v24.19.0","heapLimit":2348810240,"edits":5000,"checkedMessages":5000,"nativeChanges":5001,"checkedHistoricalViews":[0,1,2,999,2499,2500,4999,5000],"encodedBytes":26918,"concurrentOrder":"RL","checkedOriginsAfterMerge":true}

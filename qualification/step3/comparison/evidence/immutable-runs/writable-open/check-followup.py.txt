@@ -1,0 +1,44 @@
+"""Check the archived split/join failure signatures and the two native checkpoint controls."""
+import json
+import sys
+from itertools import product
+from pathlib import Path
+
+lineage, size, peer = map(Path, sys.argv[1:])
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+rows = [json.loads(line) for line in lineage.read_text().splitlines()]
+cases = {(op, order, lower) for op, order, lower in product(
+    ("split", "join"), ("alice-receives", "bob-receives"), (True, False))}
+check(len(rows) == len(cases), "incomplete lineage matrix")
+for row in rows:
+    cases.remove((row["op"], row["order"], row["alice"] < row["bob"]))
+    observed = row["after"]
+    check(observed == row["reopened"], "observation changed on reopen")
+    left, right = sorted(observed["live"], key=lambda item: item["id"])
+    check(left["id"] == "left" and right["id"] == "right", "unexpected live scopes")
+    if row["op"] == "split":
+        check((left["text"], right["text"]) == ("blue ", "green"), "split failure signature changed")
+    else:
+        check((left["text"], right["text"]) == ("blue green", "gr!een"), "join failure signature changed")
+        check(["!", "bob"] in right["spans"], "Bob's Origin missing from revived right payload")
+    check(observed["effects"].count("bob/offline-insert") == 1, "incorrect edit history")
+
+sizes = json.loads(size.read_text())
+points, paths = sizes["points"], sizes["paths"]
+check([r["n"] for r in points] == list(range(100, 5001, 100)), "checkpoint schedule")
+check(sizes["commands"] == 5000 and sizes["nativeCount"] == 5002, "history shape")
+check(len(paths) == 3 and all(p["sameHeadsAndHistoryCount"] for p in paths), "native recovery mismatch")
+check(sizes["sumFullIncludingSeed"] == sizes["baseBytes"] + sum(p["full"] for p in points), "full-save sum")
+check(sizes["sumOnlyIncrementalIncludingSeed"] == sizes["baseBytes"] + sum(p["delta"] for p in points),
+      "incremental sum")
+
+sync = json.loads(peer.read_text())
+check(sync["branchAt"] == 150 and sync["aliceChanges"] == 4850 and sync["bobChanges"] == 2
+      and sync["headsAndHistoryVerified"], "peer sync control")
+print("Reproduced eight split/join intent failures, three native recovery paths and convergent native peer heads.")
