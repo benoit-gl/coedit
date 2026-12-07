@@ -67,9 +67,9 @@ edit publication or changing actor identity policy requires a separate plan deci
 
 ## Reproduction
 
-The durable table summarizes the completed matched journals. The raw journals and exact synthetic fixture files
-were retained in the execution workspace. The runs used Node 24.19.0 and Automerge 3.4.1 on Linux x64. The runner
-records the runtime, pinned package and WASM hashes, fixture hashes, publication hashes and oracle outcomes.
+The [machine-readable observations](native-observations.json) preserve fixture, journal and native change hashes,
+phase outcomes, measured counters and the runtime binding. The raw journals and exact synthetic fixture files were
+retained in the execution workspace. The runs used Node 24.19.0 and Automerge 3.4.1 on Linux x64.
 
 The first command generates target-history fixtures. Reuse those fixtures for the other actor and trace modes.
 A regenerated logical fixture can carry fresh record IDs. Choose a fresh output directory for each run.

@@ -1,0 +1,763 @@
+{
+  "schema": "coedit-step3-change-message-native-observations-v1",
+  "baseRevision": "b2bf7bc5e3fdc9f3864e044f8109b1096b5f0741",
+  "runtime": {
+    "node": "v24.19.0",
+    "v8": "13.6.233.17-node.51",
+    "nodeOptions": null,
+    "platform": "linux",
+    "arch": "x64",
+    "release": "6.18.64",
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "logicalCpus": 5,
+    "ramBytes": 18882637824
+  },
+  "automergeVersion": "3.4.1",
+  "wasmSha256": "304ea6e230898ed66af3c29ac554a36c15bbe03f5c8816b5310fddb88f7f5d78",
+  "runtimeSources": [
+    {
+      "path": "qualification/step3/immutableRuns/changeMessageRecords.ts",
+      "sha256": "587e4be5cbe7c46bc9fd34022009062e60eac5e0258d25ee9c1d8fa6b7e4a19a"
+    },
+    {
+      "path": "qualification/step3/immutableRuns/packedRecordStore.ts",
+      "sha256": "f1464213f6d6df5c6bd24ca81239a538b4926d500c7c17f598796cafb3c8a17b"
+    },
+    {
+      "path": "scripts/step3-native-publication-packed.mjs",
+      "sha256": "86428402426450ec107c4036e30de4ba1494a707d8d87df998410325589505d8"
+    },
+    {
+      "path": "scripts/step3-native-publication-worker.mjs",
+      "sha256": "fa97606173c1f7cdbcfa02efc7524b584ef29b93b668e7c5433fb28807450705"
+    },
+    {
+      "path": "scripts/step3-native-publication.mjs",
+      "sha256": "1432fdcf40a0c2ab750985378319a2089394a3b06dc3bb90ce360e1130a4310e"
+    },
+    {
+      "path": "scripts/step3-native-trace-counter.mjs",
+      "sha256": "451923b97295f55ed8d535ac32997f44dae05a22275a2d6db1d78315d37d727c"
+    },
+    {
+      "path": "scripts/step3-native-trace-interval.mjs",
+      "sha256": "b1e5fc822fb4bb202fd272ab575349aadb1a1e5bc97249e199a180c52625cad9"
+    }
+  ],
+  "runs": [
+    {
+      "dimension": "unrelated-packs",
+      "actorMode": "existing",
+      "trace": "calls",
+      "journalSha256": "3fb615c14938f192fa586559bf817e5ddb72f6aab7260594f81b83465b280ecd",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "342c2d501bc5cfecfd504c99045ae5a9cbcd8f3169de36589b1d0b5bad8cfe9c",
+          "verifiedChangeHash": "7510a0dd7d1f3319d419c39fdde45ec0154dd0cbfed3c9a429dcc85e16ddc346",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 58,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6423,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 32,
+          "fixtureSha256": "cd09d639504f9a16bb928b11add8741c6458b7f3643c2b541295307cc03ff451",
+          "verifiedChangeHash": "3a11be0dcb70b3fe0938cc274a52da65e268d3ae62d927a8b0e9a4a37e57bf2e",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 338,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6270,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "3a3f2e79b8546230de01ed446e076521c53d6b6c6a1fee94a6ca563595580159",
+          "verifiedChangeHash": "01199d00413b6c1d1228813b9d6c6a3a16050e56ea3787ada4c42599bf322a65",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 1298,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6293,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "unrelated-packs",
+      "actorMode": "existing",
+      "trace": "memory",
+      "journalSha256": "59c0dfd14fc1c8e71703a0fbc6291bae7a87ecdf60cfd3cfeaea7d5bb8d01ced",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "342c2d501bc5cfecfd504c99045ae5a9cbcd8f3169de36589b1d0b5bad8cfe9c",
+          "verifiedChangeHash": "7510a0dd7d1f3319d419c39fdde45ec0154dd0cbfed3c9a429dcc85e16ddc346",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 58,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6423,
+          "wasmLoads": 39934,
+          "wasmStores": 29953,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "3a3f2e79b8546230de01ed446e076521c53d6b6c6a1fee94a6ca563595580159",
+          "verifiedChangeHash": "01199d00413b6c1d1228813b9d6c6a3a16050e56ea3787ada4c42599bf322a65",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 1298,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6293,
+          "wasmLoads": 39058,
+          "wasmStores": 29471,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "unrelated-packs",
+      "actorMode": "fresh-before",
+      "trace": "calls",
+      "journalSha256": "32ca7752165c32874e4fc9d1275b63b5ef96ba50d19f95c6e330ae63ad348b09",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "342c2d501bc5cfecfd504c99045ae5a9cbcd8f3169de36589b1d0b5bad8cfe9c",
+          "verifiedChangeHash": "9b9aa4f2e3b02e8ff8e7fd34750d941e6bf4e29e5f7ceacd3a2f4e4ff24c505c",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 58,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6922,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 457,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 32,
+          "fixtureSha256": "cd09d639504f9a16bb928b11add8741c6458b7f3643c2b541295307cc03ff451",
+          "verifiedChangeHash": "7e342d51c410d272a01d5a0872836c9d10c7dd7490b52cd83c421f0713f43745",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 338,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6809,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 467,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "3a3f2e79b8546230de01ed446e076521c53d6b6c6a1fee94a6ca563595580159",
+          "verifiedChangeHash": "74194ea8c5cc0b4bddcd904a576b220cfa0866bbb19c1d2335675dde634331af",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 1298,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6844,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 498,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "unrelated-packs",
+      "actorMode": "fresh-before",
+      "trace": "memory",
+      "journalSha256": "cd4d7a145a5268fa745554f8b096416adf08b89fe3b8d949d42a35fdf58a25d6",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "342c2d501bc5cfecfd504c99045ae5a9cbcd8f3169de36589b1d0b5bad8cfe9c",
+          "verifiedChangeHash": "9b9aa4f2e3b02e8ff8e7fd34750d941e6bf4e29e5f7ceacd3a2f4e4ff24c505c",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 58,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6922,
+          "wasmLoads": 42225,
+          "wasmStores": 32236,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 457,
+            "loads": 2152,
+            "stores": 2011
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "3a3f2e79b8546230de01ed446e076521c53d6b6c6a1fee94a6ca563595580159",
+          "verifiedChangeHash": "74194ea8c5cc0b4bddcd904a576b220cfa0866bbb19c1d2335675dde634331af",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 1298,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6844,
+          "wasmLoads": 48823,
+          "wasmStores": 36531,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 498,
+            "loads": 9442,
+            "stores": 6729
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "unrelated-packs",
+      "actorMode": "fresh-after",
+      "trace": "calls",
+      "journalSha256": "7ec1b8e832285b35f0dec6275504653c6092e25ba8c36dc726f8316376b36581",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "342c2d501bc5cfecfd504c99045ae5a9cbcd8f3169de36589b1d0b5bad8cfe9c",
+          "verifiedChangeHash": "81c24ce9a09556fbefa5ee18ff47594c56a90346e1bd5595d96b9c48b0aa269d",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 58,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6484,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 20,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "3a3f2e79b8546230de01ed446e076521c53d6b6c6a1fee94a6ca563595580159",
+          "verifiedChangeHash": "7e853bb83061cd658a2871c8889c0b6c910b2cc8d3170ddede2355b9207906e8",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 1298,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6412,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 68,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "target-history",
+      "actorMode": "existing",
+      "trace": "calls",
+      "journalSha256": "627c6785d07de05f5c36b29f9c59e87d703ad32275e774140ebc0477d6fc00f2",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "9243022837e6a763afec6131520d6d9b490e6a1a48d3b2abc85129132d0d1277",
+          "verifiedChangeHash": "94808c2dcaa36b3c364308b64b00e5d969325375e2bed4dd539a2037c9b0c0b1",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 46,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6041,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 32,
+          "fixtureSha256": "dd0474ab32fa11d6642fb3e34240bc043709d7cbc4e6136c39f88bb523197383",
+          "verifiedChangeHash": "28bdad1d54fb2cb5d778d78caa2415b8f6b5f127668786afde17d4d1fa0f92d7",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 242,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6214,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "f89762d23ff1e9f9da3cd9c2c0ef9106ebcfaceb45f09bed8a92cfd6eb8137e3",
+          "verifiedChangeHash": "9aa89af3cf4a3390335c704c22b32ebe2590acdbf4a9e4af5b5328f633feb60d",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 914,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6185,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "target-history",
+      "actorMode": "existing",
+      "trace": "memory",
+      "journalSha256": "e0bfe5f4b5aad1078f243b682e605aa832d2c63c2fac83223f9a4be404aa98d6",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "9243022837e6a763afec6131520d6d9b490e6a1a48d3b2abc85129132d0d1277",
+          "verifiedChangeHash": "94808c2dcaa36b3c364308b64b00e5d969325375e2bed4dd539a2037c9b0c0b1",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 46,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6041,
+          "wasmLoads": 37464,
+          "wasmStores": 27897,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "f89762d23ff1e9f9da3cd9c2c0ef9106ebcfaceb45f09bed8a92cfd6eb8137e3",
+          "verifiedChangeHash": "9aa89af3cf4a3390335c704c22b32ebe2590acdbf4a9e4af5b5328f633feb60d",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 914,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6185,
+          "wasmLoads": 38628,
+          "wasmStores": 28725,
+          "actorInsertion": {
+            "entries": 0,
+            "calls": 0,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "target-history",
+      "actorMode": "fresh-before",
+      "trace": "calls",
+      "journalSha256": "b19b4cdb5d5f0b5d9285676cacbc0c0dc0cdc9ed261235381293a357244a659c",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "9243022837e6a763afec6131520d6d9b490e6a1a48d3b2abc85129132d0d1277",
+          "verifiedChangeHash": "2abf2738ba7a88e4a2ee849031559c37dedd58c98ea3c438f514aa1fc998172d",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 46,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6532,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 454,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 32,
+          "fixtureSha256": "dd0474ab32fa11d6642fb3e34240bc043709d7cbc4e6136c39f88bb523197383",
+          "verifiedChangeHash": "8d40b3a58c08b3155d7df8c5ef9fc637a925495aba265fe9f5d15742328de157",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 242,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6732,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 471,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "f89762d23ff1e9f9da3cd9c2c0ef9106ebcfaceb45f09bed8a92cfd6eb8137e3",
+          "verifiedChangeHash": "146030eecc9f1d15bbc44ed94a5aaf1d9c0f6eb2c1bb7a29e164eac0682f8aa9",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 914,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6729,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 512,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "target-history",
+      "actorMode": "fresh-before",
+      "trace": "memory",
+      "journalSha256": "0510f9cf0c17582aa37f09595bf841d128955fc062e3ea3e727739bfb3f21195",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "9243022837e6a763afec6131520d6d9b490e6a1a48d3b2abc85129132d0d1277",
+          "verifiedChangeHash": "2abf2738ba7a88e4a2ee849031559c37dedd58c98ea3c438f514aa1fc998172d",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 46,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6532,
+          "wasmLoads": 39510,
+          "wasmStores": 30078,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 454,
+            "loads": 1904,
+            "stores": 1866
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "f89762d23ff1e9f9da3cd9c2c0ef9106ebcfaceb45f09bed8a92cfd6eb8137e3",
+          "verifiedChangeHash": "146030eecc9f1d15bbc44ed94a5aaf1d9c0f6eb2c1bb7a29e164eac0682f8aa9",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 914,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6729,
+          "wasmLoads": 42778,
+          "wasmStores": 32375,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 512,
+            "loads": 4053,
+            "stores": 3316
+          }
+        }
+      ]
+    },
+    {
+      "dimension": "target-history",
+      "actorMode": "fresh-after",
+      "trace": "calls",
+      "journalSha256": "c53937b43e5bef69b1eef1024c0c87239ad066edfc214f3d3194197b184cd5f7",
+      "complete": true,
+      "observations": [
+        {
+          "priorCommands": 4,
+          "fixtureSha256": "9243022837e6a763afec6131520d6d9b490e6a1a48d3b2abc85129132d0d1277",
+          "verifiedChangeHash": "beaf0eec94a36f86d7198a88b9d264dd966cc328770ec47fc0b3eafb000196a6",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4341,
+          "reopenedRecords": 46,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6113,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 21,
+            "loads": 0,
+            "stores": 0
+          }
+        },
+        {
+          "priorCommands": 128,
+          "fixtureSha256": "f89762d23ff1e9f9da3cd9c2c0ef9106ebcfaceb45f09bed8a92cfd6eb8137e3",
+          "verifiedChangeHash": "83147cfd2bbf8db3e1ec28e7a0cee7fad90fb2075f04073fee6677e962510c93",
+          "copies": [
+            {
+              "name": "document",
+              "width": 8,
+              "wasmBinding": "automerge_wasm.cjs:2004:32"
+            }
+          ],
+          "authoredNativeOps": 2,
+          "adoptedRecords": 7,
+          "messageBytes": 4345,
+          "reopenedRecords": 914,
+          "nativeTraceComplete": true,
+          "wasmCalls": 6302,
+          "wasmLoads": 0,
+          "wasmStores": 0,
+          "actorInsertion": {
+            "entries": 1,
+            "calls": 77,
+            "loads": 0,
+            "stores": 0
+          }
+        }
+      ]
+    }
+  ]
+}
