@@ -4,6 +4,7 @@ import base64
 import gzip
 import hashlib
 import json
+from itertools import product
 from pathlib import Path
 
 archive = Path(__file__).resolve().parent
@@ -59,13 +60,48 @@ for prefix in ("", "replay/"):
             harness = args.checkout / "scripts/step3-immutable-runs.mjs"
             check(sha(harness.read_bytes()) == header["harness"]["sha256"], "lifecycle runner")
 
-pairs = rows("paired-full/pairs.jsonl")
-check(len(pairs) == 96 and all(row["valid"] for row in pairs), "paired qualification")
-for dim in ("unrelated-packs", "target-history"):
-    for n in (4, 32, 128):
-        group = [row for row in pairs if row["dimension"] == dim and row["size"] == n]
-        check(len(group) == 16 and len({r["inputHash"] for r in group}) == len({r["materialHash"] for r in group}) == 1,
-              f"{dim} {n} material")
+dimensions = ("unrelated-packs", "target-history")
+sizes = (4, 32, 128)
+carriers = ("message", "native")
+expected_trials = set(product(dimensions, sizes, carriers, ("before", "after"), range(4)))
+materials = {}
+for prefix in ("", "replay/"):
+    pairs = rows(f"{prefix}paired-full/pairs.jsonl")
+    trials = {(r["dimension"], r["size"], r["name"], r["position"], r["rep"]) for r in pairs}
+    check(trials == expected_trials and len(pairs) == len(trials), f"{prefix}paired trial matrix")
+    for row in pairs:
+        fixture = f"paired-full/{row['dimension']}-{row['size']}"
+        baseline = records[f"{prefix}{fixture}-{row['name']}.am"]
+        check(row["valid"] and row["effects"] == row["size"] + 2, f"{prefix}{fixture} oracle")
+        check(row["inputHash"] == sha(records[fixture + ".json"]), f"{prefix}{fixture} logical tape")
+        check(row["baseBytes"] == len(baseline), f"{prefix}{fixture} physical baseline")
+        check(row["materialHash"] == materials.setdefault(fixture, row["materialHash"]), f"{fixture} reopened material")
+
+    trace = rows(f"{prefix}integrated-trace/trace.jsonl")
+    cases = {("unrelated-packs", 4, "after"), ("target-history", 4, "before"),
+             ("unrelated-packs", 4, "before"), ("target-history", 128, "before"), ("unrelated-packs", 128, "before")}
+    expected = {(*case, phase) for case in cases for phase in ("register", "edit")}
+    observed = {(r["dimension"], r["size"], r["position"], r["phase"]) for r in trace}
+    check(observed == expected and len(trace) == len(expected), f"{prefix}trace intervals")
+    for row in trace:
+        check(row["complete"] and row["calls"] > 0 and
+              row["actorInsertion"]["entries"] == int(row["phase"] == "register"), f"{prefix}actor insertion")
+
+for mode in ("existing", "fresh-before"):
+    journal = rows(f"preflight/{mode}/results.jsonl")
+    check(journal[0]["actorMode"] == mode and journal[-1]["complete"] and journal[-1]["sizes"] == list(sizes),
+          f"{mode} completion")
+    for size in sizes:
+        fixture = records[f"preflight/u-existing/{size}-fixture.json"]
+        stages = {r["phase"]: r for r in journal if r.get("size") == size}
+        for phase in ("copies-complete", "measure-complete", "verify-complete"):
+            check(stages[phase]["fixtureSha256"] == sha(fixture), f"{mode} {size} {phase}")
+        observation = stages["verify-complete"]["observation"]
+        check(observation["target"] == json.loads(fixture)["expectedTarget"] and
+              observation["changeHash"] == stages["copies-complete"]["observation"]["changeHash"], f"{mode} {size} edit")
+        check(stages["measure-complete"]["counts"]["actorInsertion"]["entries"] == int(mode == "fresh-before"),
+              f"{mode} {size} actor insertion")
+
 browser = rows("browser-paced/bursts.jsonl")
 check(len(browser) == 24 and all(row["exact"] for row in browser), "browser")
 for cadence in (60, 80):

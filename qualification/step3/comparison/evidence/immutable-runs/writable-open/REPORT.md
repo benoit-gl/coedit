@@ -41,6 +41,20 @@ product effects. Both candidates passed independent-writer, concurrent insertion
 capture and concurrent delete/edit controls. See the [paired trials](raw/paired-full/pairs.jsonl),
 [bucket controls](raw/bucket.jsonl), [writer cases](raw/writer-cases.json.txt) and [native traces](raw/integrated-trace/trace.jsonl).
 
+### Earlier actor and zero-history controls
+
+On unpatched PR 59, two writers published the same prepared edit against saved fixtures with 4, 32 and 128 unrelated
+commands. The existing actor entered the native actor-insertion function zero times. A fresh actor sorting before the
+original actor entered it once at every size. Both controls reopened to `seXed` with the expected Origin and checked
+58, 338 and 1,298 physical records respectively. The separate registration trace put that insertion inside writable
+open. [Existing actor](raw/preflight/existing/results.jsonl) · [Fresh actor](raw/preflight/fresh-before/results.jsonl) ·
+[Registration trace](raw/preflight/blocking.jsonl)
+
+An earlier lifecycle control opened the 1,024-character seed with zero prior edits in 18.52 ms. After the harness's
+warm edits and restore, the peer merge took 86.69 ms and the semantic checks passed. Only `nativeDocument.ts` had
+the prototype change. The H500 and H5000 runs also had the carrier changes. This single measurement therefore cannot
+establish a latency ratio attributable to history length alone. [Zero-history journal](raw/preflight/message-baseline.jsonl)
+
 ## Unchanged lifecycle and cold-open profile
 
 The fixture starts with one 1,024-unit ASCII InlineContent and human Origin. Each pair of history commands inserts
@@ -120,6 +134,30 @@ overlapped repository checks on the same machine. The samples do not establish t
 | 60 ms    | Delayed    |      696 / 700 |         15.6–15.8 ms |            29.2–56.7 ms |
 
 [Replay samples](raw/replay/browser-paced/bursts.jsonl.gz.b64) · [Per-operation bounds](raw/replay/frame-ranks.json.txt)
+
+### Matched carriers, cold profile and checkpoints on replay
+
+All 96 replay trials produced the same reopened material hashes as their original counterparts. The six logical
+command tapes were byte-identical. Both carriers generated new physical baselines for each tape. At 128 unrelated
+Blocks, median writable open took 294.6 ms for change messages and 72.7 ms for native text plus Origin. Median first
+edit took 1.57 ms and 1.12 ms respectively across the six uninstrumented trials per carrier. The instrumented native
+text edit again copied three 129-key maps. Change messages copied the eight-key root. All five traced registration
+intervals entered actor insertion once and the following edits recorded zero entries. Both carriers passed the writer
+controls on these baselines. The bucket and split/join replays produced byte-identical journals to the originals.
+[Paired trials and native baselines](raw/replay/paired-full/) · [Call traces](raw/replay/integrated-trace/trace.jsonl) ·
+[Writer cases](raw/replay/writer-cases.json.txt)
+
+The independent 1,250-edit cold open took 5.68 s. Across 5,103 samples, 78.68% of sampled time fell under command
+validation and 76.49% under its nested `authoredBase` path. Historical view reconstruction dominated both profiles.
+[Raw replay profile](raw/replay/cold-H1250.json.gz.b64)
+
+At 5,000 edits the latest full native save was 5,680,210 bytes. A full save at 4,900 plus the tail required
+6,003,088 bytes. Keeping the seed and 50 incremental chunks required 21,783,664 bytes, and retaining the seed and all
+50 full saves required 144,884,986 bytes. All three recovery paths agreed on native heads and history count. Bob's
+4,500-byte delta applied to warm Alice in 8.78 ms, and bidirectional sync converged. These timings cover native
+integration. Coedit command admission and rendering remain unmeasured in this probe.
+[Checkpoint sizes and recovery](raw/replay/followup/probe-checkpoint-sizes.json.txt) ·
+[Peer sync](raw/replay/followup/probe-checkpoint-peer.json.txt)
 
 ## Concurrent edits across paragraph splits and joins
 
