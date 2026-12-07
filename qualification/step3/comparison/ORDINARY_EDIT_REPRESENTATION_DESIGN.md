@@ -12,6 +12,7 @@ PR 54 landed this shared design. PR 55 landed the immutable-run implementation a
 experimental heap budget while opening the peer in the [5,000-edit lifecycle](evidence/immutable-runs/pr55-lifecycle/README.md).
 PR 56 defined [packed Automerge record storage](#automerge-packed-records). Its
 [publication checkpoint](evidence/immutable-runs/packed-publication/README.md) rejects the flat map at the first gate.
+Unit 10 will test [records in native change messages](#automerge-change-messages) against both failures.
 The [negative results](ORDINARY_EDIT_RESULT.md) and the open eligibility disposition remain part of the comparison.
 Gate B owns carrier and structural allocator selection. Gate C owns the Range representation.
 
@@ -49,10 +50,10 @@ replacement for native text.
 
 The bootstrap fixes the native layout discriminator for the life of the document. The landed Automerge trie
 uses `step3-immutable-runs-v1`. The packed qualification variant uses `step3-immutable-runs-packed-v1`.
-Each variant's factory creates its own discriminator and verifies it on load before decoding its record
-namespace. Both keep the logical Block registry and payload descriptors, with text descriptors naming a fresh
-payload generation. A fixed native namespace stores immutable records, including the metadata appended
-during ordinary editing:
+The proposed change-message layout uses `step3-immutable-runs-change-message-v1`. Each factory verifies its
+discriminator before decoding records. All three layouts keep the logical Block registry and payload descriptors,
+with text descriptors naming a fresh payload generation. The records below live in a native map for the trie and
+flat packed layouts and in native change history for the proposed layout.
 
 ```text
 native document
@@ -520,6 +521,52 @@ If the packed route fails the ordinary-work invariant or the representative life
 record the disposition and return to the unit 10 planning gate before changing the layout or evaluation scope.
 The work order and exit gate are in the [scaffolding plan](../../../SCAFFOLDING_PLAN.md).
 
+### Automerge change messages
+
+Test one qualification-private layout on Automerge 3.4.1. Put each command's prepared records in the message of
+the same native change that writes its semantic root and registry delta. Native history already retains one change
+per command. This removes the growing map from publication and the per-record trie objects from peer load. Message
+encoding, native history handling and both peers' derived indexes still consume resources. Their costs decide whether
+the layout advances. The earlier loaders and results remain available under their original discriminators.
+
+Reuse the [flat layout’s pack encoding](#automerge-packed-records). Encode the message as canonical JSON
+for an array of the command's packs in partition order, each a pair `[digest, base64]` with standard padded Base64
+of its exact bytes. Re-encoding must reproduce the original string. The bootstrap carries the genesis record and
+layout header in one change. Apply, restore and semantic join carry exactly their manifest or join and authorized
+members. A capture or rootless native-head join carries an empty array and only its permitted native operations.
+Retain the actual change hash and dependencies as the provenance of these records. Identical native changes can
+arrive repeatedly. A message alone cannot authorize a registry write, a new record or a change of semantic root.
+
+On cold admission, visit the reachable change hashes in dependency order, including concurrent branches. Pinned Automerge
+exposes the message, dependencies and operations through `inspectChange`. Recheck this semi-stable API on a version
+change.
+Check the message against the closed command, actual native operations and dependency frontier. Reject malformed
+packs, omitted or extra members, equivocation, unauthorized writes and a mixed layout before exposing staged state.
+Build a disposable UUID-to-change/pack/slot index. Verify exact Refs against the addressed record and commitment.
+The ready writer uses prepared records and advances its validated index only on successful publication. Instrument
+the normal publication and index update together. Reuse existing recovery on failure. Scope decoded messages to the
+change being validated and account for retained indexes, encoded bytes and temporary allocations at reopen.
+
+#### Qualification order for change messages
+
+1. **Try to disprove locality first.** Reuse the [packed publication profile](IMMUTABLE_RUN_PROFILE.md#packed-qualification-profile)
+   and its one-character command, full metadata writes, paired unrelated-command and target-history fixtures, and
+   independent reopen oracle. Bind the candidate layout, message bytes and pinned sources in each run. Inspect
+   copying, enumeration, encoding and native history work through publication, including the binding and WASM traces.
+   Compare the same semantic change against the flat-map control. Exercise a large record, multi-pack publication,
+   concurrent branches, duplicate delivery and malformed messages separately. Advance only with attributable evidence
+   that the ordinary edit processes its command and touched state locally. Unexplained growth calls for a targeted
+   control. An unresolved result or a demonstrated sweep ends the experiment at this stage.
+2. **Reopen peers under the original heap limit.** Use the normal headless carrier and the
+   [trie lifecycle fixture](evidence/immutable-runs/pr55-lifecycle/README.md#source-and-method), first at 500 edits,
+   then at 5,000. Keep separate edits, live document and peer lifetimes, capture/materialize/restore, inbound merge
+   and following edits. Run the independent text, Origin, retained-state and command-provenance checks. Record phase
+   completion, process exit and peak memory under the same configured heap. A storage-only replay cannot exercise
+   these lifetimes. A failed or incomplete run leaves unit 10 open and returns it to planning.
+3. **Exercise the editor only after both stages pass.** Repeat the ordinary-work observations through the mounted
+   editor and apply the [paced correction workload](../../../docs/MVP_VERIFICATION_PLAN.md#paced-typing-and-correction).
+   Reconcile the shared [eligibility evidence](#required-evidence-and-costs) before advancing to final comparison.
+
 ## Derived index and publication
 
 Reuse the existing staged-edit and receipt discipline. Maintain a per-instance balanced visible-length index,
@@ -685,7 +732,7 @@ portable encoding remain Step 6/Gate C work.
 
 ## Compatibility and implementation sequence
 
-Keep the current snapshot, targeted, incremental and trie variants and their negative probes. Use each layout's own
+Keep the snapshot, targeted, incremental, trie and flat packed variants and their negative probes. Use each layout's own
 loader for existing native bytes and its own state when reopening or restoring an old qualification capture.
 Refuse native merges across layout IDs. Compare variants from the same logical genesis with fresh private identities.
 Use cursors within their original layouts. Production migration and `.coedit` format selection belong to later steps.
