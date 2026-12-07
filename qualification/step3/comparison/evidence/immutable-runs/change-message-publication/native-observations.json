@@ -69,13 +69,9 @@
           "reopenedRecords": 58,
           "nativeTraceComplete": true,
           "wasmCalls": 6423,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 0,
-            "calls": 0,
-            "loads": 0,
-            "stores": 0
+            "calls": 0
           }
         },
         {
@@ -95,13 +91,9 @@
           "reopenedRecords": 338,
           "nativeTraceComplete": true,
           "wasmCalls": 6270,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 0,
-            "calls": 0,
-            "loads": 0,
-            "stores": 0
+            "calls": 0
           }
         },
         {
@@ -121,13 +113,9 @@
           "reopenedRecords": 1298,
           "nativeTraceComplete": true,
           "wasmCalls": 6293,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 0,
-            "calls": 0,
-            "loads": 0,
-            "stores": 0
+            "calls": 0
           }
         }
       ]
@@ -156,14 +144,14 @@
           "reopenedRecords": 58,
           "nativeTraceComplete": true,
           "wasmCalls": 6423,
-          "wasmLoads": 39934,
-          "wasmStores": 29953,
           "actorInsertion": {
             "entries": 0,
             "calls": 0,
             "loads": 0,
             "stores": 0
-          }
+          },
+          "wasmLoads": 39934,
+          "wasmStores": 29953
         },
         {
           "priorCommands": 128,
@@ -182,14 +170,14 @@
           "reopenedRecords": 1298,
           "nativeTraceComplete": true,
           "wasmCalls": 6293,
-          "wasmLoads": 39058,
-          "wasmStores": 29471,
           "actorInsertion": {
             "entries": 0,
             "calls": 0,
             "loads": 0,
             "stores": 0
-          }
+          },
+          "wasmLoads": 39058,
+          "wasmStores": 29471
         }
       ]
     },
@@ -217,13 +205,9 @@
           "reopenedRecords": 58,
           "nativeTraceComplete": true,
           "wasmCalls": 6922,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 457,
-            "loads": 0,
-            "stores": 0
+            "calls": 457
           }
         },
         {
@@ -243,13 +227,9 @@
           "reopenedRecords": 338,
           "nativeTraceComplete": true,
           "wasmCalls": 6809,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 467,
-            "loads": 0,
-            "stores": 0
+            "calls": 467
           }
         },
         {
@@ -269,13 +249,9 @@
           "reopenedRecords": 1298,
           "nativeTraceComplete": true,
           "wasmCalls": 6844,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 498,
-            "loads": 0,
-            "stores": 0
+            "calls": 498
           }
         }
       ]
@@ -304,14 +280,14 @@
           "reopenedRecords": 58,
           "nativeTraceComplete": true,
           "wasmCalls": 6922,
-          "wasmLoads": 42225,
-          "wasmStores": 32236,
           "actorInsertion": {
             "entries": 1,
             "calls": 457,
             "loads": 2152,
             "stores": 2011
-          }
+          },
+          "wasmLoads": 42225,
+          "wasmStores": 32236
         },
         {
           "priorCommands": 128,
@@ -330,14 +306,14 @@
           "reopenedRecords": 1298,
           "nativeTraceComplete": true,
           "wasmCalls": 6844,
-          "wasmLoads": 48823,
-          "wasmStores": 36531,
           "actorInsertion": {
             "entries": 1,
             "calls": 498,
             "loads": 9442,
             "stores": 6729
-          }
+          },
+          "wasmLoads": 48823,
+          "wasmStores": 36531
         }
       ]
     },
@@ -365,13 +341,9 @@
           "reopenedRecords": 58,
           "nativeTraceComplete": true,
           "wasmCalls": 6484,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 20,
-            "loads": 0,
-            "stores": 0
+            "calls": 20
           }
         },
         {
@@ -391,13 +363,9 @@
           "reopenedRecords": 1298,
           "nativeTraceComplete": true,
           "wasmCalls": 6412,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 68,
-            "loads": 0,
-            "stores": 0
+            "calls": 68
           }
         }
       ]
@@ -426,13 +394,9 @@
           "reopenedRecords": 46,
           "nativeTraceComplete": true,
           "wasmCalls": 6041,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 0,
-            "calls": 0,
-            "loads": 0,
-            "stores": 0
+            "calls": 0
           }
         },
         {
@@ -452,13 +416,9 @@
           "reopenedRecords": 242,
           "nativeTraceComplete": true,
           "wasmCalls": 6214,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 0,
-            "calls": 0,
-            "loads": 0,
-            "stores": 0
+            "calls": 0
           }
         },
         {
@@ -478,13 +438,9 @@
           "reopenedRecords": 914,
           "nativeTraceComplete": true,
           "wasmCalls": 6185,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 0,
-            "calls": 0,
-            "loads": 0,
-            "stores": 0
+            "calls": 0
           }
         }
       ]
@@ -513,14 +469,14 @@
           "reopenedRecords": 46,
           "nativeTraceComplete": true,
           "wasmCalls": 6041,
-          "wasmLoads": 37464,
-          "wasmStores": 27897,
           "actorInsertion": {
             "entries": 0,
             "calls": 0,
             "loads": 0,
             "stores": 0
-          }
+          },
+          "wasmLoads": 37464,
+          "wasmStores": 27897
         },
         {
           "priorCommands": 128,
@@ -539,14 +495,14 @@
           "reopenedRecords": 914,
           "nativeTraceComplete": true,
           "wasmCalls": 6185,
-          "wasmLoads": 38628,
-          "wasmStores": 28725,
           "actorInsertion": {
             "entries": 0,
             "calls": 0,
             "loads": 0,
             "stores": 0
-          }
+          },
+          "wasmLoads": 38628,
+          "wasmStores": 28725
         }
       ]
     },
@@ -574,13 +530,9 @@
           "reopenedRecords": 46,
           "nativeTraceComplete": true,
           "wasmCalls": 6532,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 454,
-            "loads": 0,
-            "stores": 0
+            "calls": 454
           }
         },
         {
@@ -600,13 +552,9 @@
           "reopenedRecords": 242,
           "nativeTraceComplete": true,
           "wasmCalls": 6732,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 471,
-            "loads": 0,
-            "stores": 0
+            "calls": 471
           }
         },
         {
@@ -626,13 +574,9 @@
           "reopenedRecords": 914,
           "nativeTraceComplete": true,
           "wasmCalls": 6729,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 512,
-            "loads": 0,
-            "stores": 0
+            "calls": 512
           }
         }
       ]
@@ -661,14 +605,14 @@
           "reopenedRecords": 46,
           "nativeTraceComplete": true,
           "wasmCalls": 6532,
-          "wasmLoads": 39510,
-          "wasmStores": 30078,
           "actorInsertion": {
             "entries": 1,
             "calls": 454,
             "loads": 1904,
             "stores": 1866
-          }
+          },
+          "wasmLoads": 39510,
+          "wasmStores": 30078
         },
         {
           "priorCommands": 128,
@@ -687,14 +631,14 @@
           "reopenedRecords": 914,
           "nativeTraceComplete": true,
           "wasmCalls": 6729,
-          "wasmLoads": 42778,
-          "wasmStores": 32375,
           "actorInsertion": {
             "entries": 1,
             "calls": 512,
             "loads": 4053,
             "stores": 3316
-          }
+          },
+          "wasmLoads": 42778,
+          "wasmStores": 32375
         }
       ]
     },
@@ -722,13 +666,9 @@
           "reopenedRecords": 46,
           "nativeTraceComplete": true,
           "wasmCalls": 6113,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 21,
-            "loads": 0,
-            "stores": 0
+            "calls": 21
           }
         },
         {
@@ -748,13 +688,9 @@
           "reopenedRecords": 914,
           "nativeTraceComplete": true,
           "wasmCalls": 6302,
-          "wasmLoads": 0,
-          "wasmStores": 0,
           "actorInsertion": {
             "entries": 1,
-            "calls": 77,
-            "loads": 0,
-            "stores": 0
+            "calls": 77
           }
         }
       ]
