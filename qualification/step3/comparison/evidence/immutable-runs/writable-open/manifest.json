@@ -394,6 +394,12 @@
       "bytes": 1824,
       "sha256": "4c28fb4cd2962bc7a1e1950ed1dbc8d1f4de794edffb3e98678ee2f42a7ea764",
       "encoding": "identity"
+    },
+    "preflight/attributed-native-replay.log": {
+      "file": "raw/preflight/attributed-native-replay.log",
+      "bytes": 308,
+      "sha256": "ce0463a5420183c1738648c46309b77637e851a5ea1b7ff2a3ec8c8205b1e8c2",
+      "encoding": "identity"
     }
   },
   "patches": {

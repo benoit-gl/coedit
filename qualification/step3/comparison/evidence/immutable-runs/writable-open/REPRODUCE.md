@@ -34,7 +34,7 @@ Automerge package to the copy retained with the experiment, including WASM. The 
 lifecycle harness are covered by the original source lists. The original journals retain their execution paths.
 New native actor and record IDs, scheduling, timings and encoded sizes can differ on rerun.
 
-Recompute the summaries from the original samples without rerunning a workload:
+The archived samples support independent recomputation of the summaries.
 
 ```sh
 python3 "$run/original/summarize.py" "$run/original"
@@ -133,5 +133,7 @@ node --max-old-space-size=2048 attributed-native-control.mjs > "$out/attributed-
 ```
 
 The [original blocking trace](raw/preflight/blocking.jsonl) covers 4, 32 and 128 unrelated prior commands.
-The native-text control is a standalone attributed sequence. The integrated comparison above additionally exercises
-ownership, liveness, command metadata and the editor carrier API.
+The standalone native-text [reproduction log](raw/preflight/attributed-native-replay.log) was captured while assembling
+this archive. It verified 5,000 messages and eight historical views and saved 26,918 bytes. The two native branches
+retained the expected Origins after merge. The integrated comparison additionally exercises ownership, liveness,
+command metadata and the editor carrier API.

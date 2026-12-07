@@ -29,8 +29,8 @@ trials per order. The table uses the six uninstrumented observations per candida
 | 128 unrelated Blocks | Native text + Origin |              76.3 ms |          1.058 ms |         18,845 |
 
 Native text was faster and smaller. A one-character edit copied the Block liveness, InlineContent liveness and
-payload maps. Each copy grew from 5 to 33 to 129 keys. A 16-bucket layout reduced a leaf to 17 keys on spread IDs;
-valid concentrated IDs restored three 129-key leaf copies. The message carrier copied only its eight-key root
+payload maps. Each copy grew from 5 to 33 to 129 keys. A 16-bucket layout reduced a leaf to 17 keys on spread IDs.
+Valid concentrated IDs restored three 129-key leaf copies. The message carrier copied only its eight-key root
 among the observed objects, including on all six mounted fixtures. This motivated advancing it under the ordinary
 edit locality criterion. Five paired WASM call traces observed one actor insertion during registration and zero during
 the following first edit. These are selected call and JS copy observations. Native memory operations were outside
@@ -128,7 +128,7 @@ Sizes below include the seed where applicable. All three recovery paths matched 
 | Seed plus 50 incremental chunks              |                     21,783,560 |
 | Seed plus all 50 full saves                  |                    145,042,577 |
 
-One native decode of the latest save took 269 ms. Producing it took 371 ms. These are isolated native operations;
+One native decode of the latest save took 269 ms. Producing it took 371 ms. These timings cover native operations.
 Coedit semantic recovery and a portable container or validation index would add work and bytes. The independently
 generated lifecycle file also contains following warm edits. On this fixture, repeated full saves duplicate retained
 history, and the full encoding compresses better than a long chain of incremental chunks.
@@ -147,5 +147,6 @@ authored dependencies. A fork may predate the latest local checkpoint. Keep a fu
 older forks and historical materialization. Etherpad uses an attributed-text key revision every 100 changes.
 Automerge Repo compacts stored chunks according to their byte size. Both suggest measuring recovery latency and
 bytes before selecting an interval or adding another delta encoding. No cadence or portable format is selected here.
-[Etherpad key revisions](https://github.com/ether/etherpad/blob/develop/src/node/db/Pad.ts#L490-L504) ·
-[Automerge Repo compaction](https://github.com/automerge/automerge-repo/blob/main/packages/automerge-repo/src/storage/StorageSubsystem.ts#L405-L427)
+[Etherpad key revisions](https://github.com/ether/etherpad/blob/2493b1decd759f9ee4f280795c8147789d7ef0cf/src/node/db/Pad.ts#L490-L504)
+
+[Automerge Repo compaction](https://github.com/automerge/automerge-repo/blob/18ba97347f738e07bf987f2020303e87904bc563/packages/automerge-repo/src/storage/StorageSubsystem.ts#L405-L427)
