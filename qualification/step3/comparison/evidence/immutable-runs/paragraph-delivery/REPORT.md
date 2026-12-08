@@ -42,9 +42,9 @@ right Block visible even when the cold reader delivers Bob's edit to the left. A
 boundary produces an unsupported result. The interior cases provide no evidence for selecting a boundary affinity.
 
 This is a read-only, full-history materialization experiment. It does not supply an ordinary writable index for the
-merged result. The next experiment is to make a following ordinary edit at the delivered insertion and check that
-its authored anchor, Origin and liveness survive the next exchange and reopen. Preserve independent live tokens and
-the ordinary-delete control. Checkpoint recovery, mounted-editor delivery and ordinary-edit eligibility remain open.
+merged result. The [writable continuation experiment](WRITABLE_CONTINUATION.md) tested a following ordinary edit
+at the delivered insertion. Both layouts preserved the two effects but placed them in different live paragraphs.
+Checkpoint recovery, mounted-editor delivery and ordinary-edit eligibility remain open.
 
 ## Reproduce the observations
 
