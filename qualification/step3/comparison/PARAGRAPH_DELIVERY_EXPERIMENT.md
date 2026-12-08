@@ -45,6 +45,34 @@ changed historical Version fails this stage even if peers converge. Stop and rec
 before scaling the workload. The interior gap leaves exact-boundary affinity and general continuing-identity policy
 open for their owning decisions.
 
+### Writable continuation at the authored Version
+
+The [first writable experiment](evidence/immutable-runs/paragraph-delivery/WRITABLE_CONTINUATION.md) reproduced
+a failure on both devices. Keep its journals as the baseline. Exercise the
+[versioned run design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writable-insertion-after-a-paragraph-join) with
+the same real ordinary-edit entry points. Run the trie and writable-open change-message layouts with each of the
+two native actor ID orderings. Keep the four concurrent cases separate from the serialized positive controls.
+
+1. Alice joins the paragraphs while Bob inserts `!` offline in the right paragraph. Freeze both packets, then
+   exchange them in both directions. Both writable snapshots and ordinary text reads must expose one left
+   paragraph, `blue gr!een`. Check that the right Block is retired and its InlineContent cannot be edited.
+2. Record Alice's exact post-exchange base V and the revision from her ordinary read. Use that read to locate
+   the gap after Bob's `!` and insert `?` there. Inspect the saved command for V, the left destination, Bob's
+   exact original run and source-end offset 1. Check that Alice's two liveness contributions target the surviving
+   Block and InlineContent. Her ordinary readback must already show `blue gr!?een`.
+3. Freeze Alice's successor and Bob's independently merged state. Exchange both packets, deliver each again,
+   then reopen each device from its own bytes. After each step check both writable documents against the same
+   fixture expectation: one placed left paragraph containing `blue gr!?een`, the original Bob Origin on `!`,
+   Alice's on `?`, and seed attribution elsewhere. The right Block is non-live with no placement, visible owner
+   or payload. Compare the exact five original effect IDs and both run identities.
+4. From each final encoding, materialize the common base, each private branch, and both first-exchange frontiers.
+   Require their own original text, liveness, Origins and effects. Include a rejection control that changes the
+   predecessor to a run visible elsewhere but absent at the specified gap in V. Reject it before publishing
+   any change. Keep the existing ordinary delete/edit and independent-liveness controls.
+
+Score a case as passing only when both reopened writers meet every assertion. Record the four outcomes and the
+serialized controls separately before advancing to the recovery and mounted-editor experiments.
+
 ## 2. Compare recovery with full replay
 
 For a candidate that delivers the edit correctly, compare direct replay from the common seed with recovery from a
