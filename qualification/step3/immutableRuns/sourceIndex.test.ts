@@ -75,6 +75,43 @@ const text = (index: ImmutableRunSourceIndex): string =>
     .join("");
 
 describe("immutable source-unit weighted AVL index", () => {
+  it("anchors to a routed unit while keeping erasures and counters generation-local", () => {
+    const base = initial("ab");
+    const routed = {
+      ...base.runs[0]!,
+      run: ref(3),
+      source: "!",
+      counter: 12n,
+      routed: true as const,
+    };
+    const unit = {
+      run: routed.run,
+      offset: 0,
+      text: "!",
+      origin,
+      visible: true,
+    };
+    const units = [base.sourceUnits[0]!, unit, base.sourceUnits[1]!];
+    const index = new ImmutableRunSourceIndex({
+      ...base,
+      runs: [...base.runs, routed],
+      text: "a!b",
+      units,
+      sourceUnits: units,
+    });
+    const successor = next(index, 4, 2, "?");
+    expect(successor.counter).toBe(2n);
+    expect(successor.anchor).toEqual({ run: routed.run, sourceEndOffset: 1 });
+    expect(index.isRoutedRun(routed.run)).toBe(true);
+    index.stage((preview) => preview.insert(2, successor)).commit();
+    expect(index.isRoutedRun(successor.run)).toBe(false);
+    expect(() => index.stage((preview) => preview.erase(1, 3, 3n))).toThrow(
+      /routed run/,
+    );
+    expect(text(index)).toBe("a!?b");
+    expect(index.maximumCounter).toBe(2n);
+  });
+
   it("prepares, reverts and adopts exact source edits without changing neighbour positions", () => {
     const index = new ImmutableRunSourceIndex(initial());
     const before = index.createPosition(1, "before"),

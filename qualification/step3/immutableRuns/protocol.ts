@@ -1,11 +1,23 @@
 import {
+  resolveImmutableRunJoinRoute,
+  type ImmutableRunJoinRoute,
+} from "./joinRoute.js";
+import {
   decodeRecordKeyV1,
   type CanonicalRecordEntry,
   type CanonicalRecordV1,
+  type EntityScope,
+  type ObservedInterval,
   type RecordRef,
 } from "./record.js";
 
 type Origin = readonly [kind: string, id: string];
+
+interface RouteCandidate {
+  readonly transition: RootNode;
+  readonly insertion: RootNode;
+  route?: ImmutableRunJoinRoute | null;
+}
 
 interface RootNode {
   readonly entry: CanonicalRecordEntry;
@@ -63,6 +75,8 @@ interface RunFact {
   readonly generationKey: string;
   readonly counter: bigint;
   readonly replica: string;
+  readonly orderingRank: bigint;
+  readonly routed: boolean;
   readonly anchor: readonly [RecordRef, number] | null;
   readonly source: string;
   readonly origin: Origin;
@@ -107,6 +121,8 @@ export interface ImmutableRunObservedIntervalV1 {
 
 /** One reached immutable authored run, including source hidden by erasures. */
 export interface ImmutableRunReachedRunV1 {
+  /** True only for an original run routed into this destination at the chosen root. */
+  readonly routed?: true;
   /** Exact committed run Ref. */
   readonly run: RecordRef;
   /** Start sentinel or exact preceding source-unit boundary. */
@@ -194,6 +210,14 @@ export class ImmutableRunProtocolV1 {
   readonly #genesis: CanonicalRecordEntry;
   readonly #runSourceUnits: number;
   readonly #maximalRoots: readonly RecordRef[];
+  readonly #joinCandidates: RouteCandidate[] = [];
+  readonly #routesAtRoot = new Map<
+    string,
+    {
+      routes: readonly ImmutableRunJoinRoute[];
+      tokenScopes: ReadonlyMap<string, EntityScope>;
+    }
+  >();
 
   private constructor(
     entries: readonly CanonicalRecordEntry[],
@@ -298,6 +322,9 @@ export class ImmutableRunProtocolV1 {
         fail("Command member Ref names a root record.");
 
     this.#validateRootGraph();
+    if (settings[1] === 2) this.#indexConcurrentJoins();
+    else if ([...byRef.values()].some((entry) => entry.record[1] === 2))
+      fail("Version 2 runs require a version 2 bootstrap.");
     this.#validateCommandsInCausalOrder(sourceValidation);
 
     const parentKeys = new Set<string>();
@@ -309,6 +336,11 @@ export class ImmutableRunProtocolV1 {
         .map((root) => root.entry.ref)
         .sort(compareRefs),
     );
+    // A final readiness join may have no successor to trigger source validation.
+    // Refuse ambiguous lineage before that root can be adopted by a receiver.
+    if (this.#joinCandidates.length) {
+      for (const root of this.#maximalRoots) this.routesAt(root);
+    }
   }
 
   /** Validate cold graph/source invariants and build their reference model. */
@@ -386,7 +418,100 @@ export class ImmutableRunProtocolV1 {
     const closure = this.#closureKeys(rootEntry);
     if (!closure.has(refKey(generationEntry.ref)))
       fail("Generation is outside the requested root closure.");
-    return this.#project(closure, generationEntry);
+    return this.#project(closure, generationEntry, this.routesAt(root));
+  }
+
+  #indexConcurrentJoins(): void {
+    const siblings = new Map<string, RootNode[]>();
+    for (const node of this.#rootOrder) {
+      if (node.entry.record[10][0] !== "apply") continue;
+      const base = refKey(node.parents[0]!.ref);
+      const others = siblings.get(base);
+      if (others) others.push(node);
+      else siblings.set(base, [node]);
+    }
+    for (const group of siblings.values()) {
+      if (group.length < 2) continue;
+      for (const transition of group) {
+        if (
+          !transition.members.some(
+            (member) =>
+              member.record[3] === "transition-v1" &&
+              member.record[10][1] === "merge",
+          )
+        )
+          continue;
+        for (const insertion of group) {
+          if (insertion !== transition)
+            this.#joinCandidates.push({ transition, insertion });
+        }
+      }
+    }
+  }
+
+  /** Return the exact run and token transfers visible at this causal root. */
+  public routesAt(root: RecordRef): readonly ImmutableRunJoinRoute[] {
+    if (!this.#joinCandidates.length) return [];
+    const rootKey = refKey(root);
+    const cached = this.#routesAtRoot.get(rootKey);
+    if (cached) return cached.routes;
+    const closure = this.#closureKeys(this.#resolveRoot(root, this.#entries));
+    const result: ImmutableRunJoinRoute[] = [];
+    for (const pair of this.#joinCandidates) {
+      if (
+        !closure.has(refKey(pair.transition.entry.ref)) ||
+        !closure.has(refKey(pair.insertion.entry.ref))
+      )
+        continue;
+      if (pair.route === undefined) {
+        pair.route =
+          resolveImmutableRunJoinRoute(
+            pair.transition,
+            pair.insertion,
+            (base, generation) => this.projectGeneration(base, generation),
+          ) ?? null;
+      }
+      if (!pair.route) continue;
+      if (result.some((prior) => samePair(prior.run, pair.route!.run)))
+        fail("Concurrent insertion has ambiguous paragraph join lineage.");
+      result.push(pair.route);
+    }
+    const tokenScopes = new Map<string, EntityScope>();
+    for (const route of result) {
+      tokenScopes.set(
+        refKey(route.blockToken),
+        pair("block", route.destination[0]),
+      );
+      tokenScopes.set(
+        refKey(route.inlineToken),
+        pair("inline", route.destination[1]),
+      );
+    }
+    this.#routesAtRoot.set(rootKey, {
+      routes: Object.freeze(result),
+      tokenScopes,
+    });
+    return result;
+  }
+
+  /** Resolve a live token's owner at this Version, preserving its original committed Ref. */
+  public effectiveTokenScope(
+    root: RecordRef,
+    entry: CanonicalRecordEntry,
+  ): EntityScope {
+    const scope = entry.record[4];
+    if (
+      entry.record[3] !== "live" ||
+      !(scope[0] === "block" || scope[0] === "inline")
+    )
+      fail("Expected an entity live token.");
+    if (!this.#joinCandidates.length) return scope;
+    const rootKey = refKey(root);
+    if (!this.#routesAtRoot.has(rootKey)) this.routesAt(root);
+    return (
+      this.#routesAtRoot.get(rootKey)!.tokenScopes.get(refKey(entry.ref)) ??
+      scope
+    );
   }
 
   /** Return observed-token liveness for one entity at a causal root. */
@@ -404,7 +529,8 @@ export class ImmutableRunProtocolV1 {
       if (
         (record[3] === "live" || record[3] === "retire") &&
         record[4][0] === kind &&
-        record[4][1] === entityUuid
+        (record[3] === "retire" ||
+          this.effectiveTokenScope(root, entry)[1] === entityUuid)
       ) {
         if (record[3] === "live") live.add(key);
         else {
@@ -704,14 +830,32 @@ export class ImmutableRunProtocolV1 {
     const ownSource = string(body[1], "Run source");
     if (ownSource.length === 0 || ownSource.length > this.#runSourceUnits)
       fail("Run source exceeds the bootstrap run-source setting.");
-    if (body[0] === null) return;
+    if (body[0] === null) {
+      if (entry.record[1] === 2)
+        fail("Version 2 run must name a routed predecessor.");
+      return;
+    }
     const anchor = tuple(body[0], 2, "Run anchor");
     const target = this.#resolveExact(anchor[0], this.#entries);
     if (target.record[3] !== "run") fail("Run anchor does not name a run.");
-    if (
-      sourceGenerationKey(target.record) !== sourceGenerationKey(entry.record)
-    )
-      fail("Run anchor crosses text generations.");
+    const sameGeneration =
+      sourceGenerationKey(target.record) === sourceGenerationKey(entry.record);
+    if (entry.record[1] === 2) {
+      const scope = entry.record[4];
+      if (
+        sameGeneration ||
+        scope[0] !== "text" ||
+        !this.routesAt(entry.record[6]![0]).some(
+          (route) =>
+            samePair(route.run, target.ref) &&
+            route.destination[1] === scope[1] &&
+            route.destination[2][0] === scope[2],
+        )
+      )
+        fail(
+          "Version 2 run lacks the original predecessor routed into its destination at the authored base.",
+        );
+    } else if (!sameGeneration) fail("Run anchor crosses text generations.");
     if (!this.#sourceAvailable(target, baseClosure, priorByGeneration))
       fail("Run anchor is not available in the exact source base.");
     const source = string(
@@ -751,9 +895,11 @@ export class ImmutableRunProtocolV1 {
       if (generation === undefined)
         fail("Observed intervals lack their generation source.");
       visible = new Set(
-        this.#project(available, generation).units.map((unit) =>
-          unitKey(refKey(unit.run), unit.offset),
-        ),
+        this.#project(
+          available,
+          generation,
+          this.routesAt(entry.record[6]![0]),
+        ).units.map((unit) => unitKey(refKey(unit.run), unit.offset)),
       );
     } else if (!summary.generations.has(sourceGenerationKey(entry.record))) {
       fail("Observed intervals lack their generation source.");
@@ -860,29 +1006,53 @@ export class ImmutableRunProtocolV1 {
   #project(
     closure: SourceClosure,
     generation: CanonicalRecordEntry,
+    routes: readonly ImmutableRunJoinRoute[],
   ): ImmutableRunGenerationProjectionV1 {
     const generationKey = sourceGenerationKey(generation.record);
     const runs: RunFact[] = [];
     const erases: EraseFact[] = [];
     let maximumCounter = 0n;
+    const inbound = new Map(
+      routes
+        .filter((route) => samePair(route.destination[2], generation.ref))
+        .map((route) => [refKey(route.run), route]),
+    );
+    const inboundSources = new Set(
+      [...inbound.values()].map(
+        (route) => `${route.source[1]}:${route.source[2][0]}`,
+      ),
+    );
+    const outbound = new Set(
+      routes
+        .filter((route) => samePair(route.source[2], generation.ref))
+        .map((route) => refKey(route.run)),
+    );
     for (const key of closure) {
       const entry = this.#entries.get(key)!;
       const record = entry.record;
+      const routed = inbound.get(key);
+      if (!(
+        record[3] === "generation" ||
+        record[3] === "run" ||
+        record[3] === "erase"
+      ))
+        continue;
+      const local = sourceGenerationKey(record) === generationKey;
       if (
+        !local &&
+        !routed &&
         !(
-          record[3] === "generation" ||
-          record[3] === "run" ||
-          record[3] === "erase"
-        ) ||
-        sourceGenerationKey(record) !== generationKey
+          record[3] === "erase" &&
+          inboundSources.has(sourceGenerationKey(record))
+        )
       )
         continue;
       const clock = record[5]!;
       const counter = BigInt(clock[0]);
-      if (counter > maximumCounter) maximumCounter = counter;
+      if (local && counter > maximumCounter) maximumCounter = counter;
       if (record[3] === "run") {
         const body = tuple(record[10], 3, "Run body");
-        const rawAnchor = body[0];
+        const rawAnchor = routed?.anchor ?? body[0];
         const anchor =
           rawAnchor === null
             ? null
@@ -898,6 +1068,12 @@ export class ImmutableRunProtocolV1 {
           entry,
           generationKey,
           counter,
+          // At the mapped gap the routed unit precedes the observed continuation.
+          // A later destination insertion at that gap must still precede it.
+          orderingRank: routed
+            ? routed.transitionMaximum * 2n + 1n
+            : counter * 2n,
+          routed: routed !== undefined,
           replica: clock[1],
           anchor,
           source: string(body[1], "Run source"),
@@ -908,20 +1084,17 @@ export class ImmutableRunProtocolV1 {
         });
       } else if (record[3] === "erase") {
         const body = tuple(record[10], 1, "Erase body");
-        erases.push({
-          entry,
-          generationKey,
-          intervals: tuple(body[0], undefined, "Observed intervals").map(
-            (candidate) => {
-              const interval = tuple(candidate, 3, "Observed interval");
-              return Object.freeze([
-                recordRef(interval[0], "Interval run Ref"),
-                integer(interval[1], "Interval start"),
-                integer(interval[2], "Interval end"),
-              ]);
-            },
-          ),
-        });
+        const intervals = tuple(body[0], undefined, "Observed intervals")
+          .map<ObservedInterval>((candidate) => {
+            const interval = tuple(candidate, 3, "Observed interval");
+            return Object.freeze([
+              recordRef(interval[0], "Interval run Ref"),
+              integer(interval[1], "Interval start"),
+              integer(interval[2], "Interval end"),
+            ]);
+          })
+          .filter(([run]) => local || inbound.has(refKey(run)));
+        if (intervals.length) erases.push({ entry, generationKey, intervals });
       }
     }
     const erased = new Set<string>();
@@ -979,7 +1152,8 @@ export class ImmutableRunProtocolV1 {
             kind: unit.run.origin[0],
             id: unit.run.origin[1],
           }),
-          visible: !erased.has(key),
+          visible:
+            !outbound.has(refKey(unit.run.entry.ref)) && !erased.has(key),
         }),
       );
     }
@@ -1008,6 +1182,7 @@ export class ImmutableRunProtocolV1 {
           .map((run): ImmutableRunReachedRunV1 =>
             Object.freeze({
               run: run.entry.ref,
+              ...(run.routed ? { routed: true as const } : {}),
               anchor:
                 run.anchor === null
                   ? null
@@ -1103,6 +1278,8 @@ function requiredEffect(record: CanonicalRecordV1): readonly [string, string] {
 }
 
 function compareUnitsByRank(left: SourceUnit, right: SourceUnit): number {
+  if (left.run.orderingRank !== right.run.orderingRank)
+    return left.run.orderingRank > right.run.orderingRank ? -1 : 1;
   if (left.run.counter !== right.run.counter)
     return left.run.counter > right.run.counter ? -1 : 1;
   const replica = compareStrings(right.run.replica, left.run.replica);

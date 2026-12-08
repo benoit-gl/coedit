@@ -34,6 +34,8 @@ first-edit rejection. The [writable-open archive](evidence/immutable-runs/writab
 matched native-text alternative, completed lifecycle and browser runs, split/join failures and checkpoint probes.
 The [paragraph delivery experiment](evidence/immutable-runs/paragraph-delivery/REPORT.md) records split and join
 results for the cold projection and the writable carrier.
+The [versioned writable join](evidence/immutable-runs/paragraph-delivery/VERSIONED_CONTINUATION.md) follows a
+second insertion at the reconciled gap through another exchange and reopen on both devices.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

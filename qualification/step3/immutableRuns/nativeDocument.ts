@@ -179,7 +179,10 @@ export class AutomergeImmutableRunDocument {
   private constructor(private document: A.Doc<NativeState>) {}
 
   /** Creates one lineage with its genesis record in the native bootstrap change. */
-  public static create(rootId: BlockId): AutomergeImmutableRunDocument {
+  public static create(
+    rootId: BlockId,
+    versionedParagraphJoins = false,
+  ): AutomergeImmutableRunDocument {
     parseBlockId(rootId);
     const lineage = crypto.randomUUID();
     const genesisId = crypto.randomUUID();
@@ -197,7 +200,7 @@ export class AutomergeImmutableRunDocument {
       [
         "genesis",
         rootId,
-        ["settings", 1, RUN_SOURCE_UNITS],
+        ["settings", versionedParagraphJoins ? 2 : 1, RUN_SOURCE_UNITS],
         encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
       ],
     ]);
@@ -840,7 +843,8 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
       if (record[4][0] === "block") blockIds.add(record[4][1]);
       if (record[4][0] === "inline") inlineIds.add(record[4][1]);
       if (record[3] === "live") {
-        const key = `${record[4][0]}:${record[4][1]}`;
+        const [kind, id] = this.protocol.effectiveTokenScope(root, entry);
+        const key = `${kind}:${id}`;
         const current = lives.get(key);
         if (current === undefined) lives.set(key, [entry.ref]);
         else current.push(entry.ref);

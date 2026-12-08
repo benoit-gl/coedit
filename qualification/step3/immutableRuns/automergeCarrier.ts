@@ -632,6 +632,19 @@ class AutomergeImmutableRunCarrier<
   }
 
   private publishPrepared(command: PreparedImmutableRunCommandV1): void {
+    // A carried insertion can support the destination's liveness while its
+    // immutable tokens still name their original owner. A v1 retirement
+    // cannot encode that cross-scope observation.
+    for (const { record } of command.entries) {
+      if (record[3] !== "retire" || !Array.isArray(record[10][0])) continue;
+      for (const token of record[10][0]) {
+        const original = this.entries.get(encodeRefValue(token));
+        if (original && original.record[4][1] !== record[4][1])
+          throw new TypeError(
+            "Cannot retire a routed token in a different entity scope.",
+          );
+      }
+    }
     try {
       this.native.publish(command);
     } catch (error) {
@@ -1106,6 +1119,8 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
   options: IntegratedCarrierQualificationOptions & {
     /** Native writer identity for reproducible peer-ordering experiments. */
     readonly openActor?: string;
+    /** Create a lineage that supports writable insertions across a paragraph join. */
+    readonly versionedParagraphJoins?: boolean;
   } = {},
 ): IntegratedDocumentCarrierFactory<Position> {
   return Object.freeze({
@@ -1114,7 +1129,10 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
     positionOrdering,
     create: (rootId: BlockId) =>
       new AutomergeImmutableRunCarrier(
-        AutomergeImmutableRunDocument.create(rootId),
+        AutomergeImmutableRunDocument.create(
+          rootId,
+          options.versionedParagraphJoins,
+        ),
         positionCodec,
         options,
       ),

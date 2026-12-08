@@ -45,6 +45,8 @@ function inspectCommit(activation) {
     manifest: manifest.ref,
     authoredBase: authored.semanticRoot,
     run: alice.ref,
+    version: alice.record[1],
+    runBase: alice.record[6][0],
     scope: alice.record[4],
     text,
     origin,
@@ -68,10 +70,12 @@ function ordinaryRead(carrier, inline) {
   };
 }
 
-// The coordinate comes from the previous cold experiment. Keep the intended destination distinct from the
-// original-source diagnostic so a write into the consumed paragraph can never qualify as a destination write.
+// The legacy experiment takes its cursor from a cold projection. The versioned experiment takes both
+// the cursor and its revision from the same ordinary writable read.
 export function runWritableContinuation({
   factory,
+  versioned,
+  rejectionControl,
   pair,
   join,
   insert,
@@ -100,6 +104,26 @@ export function runWritableContinuation({
     const snapshot = carrier.snapshot(),
       activation = activate(bytes);
     const native = describe(snapshot, effects);
+    const result = {
+      native: materialId(native),
+      root: activation.root,
+      rightRetired:
+        snapshot.blockLiveness.get(right.blockId) === false &&
+        !snapshot.placements.has(right.blockId) &&
+        !snapshot.inlineContentOwners.has(right.inlineContentId) &&
+        !snapshot.payloads.has(right.inlineContentId),
+    };
+    if (versioned) {
+      for (const scope of [left, right]) {
+        const text = ordinaryRead(carrier, scope.inlineContentId)?.text;
+        assert.equal(
+          text,
+          snapshot.payloads.get(scope.inlineContentId)?.text,
+          "ordinary read agrees with the writable snapshot",
+        );
+      }
+      return result;
+    }
     let cold;
     try {
       cold = {
@@ -115,16 +139,7 @@ export function runWritableContinuation({
         throw error;
       cold = { unsupported: error.message };
     }
-    return {
-      native: materialId(native),
-      cold,
-      root: activation.root,
-      rightRetired:
-        snapshot.blockLiveness.get(right.blockId) === false &&
-        !snapshot.placements.has(right.blockId) &&
-        !snapshot.inlineContentOwners.has(right.inlineContentId) &&
-        !snapshot.payloads.has(right.inlineContentId),
-    };
+    return { ...result, cold };
   }
 
   const wantedBefore = materialId(beforeWant),
@@ -132,7 +147,10 @@ export function runWritableContinuation({
   const outcomes = [];
   let sourceControls = 0;
   for (const [aliceActor, bobActor] of [actors, [...actors].reverse()]) {
-    for (const arm of ["destination", "original-source", "serial-control"]) {
+    const arms = versioned
+      ? ["destination", "serial-control"]
+      : ["destination", "original-source", "serial-control"];
+    for (const arm of arms) {
       const alice = factory(aliceActor).load(pair);
       join(alice);
       const joinBytes = alice.encode();
@@ -157,18 +175,53 @@ export function runWritableContinuation({
       const before = authors.map((c, i) => observe(c, packetsBefore[i]));
       for (const result of before)
         assert.equal(
-          result.cold.material,
+          versioned ? result.native : result.cold.material,
           wantedBefore,
           "delivered edit before continuing",
         );
       const target = arm === "original-source" ? right : left;
-      const coldBefore = projectParagraphDelivery(
-        activate(packetsBefore[0]),
-        alice.snapshot(),
-      );
-      const displayed = coldBefore.payloads.get(destination).text;
-      assert.equal(displayed, "blue gr!een");
+      if (versioned && !serial)
+        assert.notDeepEqual(
+          before[0].root,
+          before[1].root,
+          "independently merged readiness roots",
+        );
       const nativeTarget = ordinaryRead(alice, target.inlineContentId);
+      if (versioned) {
+        assert.throws(
+          () =>
+            alice.applyOrdinaryChange(
+              {
+                context: {
+                  actorId: "alice",
+                  effectId: "retired-target-control",
+                },
+                payloads: [
+                  {
+                    kind: "insert-text",
+                    inlineContentId: right.inlineContentId,
+                    offset: 0,
+                    text: "x",
+                    origin: { kind: "human", id: "alice" },
+                  },
+                ],
+              },
+              nativeTarget.revision,
+            ),
+          /live/i,
+        );
+        assert.deepEqual(
+          frontier(alice.encode()).heads,
+          frontier(packetsBefore[0]).heads,
+        );
+      }
+      const displayed = versioned
+        ? nativeTarget?.text
+        : projectParagraphDelivery(
+            activate(packetsBefore[0]),
+            alice.snapshot(),
+          ).payloads.get(destination).text;
+      assert.equal(displayed, "blue gr!een");
       if (
         arm === "original-source" &&
         !nativeTarget &&
@@ -209,6 +262,15 @@ export function runWritableContinuation({
         "original Bob run survives the write",
       );
       assert.deepEqual(commit.authoredBase, before[0].root);
+      assert.deepEqual(commit.runBase, before[0].root);
+      if (versioned) {
+        assert.equal(commit.version, serial ? 1 : 2);
+        assert.equal(commit.anchorsBob, true);
+        assert.equal(
+          commit.bobScope[1],
+          serial ? destination : right.inlineContentId,
+        );
+      }
       assert.equal(commit.scope[1], target.inlineContentId);
       assert.deepEqual(commit.lives, [
         ["block", target.blockId],
@@ -224,6 +286,7 @@ export function runWritableContinuation({
         bobActor,
         wantedBefore,
         wantedAfter,
+        commonBase: frontier(pair),
         originalPackets: [frontier(joinBytes), frontier(bobBytes)],
         frontiersBefore: packetsBefore.map(frontier),
         before,
@@ -237,6 +300,13 @@ export function runWritableContinuation({
         phases: [],
       };
 
+      if (versioned && !serial)
+        caseResult.rejectionControl = rejectionControl({
+          aliceBase: packetsBefore[0],
+          bobBase: packetsBefore[1],
+          written,
+          commit,
+        });
       // A real second bilateral exchange. Bob merges Alice's successor; Alice receives Bob's independently
       // merged frontier. Duplicate delivery reuses the same two packets.
       const received = [packetsBefore[1], written];
@@ -260,8 +330,38 @@ export function runWritableContinuation({
             const extracted = historical(bytes, point.heads);
             const old = observe(factory().load(extracted), extracted);
             assert.deepEqual(old, before[i], "retained pre-successor frontier");
-            return old.cold.material;
+            return versioned ? old.native : old.cold.material;
           });
+          if (versioned && phase === "reopen") {
+            const seedEffects = ["alice/seed", "alice/split"];
+            const branches = [
+              [pair, expected(["blue ", "green"], seedEffects, true)],
+              [
+                joinBytes,
+                expected(["blue green"], [...seedEffects, "alice/join"], false),
+              ],
+              [
+                bobBytes,
+                serial
+                  ? beforeWant
+                  : expected(
+                      ["blue ", "gr!een"],
+                      [...seedEffects, "bob/offline-insert"],
+                      true,
+                    ),
+              ],
+            ];
+            for (const [packet, want] of branches) {
+              const extracted = historical(bytes, frontier(packet).heads);
+              const old = observe(factory().load(extracted), extracted);
+              assert.equal(
+                old.native,
+                materialId(want),
+                "retained common base or private branch",
+              );
+              retained.push(old.native);
+            }
+          }
           tips.push({ ...state, retained, sha256: frontier(bytes).sha256 });
         }
         caseResult.phases.push({ phase, tips });
