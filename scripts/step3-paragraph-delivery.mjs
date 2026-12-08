@@ -47,11 +47,13 @@ const server = await createServer({
   logLevel: "silent",
 });
 async function run() {
-  const versioned = process.argv[2] === "--versioned-continuation";
+  const splitContinuation = process.argv[2] === "--writable-split";
+  const versioned =
+    splitContinuation || process.argv[2] === "--versioned-continuation";
   const writable = versioned || process.argv[2] === "--writable-continuation";
   if (process.argv.length !== (writable ? 3 : 2))
     throw new Error(
-      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation | --versioned-continuation]",
+      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation | --versioned-continuation | --writable-split]",
     );
   const {
     createAutomergeImmutableRunCarrierFactory: make,
@@ -219,9 +221,11 @@ async function run() {
     "pnpm-lock.yaml",
   ];
   if (writable) sourceFiles.push("scripts/step3-paragraph-continuation.mjs");
+  if (splitContinuation)
+    sourceFiles.push("scripts/step3-paragraph-split-continuation.mjs");
+  else if (versioned) sourceFiles.push("scripts/step3-paragraph-control.mjs");
   if (versioned)
     sourceFiles.push(
-      "scripts/step3-paragraph-control.mjs",
       "qualification/step3/immutableRuns/record.ts",
       "qualification/step3/immutableRuns/joinRoute.ts",
       "qualification/step3/immutableRuns/sourceIndex.ts",
@@ -273,6 +277,27 @@ async function run() {
     kind: "carrier",
     layout: AutomergeImmutableRunDocument.load(single).layout,
   });
+  if (splitContinuation) {
+    const { runWritableSplit } =
+      await import("./step3-paragraph-split-continuation.mjs");
+    const passed = runWritableSplit({
+      factory,
+      single,
+      split,
+      insert,
+      left,
+      right,
+      actors,
+      describe,
+      expected,
+      frontier,
+      historical,
+      materialId,
+      write,
+    });
+    if (!passed) process.exitCode = 2;
+    return;
+  }
   const divided = factory().load(single);
   split(divided);
   const pair = divided.encode();

@@ -78,3 +78,29 @@ node scripts/step3-paragraph-delivery.mjs > /tmp/paragraph-change-message.jsonl
 The reproduced negative control matched the archived journal byte for byte. Both candidate journals record source and
 lockfile hashes, layout, native frontier hashes and encoded fixture hashes. Fresh immutable record IDs can change
 those fixture hashes on rerun. Node 24.19.0 and Automerge 3.4.1 ran headless on Linux. No timings were scored.
+
+## Writable continuation after splitting a Block
+
+Alice splits `blue green` before `green`. Offline, Bob inserts `!` after the `r` in the original Block.
+After exchanging both packets, both peers must read `"blue "` in the original left Block and `"gr!een"` in
+the new right Block. Alice uses that right paragraph's ordinary text and revision to insert `?` immediately
+after `!`. After a second exchange, duplicate delivery and independent reopen, both Blocks must still be live
+and in the same order, with their original InlineContent owners. The left must read `"blue "` and the right
+`"gr!?een"`. The test checks the effect IDs and each character's Origin along with the text.
+Each peer also reads the common base and both
+private branches from its merged history. After Alice's follow-up, each peer must also recover the two Versions
+from the first exchange, including Bob's `!` and the original Block identities.
+
+On the carrier from PR #66, all four concurrent cases stopped at the first exchange. Both peers read
+`"blue "` and `"green"`, so Alice could not address Bob's `!`. The four serialized controls gave Bob Alice's
+split first and had him insert into the new right Block. All four passed through reopen.
+[Trie results](writable-split-trie.jsonl) · [Change-message results](writable-split-change-message.jsonl)
+
+Run the following in the implementation checkout, then in the
+[reconstructed change-message checkout](VERSIONED_CONTINUATION.md#reproduce-the-four-cases)
+with the same experiment scripts. Each layout runs both native actor orders. The command exits with status 2
+if a case or control misses the expected material and 0 when all four runs in that layout pass.
+
+```sh
+node scripts/step3-paragraph-delivery.mjs --writable-split
+```
