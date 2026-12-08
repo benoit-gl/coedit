@@ -221,8 +221,14 @@ export class AutomergeImmutableRunDocument {
   }
 
   /** Loads bytes, reconciling concurrent readiness roots before cold activation. */
-  public static load(encoded: Uint8Array): AutomergeImmutableRunDocument {
-    const document = A.load<NativeState>(encoded);
+  public static load(
+    encoded: Uint8Array,
+    actor?: string,
+  ): AutomergeImmutableRunDocument {
+    const document = A.load<NativeState>(
+      encoded,
+      actor === undefined ? undefined : { actor },
+    );
     const result = new AutomergeImmutableRunDocument(document);
     if (A.getHeads(document).length > 1) {
       assertHeader(document);
