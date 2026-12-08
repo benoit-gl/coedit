@@ -40,6 +40,8 @@ experiments and final qualification obligations remain open; failures and inconc
    Compare direct replay with a recovered checkpoint on linear history and on forks that predate the checkpoint.
    For a mounted pair, measure time to first editable frame, local feedback during delivery and receipt to visible remote
    edit. Keep paragraph count, text, Origin, effect identity and retained Versions as independent oracles.
+   The [unit 10 experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) gives the two-editor fixtures, passing results
+   and order for the recovery and mounted-editor comparisons.
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.
