@@ -344,7 +344,42 @@ must cover two- and three-way insert/delete/replace, adjacent boundaries, delaye
 duplicate replay, deep nesting and delivery permutations. A missing causal dependency prevents
 activation/publication of that state; the adapter must not guess an anchor or publish a partially resolved
 projection. Same-ID/different-body records, invalid ranks, cross-generation anchors, invalid boundaries and
-cycles fail validation atomically.
+cycles fail validation atomically. The [writable join experiment](#writable-insertion-after-a-paragraph-join)
+specifies a separate versioned run for one proven cross-generation predecessor.
+
+### Writable insertion after a paragraph join
+
+For the unit 10 qualification candidate, resolve the location at the exact Version where the author edited. In the
+[two-editor fixture](PARAGRAPH_DELIVERY_EXPERIMENT.md#writable-continuation-at-the-authored-version), Alice's Version
+V already contains her paragraph join and Bob's concurrent insertion. Its writable left paragraph reads
+`blue gr!een`. The predecessor at offset 8 is Bob's original run at source-end offset 1. His earlier private
+Version still places that run in the right paragraph.
+
+Use a version 2 `run` record for an insertion whose immediate predecessor reached the destination through this
+join. Keep the v1 run fields and body shape. The record's text scope names the destination InlineContent and
+generation. Its Base contains V's exact RootRef and its Anchor contains the original predecessor Ref and source-end
+offset. The canonical commitment includes the record version. Keep this qualification behavior distinguishable at
+bootstrap for each candidate layout so replay of older documents retains their original interpretation. The v1
+record grammar still rejects cross-generation anchors. Readers must reject unsupported formats before activation.
+
+At merge or open, construct the writable source index and the visible structure from the same reconciled Version.
+Resolve Bob's insertion at his own authored base. Trace its two neighboring source units through the paragraph
+join's validated lineage mappings to adjacent units in one live destination generation. Place Bob's exact run at
+that gap. Attribute only the liveness contributions of his routed insertion to the destination. An independent
+live token on the right keeps its normal effect. In the fixture Alice's join retired the other right-hand tokens.
+
+On ordinary insertion, use the index for the revision Alice read. Commit her destination-scoped run, its anchor,
+and the destination's Block and InlineContent liveness in her single command. On receive or reopen, obtain V
+from the command's actual native dependencies and check it against its declared base. In the reconciled view at
+V, the offset from the command must select the specified predecessor in the specified destination. Require a
+unique interior join mapping for the foreign run. A copy, restore, unrelated generation, ambiguous mapping or
+different predecessor at that offset fails validation atomically. Missing dependencies defer activation.
+
+Apply the validated insertion to the receiving document's history, preserving concurrent work on that device.
+Independently created readiness roots can describe the same visible document. The receiver resolves the author's
+exact V even when its own root differs. Retain both original runs and their Origins, and reconstruct membership
+for each historical Version. Cache validated mappings and the destination index at activation or merge so a warm
+keystroke can look up its predecessor without replaying the document.
 
 No structural position allocator is selected or reused as text semantics. An existing allocator's code or
 interface shape may inform a separately reviewed implementation helper, but structural depth, liveness and
