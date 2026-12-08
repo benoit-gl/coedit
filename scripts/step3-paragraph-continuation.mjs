@@ -60,7 +60,7 @@ function inspectCommit(activation) {
   };
 }
 
-function ordinaryRead(carrier, inline) {
+export function ordinaryRead(carrier, inline) {
   const probe = carrier.readOrdinaryTextRange(inline, 0, 0);
   if (!probe) return undefined;
   const range = carrier.readOrdinaryTextRange(inline, 0, probe.length);
