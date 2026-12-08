@@ -4,7 +4,9 @@
  */
 import { createHash } from "node:crypto";
 import { appendFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
+import { getHeapStatistics } from "node:v8";
+import assert from "node:assert/strict";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -22,6 +24,14 @@ const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(opt("--root", resolve(here, ".."))),
   out = opt("--out");
 const layout = readImmutableRunLayout(av);
+const versioned = has("--unit10-versioned");
+const recoveryModule = opt("--unit10-recovery")
+  ? await import("./step3-unit10-lifecycle-recovery.mjs")
+  : null;
+const adapter =
+  recoveryModule && (await recoveryModule.recoveryAt(opt("--unit10-recovery")));
+if (adapter && !versioned)
+  throw Error("Recovery qualification requires --unit10-versioned");
 if (layout !== "trie")
   throw Error(
     `Lifecycle unavailable for ${layout}: this layout has no integrated carrier factory.`,
@@ -261,11 +271,38 @@ function instrument(c, codec) {
   );
   return c;
 }
+// In the versioned lifecycle, flush both boundaries before another carrier is opened.
+const phase = (event, label, extra = {}) => {
+  if (!versioned) return;
+  appendFileSync(
+    out + ".phases.jsonl",
+    JSON.stringify({
+      event,
+      label,
+      elapsedMs: performance.now(),
+      memory: process.memoryUsage(),
+      heapLimitBytes: getHeapStatistics().heap_size_limit,
+      maxRssKiB: process.resourceUsage().maxRSS,
+      ...extra,
+    }) + "\n",
+  );
+};
 const time = (label, fn) => {
     if (active) throw Error("timing while observing");
-    let s = performance.now(),
-      result = fn();
-    return { label, ms: performance.now() - s, result };
+    const tracked =
+      versioned && !["warm-edit", "editor-activation"].includes(label);
+    if (tracked) phase("start", label);
+    const s = performance.now(),
+      result = fn(),
+      ms = performance.now() - s;
+    if (tracked)
+      phase("end", label, {
+        ms,
+        ...(result instanceof Uint8Array
+          ? { encodedBytes: result.byteLength }
+          : {}),
+      });
+    return { label, ms, result };
   },
   observation = (label, fn) => {
     if (active) throw Error("nested observation");
@@ -291,7 +328,7 @@ const server = await createServer({
   root,
   appType: "custom",
   optimizeDeps: { noDiscovery: true, include: [] },
-  server: { middlewareMode: true, hmr: false },
+  server: { middlewareMode: true, hmr: false, ws: false },
   logLevel: "error",
 });
 try {
@@ -333,6 +370,12 @@ try {
     runNote: opt("--note", null),
     configuration: {
       layout,
+      ...(versioned
+        ? {
+            versionedParagraphJoins: true,
+            heapLimitBytes: getHeapStatistics().heap_size_limit,
+          }
+        : {}),
       warmups: WARMUPS,
       samples: SAMPLES,
       cases,
@@ -373,11 +416,17 @@ try {
       target = D.parseInlineContentId(uid(2)),
       codec = { encode: (x) => x, decode: (x) => x },
       cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-    const factory = CM.createAutomergeImmutableRunCarrierFactory(
-      codec,
-      { compare: cmp, comparePrimary: cmp },
-      { purePositionDecoder: true },
-    );
+    const factoryForActor = (openActor) =>
+      CM.createAutomergeImmutableRunCarrierFactory(
+        codec,
+        { compare: cmp, comparePrimary: cmp },
+        {
+          purePositionDecoder: true,
+          versionedParagraphJoins: versioned,
+          openActor,
+        },
+      );
+    const factory = factoryForActor();
     const boot = factory.create(rootId),
       origins = Array.from({ length: shape.origins }, (_, i) => ({
         kind: "human",
@@ -434,6 +483,13 @@ try {
         origin: origins[0],
       })),
     );
+    const binding =
+      adapter &&
+      recoveryModule.bindQualificationCandidate(boot, factoryForActor);
+    const bootstrapCheckpoint =
+      adapter && shape.history === 0
+        ? await adapter.checkpoint(boot, binding)
+        : undefined;
     boot.applyChange({
       context: { actorId: "seed", effectId: "seed" },
       placements: blocks.map((blockId, i) => ({
@@ -449,6 +505,29 @@ try {
       ),
       payloads,
     });
+    // The checkpoint is a strict prefix of the saved input, including the zero-history control.
+    // Keep the original seed/live/peer lifetimes. Only the optional candidate owns the checkpoint bytes.
+    let checkpoint = bootstrapCheckpoint;
+    const open = async (label, source, getBytes) => {
+      if (!adapter) return time(label, () => factory.load(getBytes()));
+      const suffix = adapter.suffix(source, checkpoint);
+      phase("start", label);
+      const start = performance.now();
+      let recovery;
+      const result = await adapter.open(
+        getBytes(),
+        checkpoint,
+        suffix,
+        binding,
+        undefined,
+        (row) => {
+          recovery = row;
+        },
+      );
+      const ms = performance.now() - start;
+      phase("end", label, { ms, recovery });
+      return { label, result, ms };
+    };
     let oracle = pieces.flatMap((piece, i) =>
       Array.from(piece, (text) => ({
         text,
@@ -457,6 +536,8 @@ try {
     );
     let receipt = boot.readOrdinaryTextRange(target, 0, 0).revision;
     for (let i = 0; i < shape.history; i++) {
+      if (adapter && i === Math.floor(shape.history / 2))
+        checkpoint = await adapter.checkpoint(boot, binding);
       const insert = i % 2 === 0;
       receipt = boot.applyOrdinaryChange(
         {
@@ -489,11 +570,14 @@ try {
       kind: "setup",
       complete: false,
       case: shape.name,
+      ...(versioned
+        ? { nativeLayout: Reflect.get(boot, "native").layout }
+        : {}),
       setupMs: performance.now() - setupStarted,
       encodedBytes: bytes.length,
       memory: process.memoryUsage(),
     });
-    const cold = time("initial-load", () => factory.load(bytes)),
+    const cold = await open("initial-load", boot, () => bytes),
       c = cold.result;
     await emit({
       kind: "initial-load",
@@ -541,7 +625,12 @@ try {
       };
       const update = () => oracle.splice(1, 0, { text: "x", origin });
       for (let i = 0; i < WARMUPS; i++) {
-        action();
+        if (versioned && mode === "bare-canonical" && i < 2)
+          time(
+            i === 0 ? "first-after-reopen" : "following-after-reopen",
+            action,
+          );
+        else action();
         update();
       }
       const raw = [];
@@ -553,9 +642,15 @@ try {
       }
       // Install all diagnostic shims only for this additional, separately reported command.
       const undo = install(
-        IM.ImmutableRunSourceIndex,
-        NM.AutomergeImmutableRunDocument,
-        PM.ImmutableRunProtocolV1,
+        adapter
+          ? Reflect.get(c, "sourceIndexes").values().next().value.constructor
+          : IM.ImmutableRunSourceIndex,
+        adapter
+          ? Reflect.get(c, "native").constructor
+          : NM.AutomergeImmutableRunDocument,
+        adapter
+          ? Reflect.get(c, "activation").protocol.constructor
+          : PM.ImmutableRunProtocolV1,
       );
       instrument(c, codec);
       let observed;
@@ -595,7 +690,7 @@ try {
       semanticsVerified: true,
     });
     const save = time("save", () => c.encode()),
-      load = time("lifecycle-load", () => factory.load(save.result)),
+      load = await open("lifecycle-load", c, () => save.result),
       life = load.result;
     check(life, target, oracle);
     const capture = time("capture", () => life.captureHistoricalState()),
@@ -609,20 +704,22 @@ try {
         }),
       );
     check(life, target, oracle);
-    const peer = factory.load(life.encode());
-    peer.applyChange({
-      context: { actorId: "peer", effectId: "merge" },
-      payloads: [
-        {
-          kind: "insert-text",
-          inlineContentId: target,
-          offset: 0,
-          text: "m",
-          origin: { kind: "human", id: "peer" },
-        },
-      ],
-    });
-    const peerBytes = peer.encode(),
+    const peer = (await open("peer-load", life, () => life.encode())).result;
+    time("peer-edit", () =>
+      peer.applyChange({
+        context: { actorId: "peer", effectId: "merge" },
+        payloads: [
+          {
+            kind: "insert-text",
+            inlineContentId: target,
+            offset: 0,
+            text: "m",
+            origin: { kind: "human", id: "peer" },
+          },
+        ],
+      }),
+    );
+    const peerBytes = time("peer-save", () => peer.encode()).result,
       merge = time("merge", () => life.mergeEncoded(peerBytes));
     oracle.unshift({ text: "m", origin: { kind: "human", id: "peer" } });
     check(life, target, oracle);
@@ -655,6 +752,38 @@ try {
       ])
     )
       throw Error("retained material mismatch");
+    if (versioned) {
+      assert.deepEqual(
+        life.materializeHistoricalState(capture.result),
+        materialize.result,
+      );
+      // Derive the effect ledger from the command tape, including the restore's exact token.
+      const expected = [{ actorId: "seed", effectId: "seed" }];
+      for (const [actorId, count] of [
+        ["history", shape.history],
+        ["warm", serial],
+        ["following", 2],
+      ])
+        for (let i = 0; i < count; i++)
+          expected.push({ actorId, effectId: String(i) });
+      expected.push(
+        {
+          actorId: "restore",
+          effectId: "lifecycle",
+          source: { kind: "restore", reference: capture.result },
+        },
+        { actorId: "peer", effectId: "merge" },
+      );
+      assert.deepEqual(
+        life.effects(),
+        new Map(
+          expected.map((v) => [JSON.stringify([v.actorId, v.effectId]), v]),
+        ),
+      );
+      phase("end", "retained-and-effect-oracles", {
+        verifiedEffects: expected.length,
+      });
+    }
     await emit({
       kind: "case",
       complete: false,

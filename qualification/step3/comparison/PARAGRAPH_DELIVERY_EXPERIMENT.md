@@ -124,3 +124,6 @@ expected and observed values, raw timings and traces, including incomplete runs.
 resource failures and inconclusive measurements separately. Advance to the next stage when the preceding
 semantic checks pass. If a material representation or paragraph policy choice is needed, return it to planning.
 The [scaffolding plan](../../../SCAFFOLDING_PLAN.md) owns unit 10 closure, the unit 11 comparison and Gate B.
+
+The [seven-scenario qualification run](UNIT10_SCENARIOS.md) gives the runnable tests, controls, recorded
+outcomes and prerequisites for follow-up work.
