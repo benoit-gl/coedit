@@ -237,12 +237,25 @@ describe(
           text: "CDe",
         },
       ]);
+      const joinSources = [
+        { blockId: leftBlock, inlineContentId: left },
+        { blockId: rightBlock, inlineContentId: right },
+      ];
+      expect(() =>
+        applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
+          kind: "merge",
+          sources: joinSources,
+          destinations: [
+            { ...joinSources[0]!, mediaType: "text/plain", spans },
+          ],
+          deleteBlockIds: [leftBlock],
+          context: { actorId: "actor", effectId: "invalid-merge" },
+        }),
+      ).toThrow(/consumed merge source/);
       applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
         kind: "merge",
-        sources: [
-          { blockId: leftBlock, inlineContentId: left },
-          { blockId: rightBlock, inlineContentId: right },
-        ],
+        sources: joinSources,
+        deleteBlockIds: [rightBlock],
         destinations: [
           {
             blockId: leftBlock,
@@ -255,6 +268,8 @@ describe(
       });
       const mergedToken = carrier.captureHistoricalState();
       carrier = factory.load(carrier.encode());
+      expect(carrier.snapshot().blockLiveness.get(rightBlock)).toBe(false);
+      expect(carrier.snapshot().placements.has(rightBlock)).toBe(false);
       const merged = persistedEdge(carrier, "merge", splitToken, mergedToken);
       expect(
         resolveProbeRange(carrier, range, mergedToken, [split, merged]),

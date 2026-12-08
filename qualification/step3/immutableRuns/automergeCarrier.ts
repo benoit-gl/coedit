@@ -88,6 +88,8 @@ export interface ImmutableRunFixtureTransitionV1<Position> {
   readonly destinations: readonly ImmutableRunFixtureDestinationV1[];
   /** Explicit structural updates, including any newly allocated Blocks. */
   readonly placements?: readonly IntegratedPlacementChange<Position>[];
+  /** Blocks explicitly consumed in the same fixture command as the transition. */
+  readonly deleteBlockIds?: readonly BlockId[];
   /** Normal actor/effect attribution for this atomic command. */
   readonly context: QualificationEffectContext;
   /** Exact effect identity or retained token for copy. */
@@ -147,6 +149,14 @@ class AutomergeImmutableRunCarrier<
   public applyFixtureTransition(
     input: ImmutableRunFixtureTransitionV1<Position>,
   ): void {
+    for (const block of input.deleteBlockIds ?? []) {
+      if (
+        input.kind !== "merge" ||
+        !input.sources.some((source) => source.blockId === block) ||
+        input.destinations.some((destination) => destination.blockId === block)
+      )
+        throw new TypeError("Only a consumed merge source Block can retire.");
+    }
     this.coldRefresh();
     let sourceRoot = this.activation.root;
     let sourceView = this.activation.provider.view(sourceRoot);
@@ -258,6 +268,9 @@ class AutomergeImmutableRunCarrier<
       return operations;
     });
     const change: IntegratedDocumentChange<Position> = {
+      ...(input.deleteBlockIds === undefined
+        ? {}
+        : { deleteBlockIds: input.deleteBlockIds }),
       ...(input.placements === undefined
         ? {}
         : { placements: input.placements }),
@@ -1090,7 +1103,10 @@ class WarmNativeView implements ImmutableRunNativeViewV1 {
 export function createAutomergeImmutableRunCarrierFactory<Position>(
   positionCodec: StructuralPositionCodec<Position>,
   positionOrdering: StructuralPositionOrdering<Position>,
-  options: IntegratedCarrierQualificationOptions = {},
+  options: IntegratedCarrierQualificationOptions & {
+    /** Native writer identity for reproducible peer-ordering experiments. */
+    readonly openActor?: string;
+  } = {},
 ): IntegratedDocumentCarrierFactory<Position> {
   return Object.freeze({
     candidate: "automerge",
@@ -1104,7 +1120,7 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
       ),
     load: (encoded: Uint8Array) =>
       new AutomergeImmutableRunCarrier(
-        AutomergeImmutableRunDocument.load(encoded),
+        AutomergeImmutableRunDocument.load(encoded, options.openActor),
         positionCodec,
         options,
       ),
