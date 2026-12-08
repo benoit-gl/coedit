@@ -1,6 +1,6 @@
 # Writable continuation after a paragraph join
 
-The current writer failed all four concurrent destination cases. Alice tried to insert `?` immediately after Bob's
+The v1 writer failed all four concurrent destination cases. Alice tried to insert `?` immediately after Bob's
 delivered `!`. After both peers exchanged again and reopened, the surviving left payload read `blue gre?en` and the
 right Block was still live with `gr!een`. Both effect IDs and attributed insertions survived. The durable anchor,
 the placement of the edits and the liveness of the consumed Block failed the experiment.
@@ -64,5 +64,6 @@ sources and lockfile. Both layouts used Node 24.19.0 and Automerge 3.4.1.
 Unit 10 remains open. A writable design must identify the displayed gap in the surviving left paragraph at the
 author's actual base, retain its relationship to Bob's source, and direct the new liveness contributions to that
 paragraph. The current immutable-run grammar validates an ordinary anchor within one text generation. Choosing
-how to encode and validate that relationship is the outstanding design question.
+how to encode and validate that relationship was the outstanding design question. The subsequent
+[versioned continuation](VERSIONED_CONTINUATION.md) exercises the selected authored-Version design.
 [Ordinary-edit representation design](../../../ORDINARY_EDIT_REPRESENTATION_DESIGN.md)

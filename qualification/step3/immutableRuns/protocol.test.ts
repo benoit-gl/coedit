@@ -21,6 +21,7 @@ interface FixtureCommand {
 }
 
 interface MemberInput {
+  readonly version?: 1 | 2;
   readonly id: number;
   readonly kind: "generation" | "run" | "erase" | "live" | "retire";
   readonly scope: unknown;
@@ -29,7 +30,10 @@ interface MemberInput {
   readonly body: unknown;
 }
 
-function genesis(runSourceUnits = 256): CanonicalRecordEntry {
+function genesis(
+  runSourceUnits = 256,
+  settingsVersion: 1 | 2 = 1,
+): CanonicalRecordEntry {
   const id = uuid(1);
   const context = encodeEffectContext({
     actorId: "bootstrap",
@@ -46,7 +50,12 @@ function genesis(runSourceUnits = 256): CanonicalRecordEntry {
     ["bootstrap", "bootstrap"],
     id,
     null,
-    ["genesis", uuid(2), ["settings", 1, runSourceUnits], context],
+    [
+      "genesis",
+      uuid(2),
+      ["settings", settingsVersion, runSourceUnits],
+      context,
+    ],
   ]);
 }
 
@@ -106,7 +115,7 @@ function command(
   const members = inputs.map((input, index) =>
     commitRecordV1([
       "coedit-step3-record",
-      1,
+      input.version ?? 1,
       uuid(input.id),
       input.kind,
       input.scope,
@@ -167,8 +176,8 @@ function compareRefs(left: RecordRef, right: RecordRef): number {
   return left[0].localeCompare(right[0]) || left[1].localeCompare(right[1]);
 }
 
-function baseTextFixture() {
-  const bootstrap = genesis();
+function baseTextFixture(settingsVersion: 1 | 2 = 1) {
+  const bootstrap = genesis(256, settingsVersion);
   const inline = uuid(40);
   const generation = uuid(41);
   const replica = uuid(42);
@@ -284,6 +293,45 @@ function randomSequence(seed: number): () => number {
 }
 
 describe("immutable-run cold reference protocol", () => {
+  it.each([1, 2] as const)(
+    "rejects an unproved v2 run in bootstrap profile %i",
+    (version) => {
+      const fixture = baseTextFixture(version);
+      const foreign = sourceCommand(fixture.initial.root, 200, [
+        {
+          id: 201,
+          kind: "generation",
+          scope: ["text", uuid(202), uuid(201)],
+          clock: ["0", uuid(42)],
+          base: null,
+          body: ["text/plain"],
+        },
+      ]);
+      const invalid = sourceCommand(foreign.root, 210, [
+        {
+          version: 2,
+          id: 211,
+          kind: "run",
+          scope: ["text", uuid(202), uuid(201)],
+          clock: ["1", uuid(42)],
+          base: null,
+          body: [[fixture.initialRun, 1], "?", origin],
+        },
+      ]);
+      expectSameRejection(
+        [
+          fixture.bootstrap,
+          ...fixture.initial.entries,
+          ...foreign.entries,
+          ...invalid.entries,
+        ],
+        version === 1
+          ? /require a version 2 bootstrap/u
+          : /lacks the original predecessor/u,
+      );
+    },
+  );
+
   it.each([7, 91, 2026])(
     "matches reference validation and complete projections on mixed source history seed %i",
     // Revalidating every hostile prefix with the deliberately unoptimized

@@ -640,6 +640,112 @@ describe("immutable-run Automerge carrier", () => {
     expect(carrier.encode()).toEqual(before);
   });
 
+  it("resolves a joined predecessor at the author's version while preserving a concurrent receiver edit", () => {
+    const factory = createAutomergeImmutableRunCarrierFactory(codec, ordering, {
+      purePositionDecoder: true,
+      versionedParagraphJoins: true,
+    });
+    const left = { blockId, inlineContentId: inlineId };
+    const right = {
+      blockId: parseBlockId("a1000000-0000-4000-8000-000000000004"),
+      inlineContentId: parseInlineContentId(
+        "a1000000-0000-4000-8000-000000000005",
+      ),
+    };
+    const seed = factory.create(rootId);
+    seed.applyChange({
+      context: { actorId: "seed", effectId: "paragraphs" },
+      placements: [
+        { blockId, placement: { position: "a", depth: 1 } },
+        { blockId: right.blockId, placement: { position: "b", depth: 1 } },
+      ],
+      inlineContents: [left, right],
+      payloads: [left, right].map(({ inlineContentId }, i) => ({
+        kind: "replace-text",
+        inlineContentId,
+        mediaType: "text/plain",
+        text: i === 0 ? "blue " : "green",
+        origin,
+      })),
+    });
+    const base = seed.encode();
+    const alice = factory.load(base);
+    const bob = factory.load(base);
+    function insert(
+      peer: typeof alice,
+      actorId: string,
+      target: typeof inlineId,
+      offset: number,
+      text: string,
+    ) {
+      const revision = peer.readOrdinaryTextRange(target, 0, 0)!.revision;
+      peer.applyOrdinaryChange(
+        {
+          context: { actorId, effectId: `type-${text}` },
+          payloads: [
+            {
+              kind: "insert-text",
+              inlineContentId: target,
+              offset,
+              text,
+              origin: { kind: "human", id: actorId },
+            },
+          ],
+        },
+        revision,
+      );
+    }
+    applyAutomergeImmutableRunFixtureTransitionV1(alice, {
+      kind: "merge",
+      context: { actorId: "alice", effectId: "join" },
+      sources: [left, right],
+      destinations: [
+        {
+          ...left,
+          mediaType: "text/plain",
+          spans: [{ text: "blue green", origin }],
+        },
+      ],
+      deleteBlockIds: [right.blockId],
+    });
+    insert(bob, "bob", right.inlineContentId, 2, "!");
+    const aliceJoin = alice.encode();
+    alice.mergeEncoded(bob.encode());
+    bob.mergeEncoded(aliceJoin);
+    for (const peer of [alice, bob]) {
+      expect(textOf(peer.snapshot().payloads.get(inlineId))).toBe(
+        "blue gr!een",
+      );
+      expect(
+        peer.readOrdinaryTextRange(right.inlineContentId, 0, 0),
+      ).toBeUndefined();
+    }
+    const beforeDelete = alice.encode();
+    expect(() =>
+      alice.applyChange({
+        context: { actorId: "alice", effectId: "delete-left" },
+        deleteBlockIds: [blockId],
+      }),
+    ).toThrow(/routed token/);
+    expect(alice.encode()).toEqual(beforeDelete);
+
+    insert(alice, "alice", inlineId, 8, "?");
+    insert(bob, "bob", inlineId, 0, "X");
+    const aliceSuccessor = alice.encode();
+    const bobSuccessor = bob.encode();
+    alice.mergeEncoded(bobSuccessor);
+    bob.mergeEncoded(aliceSuccessor);
+    for (const peer of [alice, bob]) {
+      const reopened = factory.load(peer.encode());
+      const view = reopened.snapshot();
+      expect(textOf(view.payloads.get(inlineId))).toBe("Xblue gr!?een");
+      expect(view.blockLiveness.get(right.blockId)).toBe(false);
+      expect(view.placements.has(right.blockId)).toBe(false);
+      expect(view.inlineContentOwners.has(right.inlineContentId)).toBe(false);
+      expect(view.payloads.has(right.inlineContentId)).toBe(false);
+    }
+  });
+
   it("persists explicit split and recombination lineage across reopen", () => {
     const rightId = parseInlineContentId(
       "a1000000-0000-4000-8000-000000000005",

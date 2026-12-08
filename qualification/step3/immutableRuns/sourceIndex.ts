@@ -121,7 +121,7 @@ export class ImmutableRunSourceIndex {
       if (
         this.#runs.has(fact.run[0]) ||
         fact.source.length === 0 ||
-        fact.counter > this.#maximum
+        (!fact.routed && fact.counter > this.#maximum)
       )
         throw new TypeError("Invalid trusted source-run projection.");
       const owned: ImmutableRunReachedRunV1 = Object.freeze({
@@ -185,6 +185,16 @@ export class ImmutableRunSourceIndex {
   /** Maximum observed run/erase counter in this generation. */
   public get maximumCounter(): bigint {
     return this.#maximum;
+  }
+
+  /** Selected destination generation whose local clock this index maintains. */
+  public get generation(): RecordRef {
+    return this.#generation;
+  }
+
+  /** Whether the committed predecessor comes from a validated paragraph join. */
+  public isRoutedRun(ref: RecordRef): boolean {
+    return this.requireRun(ref).fact.routed === true;
   }
 
   /** Returns exact detached spans for the requested visible range only. */
@@ -328,6 +338,10 @@ export class ImmutableRunSourceIndex {
     if (selected.length === 0) return [];
     if (counter !== this.#maximum + 1n)
       throw new TypeError("Erase counter must be causally next.");
+    if (selected.some((leaf) => leaf.run.fact.routed))
+      throw new TypeError(
+        "A same-generation erase cannot delete a routed run.",
+      );
     for (const leaf of selected) this.visibleTo(leaf, 0);
     this.counterTo(counter);
     const sorted = [...selected].sort((a, b) => {

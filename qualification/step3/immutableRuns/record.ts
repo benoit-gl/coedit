@@ -149,7 +149,7 @@ export type DescriptorOutput =
 export type GenesisBody = readonly [
   kind: "genesis",
   rootBlockUuid: string,
-  settings: readonly [kind: "settings", version: 1, runSourceUnits: number],
+  settings: readonly [kind: "settings", version: 1 | 2, runSourceUnits: number],
   encodedBootstrapContext: string,
 ];
 /** Closed authored command with exact metadata, members, and output deltas. */
@@ -235,7 +235,7 @@ export type RecordBody =
  */
 export type CanonicalRecordV1 = readonly [
   tag: "coedit-step3-record",
-  version: 1,
+  version: 1 | 2,
   id: string,
   kind: RecordKind,
   scope: RecordScope,
@@ -297,14 +297,14 @@ export interface ImmutableRunPayloadOperationV1 {
  * Validate and serialize an immutable-run record without invoking JSON hooks.
  *
  * @throws TypeError when a tuple, primitive, embedded codec value, ordering,
- * or kind-specific invariant is outside the closed version-one grammar.
+ * or kind-specific invariant is outside the grammar (v1 records and v2 runs).
  */
 export function encodeRecordV1(record: unknown): string {
   return JSON.stringify(normalizeRecord(record));
 }
 
 /**
- * Parse exact canonical version-one record JSON.
+ * Parse exact canonical record JSON, including versioned writable-join runs.
  *
  * @remarks
  * Whitespace, alternative escaping, duplicate or unknown embedded object
@@ -500,7 +500,10 @@ function normalizeRecord(value: unknown): CanonicalRecordV1 {
     tuple[8] === null ? null : requireUuid(tuple[8], "Record batch UUID");
   const ordinal =
     tuple[9] === null ? null : normalizeOrdinal(tuple[9], "Record ordinal");
-  if (tag !== RECORD_TAG || version !== RECORD_VERSION)
+  if (
+    tag !== RECORD_TAG ||
+    !(version === RECORD_VERSION || (version === 2 && kind === "run"))
+  )
     throw new TypeError("Immutable-run record tag or version is invalid.");
 
   const body = normalizeBody(kind, tuple[10], {
@@ -515,7 +518,7 @@ function normalizeRecord(value: unknown): CanonicalRecordV1 {
   assertKindFields(kind, { id, scope, clock, base, effect, batch, ordinal });
   const record: CanonicalRecordV1 = [
     RECORD_TAG,
-    RECORD_VERSION,
+    version,
     id,
     kind,
     scope,
@@ -671,14 +674,14 @@ function normalizeManifestBody(
       settings[2],
       "Genesis run-source units",
     );
-    if (settings[0] !== "settings" || settings[1] !== 1)
+    if (settings[0] !== "settings" || !(settings[1] === 1 || settings[1] === 2))
       throw new TypeError("Genesis settings are invalid.");
     const context = canonicalContext(tuple[3]);
     if (effect === null || !effectMatchesContext(effect, context))
       throw new TypeError("Genesis context does not match its effect.");
     const normalizedSettings: GenesisBody[2] = Object.freeze([
       "settings",
-      1,
+      settings[1],
       units,
     ]);
     const body: GenesisBody = ["genesis", root, normalizedSettings, context];

@@ -1810,6 +1810,7 @@ function stageFineOperations(
         let offset = operation.offset;
         for (const chunk of partitionSource(operation.text, runSourceUnits)) {
           const counter = preview.maximumCounter + 1n;
+          const anchor = preview.anchorAt(offset);
           const run = memberRecord(
             nextUuid(uuids, "Run record UUID"),
             "run",
@@ -1819,17 +1820,14 @@ function stageFineOperations(
             effect,
             batch,
             ordinal(plan),
-            [
-              recordAnchor(preview.anchorAt(offset)),
-              chunk,
-              recordOrigin(operation.origin),
-            ],
+            [recordAnchor(anchor), chunk, recordOrigin(operation.origin)],
+            runVersion(preview, anchor),
           );
           plan.members.push(run);
           source.previous = run.ref;
           preview.insert(offset, {
             run: run.ref,
-            anchor: preview.anchorAt(offset),
+            anchor,
             source: chunk,
             origin: operation.origin,
             counter,
@@ -1974,10 +1972,11 @@ function memberRecord(
   batch: string,
   ordinalValue: CanonicalRecordV1[9],
   body: unknown,
+  version: 1 | 2 = RECORD_VERSION,
 ): CanonicalRecordEntry {
   return commitRecordV1([
     RECORD_TAG,
-    RECORD_VERSION,
+    version,
     id,
     kind,
     scope,
@@ -3719,17 +3718,20 @@ function replayClaimedRuns(
       const scope = record[4];
       const clock = record[5];
       const body = record[10];
+      const anchor = preview.anchorAt(offset);
       if (
         record[3] !== "run" ||
+        record[1] !== runVersion(preview, anchor) ||
         scope[0] !== "text" ||
         scope[1] !== inlineContentId ||
+        scope[2] !== preview.generation[0] ||
         clock === null ||
         BigInt(clock[0]) !== preview.maximumCounter + 1n ||
         !Array.isArray(body) ||
         body.length !== 3 ||
         typeof body[1] !== "string" ||
         !sameOrigin(body[2], origin) ||
-        !sameAnchor(body[0], recordAnchor(preview.anchorAt(offset)))
+        !sameAnchor(body[0], recordAnchor(anchor))
       )
         throw new TypeError(
           "Authored run differs from the exact operation prefix.",
@@ -3737,7 +3739,7 @@ function replayClaimedRuns(
       concatenated += body[1];
       preview.insert(offset, {
         run: entry.ref,
-        anchor: preview.anchorAt(offset),
+        anchor,
         source: body[1],
         origin,
         counter: BigInt(clock[0]),
@@ -3769,6 +3771,7 @@ function replayClaimedErase(
     record[3] !== "erase" ||
     scope[0] !== "text" ||
     scope[1] !== inlineContentId ||
+    scope[2] !== index.generation[0] ||
     clock === null ||
     !Array.isArray(eraseBody) ||
     eraseBody.length !== 1
@@ -3809,6 +3812,13 @@ function recordAnchor(
   return anchor === null
     ? null
     : Object.freeze([anchor.run, anchor.sourceEndOffset]);
+}
+
+function runVersion(
+  index: ImmutableRunSourceIndex,
+  anchor: ReturnType<ImmutableRunSourceIndex["anchorAt"]>,
+): 1 | 2 {
+  return anchor !== null && index.isRoutedRun(anchor.run) ? 2 : 1;
 }
 
 function rowMap(

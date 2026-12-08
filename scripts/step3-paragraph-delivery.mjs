@@ -47,10 +47,11 @@ const server = await createServer({
   logLevel: "silent",
 });
 async function run() {
-  const writable = process.argv[2] === "--writable-continuation";
+  const versioned = process.argv[2] === "--versioned-continuation";
+  const writable = versioned || process.argv[2] === "--writable-continuation";
   if (process.argv.length !== (writable ? 3 : 2))
     throw new Error(
-      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation]",
+      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation | --versioned-continuation]",
     );
   const {
     createAutomergeImmutableRunCarrierFactory: make,
@@ -68,6 +69,7 @@ async function run() {
     make({ encode: (x) => x, decode: (x) => x }, ordering, {
       purePositionDecoder: true,
       openActor,
+      versionedParagraphJoins: versioned,
     });
 
   function describe(snapshot, effects) {
@@ -217,6 +219,15 @@ async function run() {
     "pnpm-lock.yaml",
   ];
   if (writable) sourceFiles.push("scripts/step3-paragraph-continuation.mjs");
+  if (versioned)
+    sourceFiles.push(
+      "scripts/step3-paragraph-control.mjs",
+      "qualification/step3/immutableRuns/record.ts",
+      "qualification/step3/immutableRuns/joinRoute.ts",
+      "qualification/step3/immutableRuns/sourceIndex.ts",
+      "qualification/step3/immutableRuns/changeMessageRecords.ts",
+      "qualification/step3/immutableRuns/packedRecordStore.ts",
+    );
   const archive =
     "qualification/step3/comparison/evidence/immutable-runs/writable-open/raw/followup/probe-paragraph-lineage.jsonl";
   const controlHash = sha(readFileSync(archive));
@@ -226,7 +237,9 @@ async function run() {
   );
   write({
     kind: "profile",
-    planRevision: "89cef45244cd3e6d721b059ee6c5e55984d59a29",
+    planRevision: versioned
+      ? "3c21c9118c9da63adf5389b70a335de0b00f5b90"
+      : "89cef45244cd3e6d721b059ee6c5e55984d59a29",
     controlHash,
     node: process.version,
     automerge: JSON.parse(
@@ -266,7 +279,24 @@ async function run() {
   if (writable) {
     const { runWritableContinuation } =
       await import("./step3-paragraph-continuation.mjs");
+    let rejectionControl;
+    if (versioned) {
+      const { commitRecordV1 } = await server.ssrLoadModule(
+        "/qualification/step3/immutableRuns/record.ts",
+      );
+      const { checkWrongPosition } =
+        await import("./step3-paragraph-control.mjs");
+      rejectionControl = (input) =>
+        checkWrongPosition(input, {
+          factory,
+          loadNative: (bytes) => AutomergeImmutableRunDocument.load(bytes),
+          commitRecord: commitRecordV1,
+          frontier,
+        });
+    }
     const passed = runWritableContinuation({
+      versioned,
+      rejectionControl,
       factory,
       pair,
       join,
@@ -283,6 +313,43 @@ async function run() {
       write,
     });
     if (!passed) process.exitCode = 2;
+    if (versioned) {
+      const deleted = factory(actors[0]).load(pair);
+      const independent = factory(actors[0]).load(pair);
+      const offline = factory(actors[1]).load(pair);
+      deleted.applyChange({ context: context("delete"), deleteBlockIds: [rb] });
+      join(independent, false);
+      insert(offline, right, 2);
+      deleted.mergeEncoded(offline.encode());
+      independent.mergeEncoded(offline.encode());
+      const independentWant = expected(
+        ["blue gr!een"],
+        ["alice/seed", "alice/split", "alice/join", "bob/offline-insert"],
+        true,
+      );
+      independentWant.blocks.push([rb, root]);
+      independentWant.placements.push([rb, 1, "b"]);
+      for (const [name, carrier, want] of [
+        [
+          "plain-delete",
+          deleted,
+          expected(
+            ["blue ", "gr!een"],
+            ["alice/seed", "alice/split", "alice/delete", "bob/offline-insert"],
+            true,
+          ),
+        ],
+        ["independent-block-token", independent, independentWant],
+      ]) {
+        const reopened = factory().load(carrier.encode());
+        const effects = [...reopened.effects().values()]
+          .map((e) => e.actorId + "/" + e.effectId)
+          .sort();
+        assert.deepEqual(describe(reopened.snapshot(), effects), want, name);
+        write({ kind: "liveness-control", name, material: materialId(want) });
+      }
+      write({ kind: "versioned-complete", passed });
+    }
     return;
   }
 
