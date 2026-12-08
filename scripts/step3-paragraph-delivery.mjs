@@ -46,7 +46,12 @@ const server = await createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   logLevel: "silent",
 });
-try {
+async function run() {
+  const writable = process.argv[2] === "--writable-continuation";
+  if (process.argv.length !== (writable ? 3 : 2))
+    throw new Error(
+      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation]",
+    );
   const {
     createAutomergeImmutableRunCarrierFactory: make,
     applyAutomergeImmutableRunFixtureTransitionV1: transition,
@@ -94,7 +99,7 @@ try {
     };
   }
 
-  // Build expectations only from the authored command tape. Bang is the fixture's unique inserted unit.
+  // Build expectations from the fixture inputs, independently of the observed carrier.
   function expected(texts, effects, rightLive) {
     const scopes = [left, right].slice(0, texts.length);
     return {
@@ -107,9 +112,13 @@ try {
         "text/plain",
         text,
         text
-          .split(/(!)/)
+          .split(/([!?])/)
           .filter(Boolean)
-          .map((part) => [part, "human", part === "!" ? "bob" : "seed"]),
+          .map((part) => [
+            part,
+            "human",
+            { "!": "bob", "?": "alice" }[part] ?? "seed",
+          ]),
       ]),
       effects: [...effects].sort(),
     };
@@ -207,6 +216,7 @@ try {
     "qualification/step3/immutableRuns/protocol.ts",
     "pnpm-lock.yaml",
   ];
+  if (writable) sourceFiles.push("scripts/step3-paragraph-continuation.mjs");
   const archive =
     "qualification/step3/comparison/evidence/immutable-runs/writable-open/raw/followup/probe-paragraph-lineage.jsonl";
   const controlHash = sha(readFileSync(archive));
@@ -253,6 +263,28 @@ try {
   const divided = factory().load(single);
   split(divided);
   const pair = divided.encode();
+  if (writable) {
+    const { runWritableContinuation } =
+      await import("./step3-paragraph-continuation.mjs");
+    const passed = runWritableContinuation({
+      factory,
+      pair,
+      join,
+      insert,
+      left,
+      right,
+      actors,
+      describe,
+      expected,
+      frontier,
+      historical,
+      activate: (bytes) => AutomergeImmutableRunDocument.load(bytes).activate(),
+      materialId,
+      write,
+    });
+    if (!passed) process.exitCode = 2;
+    return;
+  }
 
   for (const op of ["split", "join", "delete"]) {
     const isSplit = op === "split";
@@ -376,6 +408,10 @@ try {
     result: "unsupported",
   });
   write({ kind: "complete", split: 4, join: 4, plainDeleteControls: 4 });
+}
+
+try {
+  await run();
 } finally {
   await server.close();
 }
