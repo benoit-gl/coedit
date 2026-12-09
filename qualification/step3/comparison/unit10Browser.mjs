@@ -1,0 +1,703 @@
+/* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
+import * as A from "@automerge/automerge";
+import { TextSelection } from "prosemirror-state";
+import { projectStructuralSnapshot } from "../../../src/carrier/index.ts";
+import { mountIncrementalProseMirrorEditor } from "../editor/incrementalProsemirror.ts";
+import {
+  applyAutomergeImmutableRunFixtureTransitionV1 as transition,
+  createAutomergeImmutableRunCarrierFactory,
+} from "../immutableRuns/automergeCarrier.ts";
+
+const id = (n) => "ec000000-0000-4000-8000-" + String(n).padStart(12, "0");
+const root = id(1);
+const left = { blockId: id(2), inlineContentId: id(4) };
+const right = { blockId: id(3), inlineContentId: id(5) };
+const names = ["alice", "bob"];
+const nativeActors = ["0".repeat(31) + "1", "f".repeat(31) + "e"];
+const origin = (id) => ({ id, kind: "human" });
+const context = (actorId, effectId) => ({ actorId, effectId });
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const ordering = { compare, comparePrimary: compare };
+const factory = (openActor) =>
+  createAutomergeImmutableRunCarrierFactory(
+    { encode: (x) => x, decode: (x) => x },
+    ordering,
+    { purePositionDecoder: true, versionedParagraphJoins: true, openActor },
+  );
+const now = () => performance.now();
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const check = (ok, message) => {
+  if (!ok) throw Error("fixture assertion: " + message);
+};
+
+function restructure(carrier, split) {
+  const dest = (scope, text) => ({
+    ...scope,
+    mediaType: "text/plain",
+    spans: [{ text, origin: origin("seed") }],
+  });
+  transition(
+    carrier,
+    split
+      ? {
+          kind: "split",
+          sources: [left],
+          destinations: [dest(left, "blue "), dest(right, "green")],
+          placements: [
+            { blockId: right.blockId, placement: { depth: 1, position: "b" } },
+          ],
+          context: context("alice", "split"),
+        }
+      : {
+          kind: "merge",
+          sources: [left, right],
+          destinations: [dest(left, "blue green")],
+          deleteBlockIds: [right.blockId],
+          context: context("alice", "join"),
+        },
+  );
+}
+
+function makeBase(mode) {
+  const seed = factory().create(root);
+  seed.applyChange({
+    context: context("alice", "seed"),
+    inlineContents: [left],
+    placements: [
+      { blockId: left.blockId, placement: { depth: 1, position: "a" } },
+    ],
+    payloads: [
+      {
+        kind: "replace-text",
+        inlineContentId: left.inlineContentId,
+        mediaType: "text/plain",
+        text: "blue green",
+        origin: origin("seed"),
+      },
+    ],
+  });
+  if (mode === "join") restructure(seed, true);
+  return seed.encode();
+}
+
+function paragraphs(snapshot) {
+  const entries = [...snapshot.blockLiveness]
+    .filter(([, live]) => live)
+    .map(([blockId]) => ({
+      blockId,
+      placement: snapshot.placements.get(blockId),
+    }));
+  return projectStructuralSnapshot({ rootId: root, entries }, ordering)
+    .filter(({ blockId }) => blockId !== root)
+    .map(({ blockId }) => ({
+      blockId,
+      inlineContentId:
+        [...snapshot.inlineContentOwners].find(
+          ([, owner]) => owner === blockId,
+        )?.[0] ?? null,
+    }));
+}
+
+function readPeer(peer) {
+  const snap = peer.carrier.snapshot();
+  const scopes = paragraphs(snap);
+  return {
+    scopes,
+    payloads: [...snap.payloads]
+      .sort(([a], [b]) => compare(a, b))
+      .map(([id, p]) => ({
+        id,
+        text: p.text,
+        spans: p.spans.map((s) => [s.text, s.origin.kind, s.origin.id]),
+      })),
+    rightLive: snap.blockLiveness.get(right.blockId) ?? null,
+    dom: [...peer.host.querySelectorAll(".ProseMirror")].map(
+      (el) => el.textContent,
+    ),
+    ordinary: scopes.map(({ inlineContentId }) => {
+      const r = peer.carrier.readOrdinaryTextRange(inlineContentId, 0, 0);
+      return r
+        ? peer.carrier
+            .readOrdinaryTextRange(inlineContentId, 0, r.length)
+            .spans.map((s) => s.text)
+            .join("")
+        : null;
+    }),
+    effects: [...peer.carrier.effects().values()]
+      .map((e) => e.actorId + "/" + e.effectId)
+      .sort(),
+  };
+}
+
+function expectation(texts, effects, rightLive, paced = false) {
+  const scopes = [left, right].slice(0, texts.length);
+  return {
+    scopes,
+    payloads: texts.map((text, i) => ({
+      id: scopes[i].inlineContentId,
+      text,
+      spans: paced
+        ? [
+            ["bl", "human", "seed"],
+            ["e", "human", "alice"],
+            ["e gr", "human", "seed"],
+            ["!", "human", "bob"],
+            ["een", "human", "seed"],
+          ]
+        : text
+            .split(/(!)/)
+            .filter(Boolean)
+            .map((t) => [t, "human", t === "!" ? "bob" : "seed"]),
+    })),
+    rightLive,
+    dom: texts,
+    ordinary: texts,
+    effects: [...effects].sort(),
+  };
+}
+
+// Synchronize two unedited views of the common base first. The next native
+// message carries precisely the frozen sender branch against this peer state.
+function frozenPacket(base, sender) {
+  const docs = [A.load(base), A.load(base)];
+  const states = [A.initSyncState(), A.initSyncState()];
+  for (let round = 0; round < 12; round++) {
+    let count = 0;
+    for (const src of [0, 1]) {
+      const dst = 1 - src;
+      const [next, packet] = A.generateSyncMessage(docs[src], states[src]);
+      states[src] = next;
+      if (packet) {
+        [docs[dst], states[dst]] = A.receiveSyncMessage(
+          docs[dst],
+          states[dst],
+          packet,
+        );
+        count++;
+      }
+    }
+    if (!count) {
+      const authored = A.load(sender.carrier.encode());
+      const [, packet] = A.generateSyncMessage(authored, states[0]);
+      check(packet, "native sync produced no branch packet");
+      return {
+        bytes: packet.slice(),
+        frozenAt: now(),
+        state: states[1],
+        heads: A.getHeads(authored),
+      };
+    }
+  }
+  throw Error("native sync base handshake did not quiesce");
+}
+
+function alignSelection(peer, id, anchor, head = anchor) {
+  const view = peer.editors.get(id).view;
+  view.focus();
+  view.dispatch(
+    view.state.tr.setSelection(
+      TextSelection.create(view.state.doc, anchor, head),
+    ),
+  );
+}
+
+function render(peer) {
+  const scopes = paragraphs(peer.carrier.snapshot());
+  const ids = scopes.map((s) => s.inlineContentId);
+  for (const [id, editor] of peer.editors) {
+    if (!ids.includes(id)) {
+      const container = editor.view.dom.parentNode;
+      editor.unmount();
+      container.remove();
+      peer.editors.delete(id);
+    }
+  }
+  for (const id of ids) {
+    if (!id) continue;
+    let editor = peer.editors.get(id);
+    if (editor) editor.refresh();
+    else {
+      const element = document.createElement("div");
+      editor = mountIncrementalProseMirrorEditor({
+        element,
+        carrier: peer.carrier,
+        inlineContentId: id,
+        origin: origin(peer.name),
+        nextContext: () => {
+          check(
+            peer.active?.editing,
+            "ordinary publication without an editing key",
+          );
+          return context(peer.name, peer.active.effect);
+        },
+      });
+      peer.host.append(element);
+      peer.editors.set(id, editor);
+    }
+  }
+}
+
+function currentDomSelection(view) {
+  const selection = view.dom.ownerDocument.getSelection();
+  check(
+    selection &&
+      view.dom.contains(selection.anchorNode) &&
+      view.dom.contains(selection.focusNode),
+    "focused editor has no mappable DOM selection",
+  );
+  return [
+    view.posAtDOM(selection.anchorNode, selection.anchorOffset),
+    view.posAtDOM(selection.focusNode, selection.focusOffset),
+  ];
+}
+
+function deliver(s, peer, packet, visible, effects) {
+  const trace = {
+    receiver: peer.name,
+    packetFrozenAt: packet.frozenAt,
+    senderPublications: effects.map((effect) => {
+      const [name, id] = effect.split("/");
+      return {
+        effect,
+        publishedAt:
+          s.peers[name].keys.find((k) => k.effect === id)?.publishedAt ??
+          s.structuralPublishedAt,
+      };
+    }),
+    effects,
+    byteLength: packet.bytes.byteLength,
+    heads: packet.heads,
+    receiptAt: now(),
+  };
+  s.remote.push(trace);
+  const active = [...peer.editors].find(([, e]) => e.view.hasFocus());
+  let stable;
+  if (active && s.mode === "pace") {
+    const [id, e] = active;
+    // A keyboard selection may already be visible before ProseMirror processes
+    // selectionchange. Preserve both directed endpoints from the live DOM.
+    trace.selection = {
+      inlineContentId: id,
+      model: [e.view.state.selection.anchor, e.view.state.selection.head],
+      dom: currentDomSelection(e.view),
+    };
+    stable = trace.selection.dom.map((offset) =>
+      peer.carrier.createStableTextPosition(id, offset, "before"),
+    );
+  }
+  const [received] = A.receiveSyncMessage(
+    A.load(peer.carrier.encode()),
+    packet.state,
+    packet.bytes,
+  );
+  check(
+    A.hasHeads(received, packet.heads),
+    "incoming native heads absent at receipt",
+  );
+  trace.nativeReceivedAt = now();
+  peer.carrier.mergeEncoded(A.save(received)); // public cold validation / admission
+  trace.admittedAt = now();
+  render(peer);
+  if (stable) {
+    const points = stable.map((p) => peer.carrier.resolveStableTextPosition(p));
+    check(
+      points.every((p) => p !== undefined),
+      "cannot recover focused selection at its original source gap",
+    );
+    alignSelection(peer, active[0], ...points);
+    trace.selection.resolved = points;
+    trace.selection.restoredDom = currentDomSelection(active[1].view);
+    check(
+      equal(trace.selection.restoredDom, points),
+      "restored DOM selection disagrees with source anchors",
+    );
+  }
+  trace.refreshAt = now();
+  s.watch.push({ trace, valid: () => visible(peer) });
+}
+
+function indexedRequest(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// Archive the actual native bytes for each acknowledged local key in the paced
+// trials. Persistence runs outside dispatch, independently of the inbound timer.
+async function openKeyStore() {
+  const request = indexedDB.open("unit10-" + crypto.randomUUID(), 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("keys");
+  return indexedRequest(request);
+}
+
+function persistKey(s, peer, row) {
+  // The qualification carrier has no incremental transport getter. Read the
+  // just-published native change through the same test seam as the paced archive.
+  const doc = peer.carrier.native.document;
+  const heads = A.getHeads(doc);
+  check(heads.length === 1, "local publication must expose one native head");
+  const bytes = A.getLastLocalChange(doc);
+  check(bytes, "native change unavailable for delayed persistence");
+  const due = now() + s.delay.persist;
+  const job = (async () => {
+    await sleep(Math.max(0, due - now()));
+    const tx = s.db.transaction("keys", "readwrite");
+    const done = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error);
+    });
+    tx.objectStore("keys").put(bytes, peer.name + "/" + row.effect);
+    await done;
+    row.storedAt = now();
+  })();
+  s.stores.push(job);
+}
+
+async function openPeer(s, name, actor, expectedTexts) {
+  const trace = { peer: name, requestAt: now() };
+  const host = document.getElementById(name);
+  const carrier = factory(actor).load(s.base);
+  const peer = {
+    name,
+    host,
+    carrier,
+    editors: new Map(),
+    active: null,
+    latest: null,
+    keys: [],
+  };
+  s.peers[name] = peer;
+  render(peer);
+  const apply = carrier.applyOrdinaryChange.bind(carrier);
+  carrier.applyOrdinaryChange = (change, revision) => {
+    const row = peer.active;
+    check(
+      row && row.effect === change.context.effectId && !row.publishedAt,
+      "key/command correlation failed",
+    );
+    const result = apply(change, revision);
+    row.publishedAt = now();
+    if (peer.latest && peer.latest.frameAt === undefined)
+      peer.latest.superseded = true;
+    peer.latest = row;
+    if (s.mode === "pace") persistKey(s, peer, row);
+    if (s.mode === "pace" && name === "alice" && peer.keys.length === 1) {
+      s.inbound = (async () => {
+        await sleep(s.delay.delivery);
+        deliver(
+          s,
+          peer,
+          s.bobPacket,
+          (p) =>
+            p.editors
+              .get(left.inlineContentId)
+              .view.dom.textContent.endsWith(" gr!een"),
+          ["bob/offline-insert"],
+        );
+        s.bobVisible = true;
+      })();
+    }
+    return result;
+  };
+  peer.keydown = (e) => {
+    if (e.key === "Shift") return;
+    const i = peer.keys.length;
+    const planned = peer.plan?.[i];
+    if (!planned || planned.key !== e.key || !!planned.shift !== e.shiftKey) {
+      s.errors.push("unexpected " + name + " key " + e.key + " at " + i);
+      return;
+    }
+    const row = { ...planned, keydownAt: now() };
+    peer.keys.push(row);
+    peer.active = row;
+  };
+  peer.host.addEventListener("keydown", peer.keydown, true);
+  await frame();
+  check(
+    equal(
+      [...peer.editors.values()].map((e) => e.view.dom.textContent),
+      expectedTexts,
+    ) &&
+      [...peer.editors.values()].every(
+        (e) =>
+          e.view.editable &&
+          e.view.dom.isContentEditable &&
+          e.view.dom.getBoundingClientRect().height > 0,
+      ),
+    "open frame lacks expected editable text",
+  );
+  trace.frameAt = now();
+  trace.ms = trace.frameAt - trace.requestAt;
+  s.open.push(trace);
+  return peer;
+}
+
+function observe(s, isFrame) {
+  const at = now();
+  for (const peer of Object.values(s.peers)) {
+    const row = peer.latest;
+    if (!row || row.frameAt !== undefined || row.superseded) continue;
+    const editor = peer.editors.get(row.target);
+    const expected =
+      row.prefix !== undefined
+        ? row.prefix + (s.bobVisible ? " gr!een" : " green")
+        : row.text;
+    if (
+      editor?.view.dom.textContent === expected &&
+      editor.view.state.doc.textContent === expected
+    ) {
+      row.domAt ??= at;
+      if (isFrame) {
+        row.frameAt = at;
+        row.feedbackMs = at - row.keydownAt;
+      }
+    }
+  }
+  for (const { trace, valid } of s.watch) {
+    if (trace.frameAt === undefined && valid()) {
+      trace.domAt ??= at;
+      if (isFrame) {
+        trace.frameAt = at;
+        trace.visibilityMs = at - trace.receiptAt;
+      }
+    }
+  }
+}
+
+let session;
+async function start({ mode, cadence = 0, delayed = false }) {
+  const s = {
+    mode,
+    cadence,
+    delay: { persist: delayed ? 120 : 0, delivery: delayed ? 220 : 0 },
+    base: makeBase(mode),
+    peers: {},
+    errors: [],
+    watch: [],
+    open: [],
+    remote: [],
+    stores: [],
+    frameIntervals: [],
+    bobVisible: false,
+  };
+  session = s;
+  if (mode === "pace") s.db = await openKeyStore();
+  const texts = mode === "join" ? ["blue ", "green"] : ["blue green"];
+  for (const [i, name] of names.entries())
+    await openPeer(s, name, nativeActors[i], texts);
+  const observer = new MutationObserver(() => observe(s, false));
+  observer.observe(document.body, {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  let last;
+  function sample() {
+    const at = now();
+    if (last !== undefined) s.frameIntervals.push(at - last);
+    last = at;
+    observe(s, true);
+    s.raf = requestAnimationFrame(sample);
+  }
+  s.observer = observer;
+  s.raf = requestAnimationFrame(sample);
+  const { alice, bob } = s.peers;
+  if (mode !== "pace") {
+    restructure(alice.carrier, mode === "split");
+    s.structuralPublishedAt = now();
+    render(alice);
+  }
+  const scope = mode === "join" ? right : left;
+  bob.plan = [
+    {
+      key: "!",
+      editing: true,
+      effect: "offline-insert",
+      target: scope.inlineContentId,
+      text: mode === "join" ? "gr!een" : "blue gr!een",
+    },
+  ];
+  alignSelection(bob, scope.inlineContentId, mode === "join" ? 2 : 7);
+}
+
+// Input tape and per-step expected left word, derived before sending the keys.
+// The remote suffix targets a disjoint source gap following "gr".
+const motif = [
+  ["x", "type", "blxue"],
+  ["y", "type", "blxyue"],
+  ["Backspace", "backspace", "blxue"],
+  ["Delete", "forward-delete", "blxe"],
+  ["ArrowLeft", "select", "blxe", true],
+  ["z", "replace-selection", "blze"],
+  ["Backspace", "backspace", "ble"],
+  ["e", "retype", "blee"],
+  ["ArrowLeft", "move", "blee"],
+];
+async function prepare() {
+  const s = session,
+    { alice, bob } = s.peers;
+  await frame();
+  await frame();
+  check(
+    bob.keys.length === 1 && bob.keys[0].publishedAt !== undefined,
+    "Bob keyboard did not publish",
+  );
+  s.bobPacket = frozenPacket(s.base, bob);
+  const privateEffects =
+    s.mode === "join" ? ["alice/seed", "alice/split"] : ["alice/seed"];
+  if (s.mode === "pace") {
+    let sequence = 0;
+    alice.plan = motif.map(([key, op, prefix, shift = false]) => ({
+      key,
+      op,
+      prefix,
+      shift,
+      editing: key !== "ArrowLeft",
+      target: left.inlineContentId,
+      ...(key === "ArrowLeft" ? {} : { effect: "key-" + ++sequence }),
+    }));
+    alignSelection(alice, left.inlineContentId, 2);
+    return alice.plan.map(({ key, shift, op, effect }) => ({
+      key,
+      shift,
+      op,
+      effect,
+    }));
+  }
+  const texts = s.mode === "split" ? ["blue ", "gr!een"] : ["blue gr!een"];
+  s.expected = expectation(
+    texts,
+    [...privateEffects, "alice/" + s.mode, "bob/offline-insert"],
+    s.mode === "split",
+  );
+  // Both packets are frozen while their authors still hold private branches.
+  const alicePacket = frozenPacket(s.base, alice);
+  s.privateBranches = names.map((name) => readPeer(s.peers[name]));
+  s.privateExpected = [
+    expectation(
+      s.mode === "split" ? ["blue ", "green"] : ["blue green"],
+      [...privateEffects, "alice/" + s.mode],
+      s.mode === "split",
+    ),
+    expectation(
+      s.mode === "split" ? ["blue gr!een"] : ["blue ", "gr!een"],
+      [...privateEffects, "bob/offline-insert"],
+      s.mode === "split" ? null : true,
+    ),
+  ];
+  const visible = (p) =>
+    equal(
+      [...p.host.querySelectorAll(".ProseMirror")].map((e) => e.textContent),
+      texts,
+    );
+  deliver(s, alice, s.bobPacket, visible, ["bob/offline-insert"]);
+  deliver(s, bob, alicePacket, visible, ["alice/" + s.mode]);
+  return [];
+}
+
+async function finish() {
+  const s = session,
+    { alice, bob } = s.peers;
+  if (s.mode === "pace") {
+    check(s.inbound, "local burst did not start inbound delivery");
+    await s.inbound;
+    const edits = alice.plan
+      .filter((k) => k.editing)
+      .map((k) => "alice/" + k.effect);
+    s.expected = expectation(
+      ["blee gr!een"],
+      ["alice/seed", "bob/offline-insert", ...edits],
+      null,
+      true,
+    );
+    const alicePacket = frozenPacket(s.base, alice);
+    deliver(
+      s,
+      bob,
+      alicePacket,
+      (p) =>
+        p.editors.get(left.inlineContentId).view.dom.textContent ===
+        "blee gr!een",
+      edits,
+    );
+    await Promise.all(s.stores);
+    const storedKeys = await indexedRequest(
+      s.db.transaction("keys").objectStore("keys").getAllKeys(),
+    );
+    if (!equal(storedKeys, [...edits, "bob/offline-insert"].sort()))
+      s.errors.push("IndexedDB native key change set mismatch");
+    s.db.close();
+    await indexedRequest(indexedDB.deleteDatabase(s.db.name));
+  }
+  await frame();
+  await frame();
+  cancelAnimationFrame(s.raf);
+  s.observer.disconnect();
+  const observed = names.map((name) => readPeer(s.peers[name]));
+  const checks = Object.fromEntries(
+    names.map((name, i) => [name, equal(observed[i], s.expected)]),
+  );
+  if (s.privateExpected)
+    checks.privateBranches = equal(s.privateBranches, s.privateExpected);
+  checks.remoteFrames =
+    s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
+  if (s.mode === "pace") {
+    const keys = alice.keys;
+    checks.keySequence =
+      keys.length === motif.length &&
+      keys.filter((k) => k.editing).every((k) => k.publishedAt !== undefined);
+    const received = s.remote[0].receiptAt;
+    checks.deliveryDuringBurst =
+      keys.some((k) => k.keydownAt < received) &&
+      keys.some((k) => k.keydownAt > received);
+  }
+  const keys = Object.fromEntries(
+    names.map((name) => [name, s.peers[name].keys]),
+  );
+  for (const peer of Object.values(s.peers)) {
+    peer.host.removeEventListener("keydown", peer.keydown, true);
+    for (const editor of peer.editors.values()) editor.unmount();
+    peer.host.replaceChildren();
+  }
+  const digest = await crypto.subtle.digest("SHA-256", s.base);
+  return {
+    mode: s.mode,
+    cadence: s.cadence,
+    delay: s.delay,
+    checks,
+    semanticChecks: Object.fromEntries(
+      names.map((name, i) => [
+        name,
+        Object.fromEntries(
+          Object.entries(s.expected).map(([field, want]) => [
+            field,
+            equal(observed[i][field], want),
+          ]),
+        ),
+      ]),
+    ),
+    status:
+      Object.values(checks).every(Boolean) && !s.errors.length
+        ? "pass"
+        : "fail",
+    expected: s.expected,
+    observed,
+    privateExpected: s.privateExpected,
+    privateBranches: s.privateBranches,
+    baseBytes: s.base.length,
+    baseSha256: [...new Uint8Array(digest)]
+      .map((n) => n.toString(16).padStart(2, "0"))
+      .join(""),
+    nativeActors,
+    open: s.open,
+    remote: s.remote,
+    keys,
+    errors: s.errors,
+    frameIntervals: s.frameIntervals,
+  };
+}
+window.unit10 = { start, prepare, finish };

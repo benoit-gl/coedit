@@ -1,0 +1,336 @@
+// Run each lifecycle at the original old-space setting in a fresh process. A
+// bounded full-replay control remains available before checkpoint equivalence.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { join, resolve } from "node:path";
+import { performance } from "node:perf_hooks";
+import { parseArgs } from "node:util";
+import { sourceIdentity } from "./step3-native-publication-worker.mjs";
+import {
+  qualificationCandidateSha256,
+  sha256,
+} from "./step3-unit10-lifecycle-recovery.mjs";
+
+const { values } = parseArgs({
+  options: {
+    out: { type: "string" },
+    prerequisites: { type: "string" },
+    adapter: { type: "string" },
+    h500: { type: "boolean" },
+    "full-history": { type: "boolean" },
+  },
+});
+if (!values.out) throw Error("--out requires a new evidence directory");
+const root = resolve(import.meta.dirname, ".."),
+  out = resolve(values.out);
+mkdirSync(out);
+const jsonl = (path) =>
+  existsSync(path)
+    ? readFileSync(path, "utf8")
+        .trim()
+        .split("\n")
+        .filter(Boolean)
+        .map((v) => JSON.parse(v))
+    : [];
+const prereqs = values.prerequisites
+  ? jsonl(resolve(values.prerequisites))
+  : [];
+const adapterFile = values.adapter && resolve(values.adapter);
+const manifest = sourceIdentity();
+const candidateSha256 = qualificationCandidateSha256(manifest);
+const passed = [1, 2, 3, 4].every((n) => {
+  const rows = prereqs.filter((r) => r.scenario === n);
+  return (
+    rows.length === 1 &&
+    rows[0].status === "pass" &&
+    rows[0].candidateSha256 === candidateSha256
+  );
+});
+// A receipt can outlive an imported adapter helper. Exercise the present adapter
+// in a fresh process before spending either long-history budget on that receipt.
+const recoveryRows = prereqs.filter((r) => [2, 3, 4].includes(r.scenario));
+const adapter =
+  passed && adapterFile && existsSync(adapterFile)
+    ? {
+        adapterSha256: sha256(readFileSync(adapterFile)),
+        validatorVersion: recoveryRows[0].validatorVersion,
+      }
+    : undefined;
+const matches =
+  adapter &&
+  typeof adapter.validatorVersion === "string" &&
+  adapter.validatorVersion.length > 0 &&
+  recoveryRows.every(
+    (r) =>
+      r.adapterSha256 === adapter.adapterSha256 &&
+      r.validatorVersion === adapter.validatorVersion,
+  );
+const revalidation = matches ? freshRecovery() : undefined;
+const gated = revalidation?.status === "pass";
+const useRecovery = gated ? [adapterFile] : [];
+const candidate = gated
+  ? "versioned trie with supplied checkpoint recovery"
+  : "versioned trie with full replay";
+writeFileSync(
+  join(out, "profile.json"),
+  JSON.stringify(
+    {
+      candidate,
+      argv: process.argv.slice(2),
+      node: process.version,
+      effectiveRecoveryAdapter: gated
+        ? {
+            sha256: adapter.adapterSha256,
+            validatorVersion: adapter.validatorVersion,
+          }
+        : null,
+      prerequisites: prereqs.map(({ scenario, status }) => ({
+        scenario,
+        status,
+      })),
+      candidateSha256,
+      revalidation,
+      manifest,
+    },
+    null,
+    2,
+  ),
+);
+function child(name, script, args, stdoutPath) {
+  const start = performance.now();
+  const log = openSync(join(out, name + ".log"), "wx");
+  const stdout = stdoutPath ? openSync(stdoutPath, "wx") : log;
+  try {
+    const r = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=2048", join(root, "scripts", script), ...args],
+      { cwd: root, stdio: ["ignore", stdout, log] },
+    );
+    return {
+      exit: r.status,
+      signal: r.signal,
+      wallMs: performance.now() - start,
+      ...(r.error ? { error: r.error.message } : {}),
+    };
+  } finally {
+    if (stdoutPath) closeSync(stdout);
+    closeSync(log);
+  }
+}
+function freshRecovery() {
+  const journal = join(out, "fresh-recovery.jsonl");
+  const run = child(
+    "fresh-recovery",
+    "step3-unit10-recovery.mjs",
+    ["--adapter", adapterFile],
+    journal,
+  );
+  let scenarios;
+  try {
+    scenarios = jsonl(journal).filter((r) => [2, 3, 4].includes(r.scenario));
+  } catch (error) {
+    return {
+      run,
+      status: "blocked",
+      detail: "Incomplete fresh recovery journal: " + error.message,
+    };
+  }
+  const complete = [2, 3, 4].every((n) => {
+    const rows = scenarios.filter((r) => r.scenario === n);
+    return (
+      rows.length === 1 &&
+      rows[0].status === "pass" &&
+      rows[0].adapterSha256 === adapter.adapterSha256 &&
+      rows[0].validatorVersion === adapter.validatorVersion
+    );
+  });
+  const status = scenarios.some((r) => r.status === "fail")
+    ? "fail"
+    : complete && run.exit === 0
+      ? "pass"
+      : "blocked";
+  return { run, status, scenarios };
+}
+function lifecycle(history) {
+  const name = history ? "same-gap-history-" + history : "baseline";
+  const path = join(out, name + ".jsonl");
+  const run = child(name, "step3-immutable-runs.mjs", [
+    "--unit10-versioned",
+    "--case",
+    name,
+    "--out",
+    path,
+    ...(gated ? ["--unit10-recovery", adapterFile] : []),
+  ]);
+  const data = jsonl(path),
+    phases = jsonl(path + ".phases.jsonl");
+  const end = phases.filter((p) => p.event === "end");
+  const complete =
+    run.exit === 0 &&
+    data.at(-1)?.complete === true &&
+    data.at(-1)?.semanticsVerified === true;
+  if (complete) {
+    assert.equal(
+      data.find((r) => r.kind === "setup").nativeLayout,
+      "step3-immutable-runs-v1",
+    );
+    assert.equal(
+      data.find((r) => r.kind === "header").configuration
+        .versionedParagraphJoins,
+      true,
+    );
+    assert.ok(
+      phases.every((r) => r.heapLimitBytes === 2348810240),
+      "effective V8 heap differs from archive",
+    );
+    for (const label of [
+      "initial-load",
+      "first-after-reopen",
+      "following-after-reopen",
+      "save",
+      "lifecycle-load",
+      "capture",
+      "materialize",
+      "restore",
+      "peer-load",
+      "peer-edit",
+      "peer-save",
+      "merge",
+      "first-after-transition",
+      "following-edit",
+      "retained-and-effect-oracles",
+    ])
+      assert.ok(
+        end.some((r) => r.label === label),
+        "missing phase " + label,
+      );
+    if (gated)
+      for (const label of ["initial-load", "lifecycle-load", "peer-load"])
+        assert.equal(
+          end.find((r) => r.label === label).recovery.adapterSha256,
+          adapter.adapterSha256,
+        );
+  }
+  return {
+    history,
+    ...run,
+    complete,
+    lastPhase: phases.at(-1)?.label,
+    peakRssKiB: end.length ? Math.max(...phases.map((r) => r.maxRssKiB)) : null,
+    heapLimitBytes: phases[0]?.heapLimitBytes,
+    encodedBytes: end.find((r) => r.label === "save")?.encodedBytes,
+    verifiedEffects: end.find((r) => r.label === "retained-and-effect-oracles")
+      ?.verifiedEffects,
+    phaseMs: Object.fromEntries(
+      end.filter((r) => Number.isFinite(r.ms)).map((r) => [r.label, r.ms]),
+    ),
+  };
+}
+let failed = false;
+const emit = (scenario, status, detail, extra) => {
+  if (status === "fail") failed = true;
+  console.log(
+    JSON.stringify({
+      scenario,
+      status,
+      detail:
+        revalidation && !gated
+          ? `Fresh bounded recovery recheck: ${revalidation.status}. ${detail}`
+          : detail,
+      candidate,
+      revalidation,
+      ...extra,
+    }),
+  );
+};
+try {
+  const long = gated && values["full-history"];
+  const h500Control = values.h500 && !(revalidation && !gated);
+  const cases = [lifecycle(long || h500Control ? 500 : 0)];
+  if (long && cases[0].complete) cases.push(lifecycle(5000));
+  const complete = cases.every((c) => c.complete);
+  const status = !complete ? "fail" : long ? "pass" : "blocked";
+  emit(
+    5,
+    status,
+    !complete
+      ? "Lifecycle worker failed or stopped before the retained-material and effect oracles."
+      : long
+        ? "Both history lengths completed on the checkpoint recovery path at the original heap and overlapping carrier lifetimes."
+        : gated
+          ? "Run --full-history to exercise both 500 and 5000 edits on this checkpoint candidate."
+          : "The full-replay control completed. Long-history checkpoint recovery awaits passing split and bounded recovery on this adapter.",
+    { cases },
+  );
+} catch (error) {
+  emit(5, "fail", error.message, {});
+}
+try {
+  const path = join(out, "ordinary-work.jsonl");
+  const run = child("ordinary-work", "step3-unit10-lifecycle-work.mjs", [
+    path,
+    ...useRecovery,
+  ]);
+  const rows = jsonl(path);
+  assert.equal(
+    run.exit,
+    0,
+    "ordinary-work worker did not exit successfully; inspect ordinary-work.log",
+  );
+  assert.equal(rows.at(-1)?.kind, "complete");
+  const intervals = rows.filter((r) => r.kind === "interval");
+  const edits = intervals.filter((r) => /^(first|following)-/.test(r.phase));
+  assert.equal(rows.filter((r) => r.kind === "verified").length, 6);
+  assert.equal(edits.length, 24);
+  const sweeps = edits.filter(
+    ({ counters: c, dimension, size }) =>
+      c.copiedUnrelatedIds > 0 ||
+      c.enumeratedUnrelatedIds > 0 ||
+      c.closureUnrelatedRecords > 0 ||
+      (c.fullSnapshots > 0 && dimension === "unrelated-state" && size > 0),
+  );
+  const status = sweeps.length ? "fail" : "blocked";
+  emit(
+    6,
+    status,
+    sweeps.length
+      ? "An ordinary edit enumerated or copied unrelated fixture state."
+      : gated
+        ? "The selected boundary checks completed. Attributing internal native work on the same confirmed recovery path requires source-bound WASM traces."
+        : "Fresh-writer full-replay controls completed. Locality requires corrected split and checkpoint recovery plus internal native traces on that same writer.",
+    {
+      run,
+      dimensions: {
+        "unrelated-state": [0, 4, 16],
+        "target-history": [0, 4, 16],
+      },
+      selectedChecks: sweeps.length ? "fail" : "pass",
+      requiredForLocality:
+        "Trace internal native publication on the same versioned writer, fixtures and recovered frontiers. Attribute any growing work to the touched edit or to unrelated state.",
+      verifiedFixtures: 6,
+      editIntervals: edits.length,
+      editPublications: edits.reduce(
+        (n, r) => n + r.counters.nativePublications,
+        0,
+      ),
+      sweepIntervals: sweeps.map(({ dimension, size, phase }) => ({
+        dimension,
+        size,
+        phase,
+      })),
+      scope:
+        "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. Internal WASM instructions and allocations are unmeasured.",
+    },
+  );
+} catch (error) {
+  emit(6, "fail", error.message, {});
+}
+if (failed) process.exitCode = 2;

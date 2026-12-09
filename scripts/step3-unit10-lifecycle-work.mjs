@@ -1,0 +1,385 @@
+// Untimed observations through the real version-2 writer, editor and cold validation paths.
+import assert from "node:assert/strict";
+import { appendFileSync } from "node:fs";
+import * as A from "@automerge/automerge";
+import { createServer } from "vite";
+import {
+  bindQualificationCandidate,
+  sha256,
+  recoveryAt,
+} from "./step3-unit10-lifecycle-recovery.mjs";
+
+const [out, adapterFile] = process.argv.slice(2);
+const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
+const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
+const server = await createServer({
+  configFile: false,
+  appType: "custom",
+  logLevel: "error",
+  optimizeDeps: { noDiscovery: true, include: [] },
+  server: { middlewareMode: true, hmr: false, ws: false },
+});
+
+const id = (i) => "eb000000-0000-4000-8000-" + String(i).padStart(12, "0");
+const root = id(1),
+  target = id(2);
+const origin = (id) => ({ id, kind: "human" });
+const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const order = { compare, comparePrimary: compare };
+const codec = { encode: (v) => v, decode: (v) => v };
+
+// Match immutable-run path counters and the ordinary native Object.assign copy
+// probe. Add the installed JS-to-WASM binding calls from this carrier's backend.
+// Wrap only this isolated worker and only during the measured operation.
+async function observe(action, probes) {
+  const counters = {
+    backend: {},
+    nativePublications: 0,
+    publishedRecords: 0,
+    activationCalls: 0,
+    validations: 0,
+    validationInputRecords: 0,
+    closureCalls: 0,
+    closureRecords: 0,
+    closureUnrelatedRecords: 0,
+    generationProjections: 0,
+    fullSnapshots: 0,
+    indexVisits: 0,
+    largestBuild: 0,
+    copySourceKeys: 0,
+    largestCopy: 0,
+    enumeratedKeys: 0,
+    enumeratedUnrelatedIds: 0,
+    copiedUnrelatedIds: 0,
+    backendKeysReturned: 0,
+  };
+  const undo = [];
+  const originalKeys = Object.keys;
+  function wrap(owner, name, observe) {
+    const d = Object.getOwnPropertyDescriptor(owner, name);
+    assert.equal(typeof d?.value, "function", "required operation " + name);
+    Object.defineProperty(owner, name, {
+      ...d,
+      value: function (...args) {
+        const result = d.value.apply(this, args);
+        observe(args, result);
+        return result;
+      },
+    });
+    undo.push(() => Object.defineProperty(owner, name, d));
+  }
+  const { backend, Native, Protocol, Index, Carrier, unrelated } = probes;
+  try {
+    for (const name of Object.getOwnPropertyNames(backend)) {
+      if (
+        ["constructor", "free", "__destroy_into_raw"].includes(name) ||
+        typeof backend[name] !== "function"
+      )
+        continue;
+      wrap(backend, name, (_, result) => {
+        counters.backend[name] = (counters.backend[name] ?? 0) + 1;
+        if (name === "keys") counters.backendKeysReturned += result.length;
+      });
+    }
+    wrap(Native.prototype, "publish", ([command]) => {
+      counters.nativePublications++;
+      counters.publishedRecords += command.entries.length;
+    });
+    wrap(Native.prototype, "activate", () => counters.activationCalls++);
+    wrap(Protocol, "validate", ([records]) => {
+      counters.validations++;
+      counters.validationInputRecords += records.length;
+    });
+    wrap(Protocol.prototype, "closure", (_, records) => {
+      counters.closureCalls++;
+      counters.closureRecords += records.length;
+      for (const entry of records)
+        if (unrelated.has(entry.record[4][1]))
+          counters.closureUnrelatedRecords++;
+    });
+    wrap(
+      Protocol.prototype,
+      "projectGeneration",
+      () => counters.generationProjections++,
+    );
+    wrap(Carrier, "snapshot", () => counters.fullSnapshots++);
+    wrap(Index.prototype, "visit", () => counters.indexVisits++);
+    wrap(Index.prototype, "build", ([, start, end]) => {
+      counters.largestBuild = Math.max(counters.largestBuild, end - start);
+    });
+    for (const op of ["keys", "entries", "values"])
+      wrap(Object, op, ([source], result) => {
+        const keys = op === "keys" ? result : originalKeys(source);
+        counters.enumeratedKeys += keys.length;
+        for (const key of keys)
+          if (unrelated.has(key)) counters.enumeratedUnrelatedIds++;
+      });
+    wrap(Object, "assign", ([, ...sources]) => {
+      for (const source of sources) {
+        if (source == null) continue;
+        const keys = originalKeys(source);
+        counters.copySourceKeys += keys.length;
+        counters.largestCopy = Math.max(counters.largestCopy, keys.length);
+        for (const key of keys)
+          if (unrelated.has(key)) counters.copiedUnrelatedIds++;
+      }
+    });
+    const result = await action();
+    return { result, counters };
+  } finally {
+    for (const reset of undo.reverse()) reset();
+  }
+}
+
+const at = (module) =>
+  server.ssrLoadModule("/qualification/step3/" + module + ".ts");
+try {
+  const [
+    { createAutomergeImmutableRunCarrierFactory: make },
+    { QualificationIncrementalEditor: Editor },
+  ] = await Promise.all(
+    ["immutableRuns/automergeCarrier", "editor/incrementalEditor"].map(at),
+  );
+  const factory = (openActor) =>
+    make(codec, order, {
+      openActor,
+      purePositionDecoder: true,
+      versionedParagraphJoins: true,
+    });
+  const actor = "00".repeat(16);
+  const peerActor = "ff".repeat(16);
+  const insert = (inlineContentId, offset, text, author) => ({
+    kind: "insert-text",
+    inlineContentId,
+    offset,
+    text,
+    origin: origin(author),
+  });
+  const payload = (inlineContentId, text) => ({
+    kind: "replace-text",
+    inlineContentId,
+    mediaType: "text/plain",
+    text,
+    origin: origin("seed"),
+  });
+  for (const dimension of ["unrelated-state", "target-history"]) {
+    for (const size of [0, 4, 16]) {
+      const coord = { dimension, size };
+      const seed = factory().create(root);
+      const binding = recovery && bindQualificationCandidate(seed, factory);
+      const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
+      seed.applyChange({
+        context: { actorId: "seed", effectId: "target" },
+        inlineContents: [{ inlineContentId: target, blockId: root }],
+        payloads: [payload(target, "ab")],
+      });
+      const unrelated = new Set();
+      const effects = ["seed/target"];
+      for (let i = 0; i < size; i++) {
+        const context = { actorId: "history", effectId: String(i) };
+        if (dimension === "unrelated-state") {
+          const blockId = id(100 + i * 2),
+            inlineContentId = id(101 + i * 2);
+          unrelated.add(blockId);
+          unrelated.add(inlineContentId);
+          seed.applyChange({
+            context,
+            placements: [
+              { blockId, placement: { position: String(i), depth: 1 } },
+            ],
+            inlineContents: [{ blockId, inlineContentId }],
+            payloads: [payload(inlineContentId, "u")],
+          });
+        } else {
+          const rev = seed.readOrdinaryTextRange(target, 0, 0).revision;
+          seed.applyOrdinaryChange(
+            {
+              context,
+              payloads: [
+                i % 2 === 0
+                  ? insert(target, 1, "h", "history")
+                  : {
+                      kind: "delete-text",
+                      inlineContentId: target,
+                      start: 1,
+                      end: 2,
+                    },
+              ],
+            },
+            rev,
+          );
+        }
+        effects.push("history/" + i);
+      }
+      const baseline = seed.encode();
+      const original = Reflect.get(seed, "native").document;
+      const seedActor = A.getActorId(original);
+      assert.ok(
+        actor < seedActor && seedActor < peerActor,
+        "fresh actors must sort on opposite sides of the baseline writer",
+      );
+      emit({
+        kind: "fixture",
+        ...coord,
+        nativeLayout: Reflect.get(seed, "native").layout,
+        versionedParagraphJoins: true,
+        baselineBytes: baseline.length,
+        sha256: sha256(baseline),
+        heads: A.getHeads(original),
+        seedActor,
+        openActor: actor,
+        peerActor,
+      });
+      const suffix = recovery?.suffix(seed, checkpoint);
+      const localOpen = async (openActor) =>
+        recovery
+          ? recovery.open(
+              baseline,
+              checkpoint,
+              suffix,
+              binding,
+              openActor,
+              (r) =>
+                emit({ kind: "checkpoint-reuse", ...coord, openActor, ...r }),
+            )
+          : factory(openActor).load(baseline);
+      const peer = await localOpen(peerActor);
+      assert.equal(
+        A.getActorId(Reflect.get(peer, "native").document),
+        peerActor,
+      );
+      peer.applyChange({
+        context: { actorId: "peer", effectId: "suffix" },
+        payloads: [insert(target, 2, "!", "peer")],
+      });
+      const incoming = peer.encode();
+      // A separately imported recovery adapter can own a distinct module instance.
+      // Observe its real implementation objects, including its pinned WASM binding.
+      const native = Reflect.get(peer, "native");
+      const probes = {
+        backend: Object.getPrototypeOf(A.getBackend(native.document)),
+        Native: native.constructor,
+        Protocol: Reflect.get(peer, "activation").protocol.constructor,
+        Index: Reflect.get(peer, "sourceIndexes").values().next().value
+          .constructor,
+        Carrier: Object.getPrototypeOf(peer),
+        unrelated,
+      };
+      async function measured(phase, run) {
+        const { result, counters } = await observe(run, probes);
+        // Missing instrumentation (for example a second WASM package instance) cannot certify an empty interval.
+        if (
+          phase === "fresh-open" ||
+          phase === "peer-merge" ||
+          phase.startsWith("first-") ||
+          phase.startsWith("following-")
+        )
+          assert.ok(
+            Object.keys(counters.backend).length,
+            "native binding observation is empty",
+          );
+        if (phase.startsWith("first-") || phase.startsWith("following-"))
+          assert.equal(counters.nativePublications, 1, "ordinary publication");
+        emit({ kind: "interval", ...coord, phase, counters });
+        return result;
+      }
+      const live = await measured("fresh-open", () => localOpen(actor));
+      assert.equal(A.getActorId(Reflect.get(live, "native").document), actor);
+      let editor = await measured(
+        "editor-activation-after-reopen",
+        () => new Editor(live, target),
+      );
+      const units = [
+        ["a", "seed"],
+        ["b", "seed"],
+      ];
+      async function edit(phase, ch) {
+        await measured(phase, () =>
+          editor.apply(
+            [
+              {
+                start: 0,
+                end: 0,
+                insertion: [{ text: ch, origin: origin("writer") }],
+              },
+            ],
+            { actorId: "writer", effectId: phase },
+          ),
+        );
+        units.unshift([ch, "writer"]);
+        effects.push("writer/" + phase);
+        // Use only the ordinary target read between first and following edits.
+        const range = live.readOrdinaryTextRange(target, 0, units.length);
+        assert.deepEqual(
+          range.spans.flatMap((s) =>
+            [...s.text].map((c) => [c, s.origin.id, s.origin.kind]),
+          ),
+          units.map(([c, id]) => [c, id, "human"]),
+        );
+      }
+      await edit("first-after-reopen", "1");
+      await edit("following-after-reopen", "2");
+      await measured("peer-merge", () => live.mergeEncoded(incoming));
+      units.push(["!", "peer"]);
+      effects.push("peer/suffix");
+      editor = await measured(
+        "editor-activation-after-merge",
+        () => new Editor(live, target),
+      );
+      await edit("first-after-merge", "3");
+      await edit("following-after-merge", "4");
+      const check = (carrier) => {
+        const material = carrier.snapshot();
+        assert.equal(material.rootId, root);
+        const n = unrelated.size / 2;
+        assert.equal(material.payloads.size, 1 + n);
+        assert.equal(material.blockLiveness.size, 1 + n);
+        assert.equal(material.blockLiveness.get(root), true);
+        assert.equal(material.placements.size, n);
+        assert.equal(material.inlineContentOwners.size, n + 1);
+        assert.equal(material.inlineContentOwners.get(target), root);
+        const p = material.payloads.get(target);
+        assert.equal(p.text, units.map(([c]) => c).join(""));
+        assert.deepEqual(
+          p.spans.flatMap((s) =>
+            [...s.text].map((c) => [c, s.origin.id, s.origin.kind]),
+          ),
+          units.map(([c, id]) => [c, id, "human"]),
+        );
+        for (let i = 0; i < n; i++) {
+          const block = id(100 + i * 2),
+            inline = id(101 + i * 2);
+          assert.equal(material.blockLiveness.get(block), true);
+          assert.deepEqual(material.placements.get(block), {
+            position: String(i),
+            depth: 1,
+          });
+          assert.equal(material.inlineContentOwners.get(inline), block);
+          assert.deepEqual(material.payloads.get(inline), {
+            kind: "text",
+            mediaType: "text/plain",
+            text: "u",
+            spans: [{ text: "u", origin: origin("seed") }],
+          });
+        }
+        assert.deepEqual(
+          [...carrier.effects().values()]
+            .map((e) => e.actorId + "/" + e.effectId)
+            .sort(),
+          [...effects].sort(),
+        );
+      };
+      check(live);
+      check(factory().load(live.encode()));
+      emit({
+        kind: "verified",
+        ...coord,
+        text: units.map(([c]) => c).join(""),
+        expectedEffects: effects.length,
+      });
+    }
+  }
+  emit({ kind: "complete" });
+} finally {
+  await server.close();
+}
