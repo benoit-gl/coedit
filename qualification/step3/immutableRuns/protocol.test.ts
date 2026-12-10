@@ -326,7 +326,7 @@ describe("immutable-run cold reference protocol", () => {
           ...invalid.entries,
         ],
         version === 1
-          ? /require a version 2 bootstrap/u
+          ? /require a version 2 or later bootstrap/u
           : /lacks the original predecessor/u,
       );
     },

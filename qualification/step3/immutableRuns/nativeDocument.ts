@@ -181,7 +181,7 @@ export class AutomergeImmutableRunDocument {
   /** Creates one lineage with its genesis record in the native bootstrap change. */
   public static create(
     rootId: BlockId,
-    versionedParagraphJoins = false,
+    paragraphRoutingVersion: 1 | 2 | 3 = 1,
   ): AutomergeImmutableRunDocument {
     parseBlockId(rootId);
     const lineage = crypto.randomUUID();
@@ -200,7 +200,7 @@ export class AutomergeImmutableRunDocument {
       [
         "genesis",
         rootId,
-        ["settings", versionedParagraphJoins ? 2 : 1, RUN_SOURCE_UNITS],
+        ["settings", paragraphRoutingVersion, RUN_SOURCE_UNITS],
         encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
       ],
     ]);

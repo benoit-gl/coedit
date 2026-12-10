@@ -381,7 +381,7 @@ async function run() {
       make(
         { encode: (x) => x, decode: (x) => x },
         { compare, comparePrimary: compare },
-        { purePositionDecoder: true, versionedParagraphJoins: true, openActor },
+        { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
       );
     const api = { factory, Native, commitRecord };
     const f = makeFixture(api);

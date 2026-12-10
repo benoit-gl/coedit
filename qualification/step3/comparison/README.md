@@ -36,6 +36,8 @@ The [paragraph delivery experiment](evidence/immutable-runs/paragraph-delivery/R
 results for the cold projection and the writable carrier.
 The [versioned writable join](evidence/immutable-runs/paragraph-delivery/VERSIONED_CONTINUATION.md) follows a
 second insertion at the reconciled gap through another exchange and reopen on both devices.
+The [writable split follow-up](UNIT10_SCENARIOS.md#writable-split-follow-up) records both split destinations
+and the two mounted editors.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

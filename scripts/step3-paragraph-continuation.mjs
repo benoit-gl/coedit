@@ -16,7 +16,7 @@ function only(entries) {
   return entries[0];
 }
 
-function inspectCommit(activation) {
+export function inspectCommit(activation) {
   const records = activation.protocol.closure(activation.root);
   const find = (kind, effect) =>
     only(
