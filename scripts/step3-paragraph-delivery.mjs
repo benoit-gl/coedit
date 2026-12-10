@@ -71,7 +71,7 @@ async function run() {
     make({ encode: (x) => x, decode: (x) => x }, ordering, {
       purePositionDecoder: true,
       openActor,
-      versionedParagraphJoins: versioned,
+      paragraphRoutingVersion: versioned ? 3 : 1,
     });
 
   function describe(snapshot, effects) {
@@ -242,7 +242,7 @@ async function run() {
   write({
     kind: "profile",
     planRevision: versioned
-      ? "3c21c9118c9da63adf5389b70a335de0b00f5b90"
+      ? "f1eb2df017a4dc7169942f084789e1d7f7e89d06"
       : "89cef45244cd3e6d721b059ee6c5e55984d59a29",
     controlHash,
     node: process.version,
@@ -273,14 +273,19 @@ async function run() {
     ],
   });
   const single = initial.encode();
-  write({
-    kind: "carrier",
-    layout: AutomergeImmutableRunDocument.load(single).layout,
-  });
+  const seedDocument = AutomergeImmutableRunDocument.load(single);
+  const seedActivation = seedDocument.activate();
+  const genesis = seedActivation.protocol.closure(
+    seedActivation.protocol.genesisRoot,
+  )[0];
+  const settings = genesis.record[10][2];
+  assert.equal(settings[1], versioned ? 3 : 1);
+  write({ kind: "carrier", layout: seedDocument.layout, settings });
   if (splitContinuation) {
     const { runWritableSplit } =
       await import("./step3-paragraph-split-continuation.mjs");
     const passed = runWritableSplit({
+      activate: (bytes) => AutomergeImmutableRunDocument.load(bytes).activate(),
       factory,
       single,
       split,

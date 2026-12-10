@@ -144,7 +144,7 @@ try {
     make(codec, order, {
       openActor,
       purePositionDecoder: true,
-      versionedParagraphJoins: true,
+      paragraphRoutingVersion: 3,
     });
   const actor = "00".repeat(16);
   const peerActor = "ff".repeat(16);
@@ -222,7 +222,7 @@ try {
         kind: "fixture",
         ...coord,
         nativeLayout: Reflect.get(seed, "native").layout,
-        versionedParagraphJoins: true,
+        paragraphRoutingVersion: 3,
         baselineBytes: baseline.length,
         sha256: sha256(baseline),
         heads: A.getHeads(original),

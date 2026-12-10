@@ -31,7 +31,7 @@ export function bindQualificationCandidate(seed, factory) {
     .record[10][2];
   assert.equal(native.layout, "step3-immutable-runs-v1");
   assert.equal(settings[0], "settings");
-  assert.equal(settings[1], 2, "fixture lacks versioned genesis");
+  assert.equal(settings[1], 3, "fixture lacks split-aware versioned genesis");
   return {
     factory,
     Native: native.constructor,

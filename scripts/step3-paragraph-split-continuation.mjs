@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { ordinaryRead } from "./step3-paragraph-continuation.mjs";
+import {
+  inspectCommit,
+  ordinaryRead,
+} from "./step3-paragraph-continuation.mjs";
 
 export function runWritableSplit({
   factory,
@@ -11,6 +14,7 @@ export function runWritableSplit({
   actors,
   describe,
   expected,
+  activate,
   frontier,
   historical,
   materialId,
@@ -106,6 +110,7 @@ export function runWritableSplit({
         want: before,
       },
     );
+    const version = activate(alice.encode()).root;
     const target = ordinaryRead(alice, right.inlineContentId);
     assert.equal(target.text, "gr!een");
     alice.applyOrdinaryChange(
@@ -126,6 +131,20 @@ export function runWritableSplit({
     check("local-write", [alice], after);
 
     const alicePacket = alice.encode();
+    const commit = inspectCommit(activate(alicePacket));
+    assert.deepEqual(commit.authoredBase, version);
+    assert.deepEqual(commit.runBase, version);
+    assert.equal(commit.version, serial ? 1 : 2);
+    assert.equal(
+      commit.bobScope[1],
+      serial ? right.inlineContentId : left.inlineContentId,
+    );
+    assert.equal(commit.anchorsBob, true);
+    assert.equal(commit.scope[1], right.inlineContentId);
+    assert.deepEqual(commit.lives, [
+      ["block", right.blockId],
+      ["inline", right.inlineContentId],
+    ]);
     const bobPacket = bob.encode();
     for (const phase of ["second-exchange", "duplicate"]) {
       alice.mergeEncoded(bobPacket);
@@ -140,6 +159,7 @@ export function runWritableSplit({
     );
     return {
       phases,
+      commit,
       pass: phases.every(({ observations }) =>
         observations.every((state) => state.pass),
       ),

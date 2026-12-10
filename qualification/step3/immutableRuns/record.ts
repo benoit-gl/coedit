@@ -149,7 +149,11 @@ export type DescriptorOutput =
 export type GenesisBody = readonly [
   kind: "genesis",
   rootBlockUuid: string,
-  settings: readonly [kind: "settings", version: 1 | 2, runSourceUnits: number],
+  settings: readonly [
+    kind: "settings",
+    version: 1 | 2 | 3,
+    runSourceUnits: number,
+  ],
   encodedBootstrapContext: string,
 ];
 /** Closed authored command with exact metadata, members, and output deltas. */
@@ -674,7 +678,10 @@ function normalizeManifestBody(
       settings[2],
       "Genesis run-source units",
     );
-    if (settings[0] !== "settings" || !(settings[1] === 1 || settings[1] === 2))
+    if (
+      settings[0] !== "settings" ||
+      !(settings[1] === 1 || settings[1] === 2 || settings[1] === 3)
+    )
       throw new TypeError("Genesis settings are invalid.");
     const context = canonicalContext(tuple[3]);
     if (effect === null || !effectMatchesContext(effect, context))
