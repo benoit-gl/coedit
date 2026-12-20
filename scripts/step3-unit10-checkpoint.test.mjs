@@ -1,0 +1,143 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import * as A from "@automerge/automerge";
+import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
+import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
+import { commitRecordV1 as commitRecord } from "../qualification/step3/immutableRuns/record.ts";
+import {
+  checkpoint,
+  recover,
+  validatorVersion,
+} from "./step3-unit10-checkpoint.mjs";
+import {
+  heads,
+  inline,
+  makeFixture,
+  material,
+} from "./step3-unit10-recovery-fixture.mjs";
+
+const compare = (a, b) => a.localeCompare(b);
+const factory = (openActor) =>
+  createAutomergeImmutableRunCarrierFactory(
+    { encode: (x) => x, decode: (x) => x },
+    { compare, comparePrimary: compare },
+    { openActor, purePositionDecoder: true, paragraphRoutingVersion: 3 },
+  );
+const issue = (point) => ({
+  bytes: checkpoint({ Native, nativeBytes: point.bytes }),
+  heads: point.heads,
+  validatorVersion,
+});
+let f, prefix;
+beforeAll(() => {
+  f = makeFixture({ factory, Native, commitRecord });
+  prefix = issue(f.prefix);
+});
+
+function open(nativeBytes, local = prefix, source = "local") {
+  const publications = [];
+  const active = factory().load(f.prefix.bytes);
+  const before = active.encode();
+  const revision = active.readOrdinaryTextRange(inline, 0, 0).revision;
+  const result = recover({
+    nativeBytes,
+    factory,
+    active,
+    source,
+    checkpoint: local,
+    publish: (state) => publications.push(state),
+  });
+  expect(active.encode()).toEqual(before);
+  expect(active.readOrdinaryTextRange(inline, 0, 0).revision).toBe(revision);
+  expect(publications).toHaveLength(result.status === "editable" ? 1 : 0);
+  return { ...result, ...publications[0] };
+}
+
+describe("unit 10 local checkpoint", () => {
+  it("advances a single ordinary view and keeps earlier Versions detached", () => {
+    const input = f.end.bytes.slice();
+    const r = open(input, { ...prefix, bytes: prefix.bytes.slice() });
+    expect(r.status).toBe("editable");
+    expect(r.trace.reused).toEqual([
+      { heads: f.prefix.heads, validatorVersion },
+    ]);
+    expect(r.trace.validated).toEqual([
+      { hash: f.middle.heads[0], deps: f.prefix.heads },
+      { hash: f.end.heads[0], deps: f.middle.heads },
+    ]);
+    expect(r.trace.reconstructed).toEqual([f.prefix.heads]);
+    input.fill(0);
+    expect(material(r.carrier)).toEqual(f.end.expected);
+    r.carrier.applyChange({ context: { actorId: "alice", effectId: "later" } });
+    expect(material(r.materialize(f.middle.heads))).toEqual(f.middle.expected);
+    expect(material(r.materialize(f.end.heads))).toEqual(f.end.expected);
+  });
+  it("uses the old fork's dependencies even when a later base makes a false offset plausible", () => {
+    const branched = open(f.merged.bytes);
+    expect(material(branched.carrier)).toEqual(f.merged.expected);
+    expect(branched.trace.reconstructed).toContainEqual(f.seed.heads);
+    expect(material(branched.materialize(f.bob.heads))).toEqual(f.bob.expected);
+    for (const source of ["local", "fresh-import"]) {
+      const bad = open(f.malformed, prefix, source);
+      expect(bad.status).toBe("recovery-error");
+      expect(bad.detail).toMatch(/Authored run differs/);
+      expect(bad.trace.validated.map((c) => c.hash)).toContain(
+        heads(f.bad.bytes)[0],
+      );
+      expect(bad.trace.reconstructed).toContainEqual(f.seed.heads);
+      expect(bad.trace.generated).toHaveLength(1);
+      expect([...bad.trace.generated[0].deps].sort()).toEqual(
+        heads(f.malformed),
+      );
+    }
+    expect(() => issue({ bytes: f.malformed })).toThrow(/Authored run differs/);
+  });
+  it("rejects corrupted, relabelled and non-ancestor receipts and ignores hints on import", () => {
+    const altered = prefix.bytes.slice();
+    altered[altered.length - 1] ^= 1;
+    for (const local of [
+      { ...prefix, bytes: altered },
+      { ...prefix, validatorVersion: "other" },
+      { ...prefix, heads: f.seed.heads },
+      issue(f.bob),
+      {
+        ...prefix,
+        bytes: Native.checkpoint(f.middle.bytes, {}, validatorVersion),
+        heads: f.middle.heads,
+      },
+    ]) {
+      expect(open(f.end.bytes, local)).toMatchObject({
+        status: "recovery-error",
+        trace: { reused: [] },
+      });
+    }
+    const fresh = open(f.end.bytes, prefix, "fresh-import");
+    expect(fresh.trace.reused).toEqual([]);
+    expect(fresh.trace.validated.map((c) => c.hash)).toEqual(
+      A.getAllChanges(A.load(f.end.bytes)).map(
+        (change) => A.decodeChange(change).hash,
+      ),
+    );
+    expect(material(fresh.carrier)).toEqual(f.end.expected);
+  });
+  it("preserves capture provenance across an empty suffix and a later restore", () => {
+    const live = factory().load(f.prefix.bytes);
+    const token = live.captureHistoricalState();
+    const bytes = live.encode();
+    const local = issue({ bytes, heads: heads(bytes) });
+    const same = open(bytes, local);
+    expect(same.trace.validated).toEqual([]);
+    expect(material(same.carrier)).toEqual(f.prefix.expected);
+    live.applyChange({ context: { actorId: "alice", effectId: "advance" } });
+    live.restoreHistoricalState(token, {
+      actorId: "alice",
+      effectId: "restore",
+      source: { kind: "restore", reference: token },
+    });
+    const resumed = open(live.encode(), local);
+    expect(resumed.status).toBe("editable");
+    expect(material(resumed.carrier)).toEqual(material(live));
+    expect(resumed.carrier.materializeHistoricalState(token)).toEqual(
+      live.materializeHistoricalState(token),
+    );
+  });
+});
