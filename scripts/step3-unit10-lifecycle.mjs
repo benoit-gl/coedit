@@ -25,6 +25,7 @@ const { values } = parseArgs({
     prerequisites: { type: "string" },
     adapter: { type: "string" },
     h500: { type: "boolean" },
+    "native-trace": { type: "boolean" },
     "full-history": { type: "boolean" },
   },
 });
@@ -275,9 +276,11 @@ try {
 }
 try {
   const path = join(out, "ordinary-work.jsonl");
+  const tracing = gated && values["native-trace"];
   const run = child("ordinary-work", "step3-unit10-lifecycle-work.mjs", [
     path,
     ...useRecovery,
+    ...(tracing ? ["--native-trace"] : []),
   ]);
   const rows = jsonl(path);
   assert.equal(
@@ -297,15 +300,26 @@ try {
       c.closureUnrelatedRecords > 0 ||
       (c.fullSnapshots > 0 && dimension === "unrelated-state" && size > 0),
   );
-  const status = sweeps.length ? "fail" : "blocked";
+  if (tracing) {
+    assert.equal(rows.filter((row) => row.kind === "native-binding").length, 1);
+    assert.ok(
+      edits.every((row) => row.nativeEntries?.[106] && row.nativeEntries[117]),
+    );
+  }
+  const rewrites = edits.filter((row) => row.nativeEntries?.[749]);
+  const status = sweeps.length || rewrites.length ? "fail" : "blocked";
   emit(
     6,
     status,
-    sweeps.length
-      ? "An ordinary edit enumerated or copied unrelated fixture state."
-      : gated
-        ? "The selected boundary checks completed. Attributing internal native work on the same confirmed recovery path requires source-bound WASM traces."
-        : "Fresh-writer full-replay controls completed. Locality requires a qualified checkpoint writer and internal native traces on that same writer.",
+    rewrites.length
+      ? "An ordinary edit entered Automerge's actor-column rewrite during native publication."
+      : sweeps.length
+        ? "An ordinary edit enumerated or copied unrelated fixture state."
+        : tracing
+          ? "No actor rewrite observed. Selected native calls cannot rule out other whole-document work."
+          : gated
+            ? "The selected boundary checks completed. Attributing internal native work on the same confirmed recovery path requires source-bound WASM traces."
+            : "Fresh-writer full-replay controls completed. Locality requires a qualified checkpoint writer and internal native traces on that same writer.",
     {
       run,
       dimensions: {
@@ -313,8 +327,14 @@ try {
         "target-history": [0, 4, 16],
       },
       selectedChecks: sweeps.length ? "fail" : "pass",
-      requiredForLocality:
-        "Trace internal native publication on the same versioned writer, fixtures and recovered frontiers. Attribute any growing work to the touched edit or to unrelated state.",
+      actorRewriteIntervals: rewrites.map(({ dimension, size, phase }) => ({
+        dimension,
+        size,
+        phase,
+      })),
+      requiredForLocality: rewrites.length
+        ? "Resolve the native registration cost before claiming locality."
+        : "Trace internal native publication on the same versioned writer, fixtures and recovered frontiers. Attribute any growing work to the touched edit or to unrelated state.",
       verifiedFixtures: 6,
       editIntervals: edits.length,
       editPublications: edits.reduce(
@@ -327,7 +347,10 @@ try {
         phase,
       })),
       scope:
-        "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. Internal WASM instructions and allocations are unmeasured.",
+        "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. " +
+        (tracing
+          ? "Selected WASM function entries only. No allocation or instruction counts."
+          : "Internal WASM instructions and allocations are unmeasured."),
     },
   );
 } catch (error) {

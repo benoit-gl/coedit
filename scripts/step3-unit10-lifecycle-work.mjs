@@ -1,4 +1,4 @@
-// Untimed observations through the real version-2 writer, editor and cold validation paths.
+// Untimed observations through the real setting 3 writer, editor and cold validation paths.
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import * as A from "@automerge/automerge";
@@ -9,9 +9,15 @@ import {
   recoveryAt,
 } from "./step3-unit10-lifecycle-recovery.mjs";
 
-const [out, adapterFile] = process.argv.slice(2);
+const [out, adapterFile, mode] = process.argv.slice(2);
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
+const nativeTrace =
+  mode === "--native-trace"
+    ? await (
+        await import("./step3-unit10-native.mjs")
+      ).observeNativeEntries(emit)
+    : undefined;
 const server = await createServer({
   configFile: false,
   appType: "custom",
@@ -266,7 +272,16 @@ try {
         unrelated,
       };
       async function measured(phase, run) {
-        const { result, counters } = await observe(run, probes);
+        let nativeEntries;
+        const action =
+          nativeTrace && /^(first|following)-/.test(phase)
+            ? () => {
+                const measured = nativeTrace.record(run);
+                nativeEntries = measured.entries;
+                return measured.result;
+              }
+            : run;
+        const { result, counters } = await observe(action, probes);
         // Missing instrumentation (for example a second WASM package instance) cannot certify an empty interval.
         if (
           phase === "fresh-open" ||
@@ -280,7 +295,7 @@ try {
           );
         if (phase.startsWith("first-") || phase.startsWith("following-"))
           assert.equal(counters.nativePublications, 1, "ordinary publication");
-        emit({ kind: "interval", ...coord, phase, counters });
+        emit({ kind: "interval", ...coord, phase, counters, nativeEntries });
         return result;
       }
       const live = await measured("fresh-open", () => localOpen(actor));
@@ -381,5 +396,6 @@ try {
   }
   emit({ kind: "complete" });
 } finally {
+  nativeTrace?.close();
   await server.close();
 }

@@ -23,6 +23,7 @@ const { values } = parseArgs({
     adapter: { type: "string" },
     "full-history": { type: "boolean" },
     h500: { type: "boolean" },
+    "native-trace": { type: "boolean" },
     repetitions: { type: "string" },
   },
 });
@@ -266,6 +267,7 @@ group(
     "--prerequisites",
     prerequisites,
     ...(values.adapter ? ["--adapter", resolve(values.adapter)] : []),
+    ...(values["native-trace"] ? ["--native-trace"] : []),
     ...(values.h500 ? ["--h500"] : []),
     ...(values["full-history"] ? ["--full-history"] : []),
   ],
