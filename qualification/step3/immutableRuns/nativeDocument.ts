@@ -1,4 +1,5 @@
 import * as A from "@automerge/automerge";
+import { digest } from "lib0/hash/sha256";
 
 import {
   parseBlockId,
@@ -21,6 +22,7 @@ import type { QualificationOriginKind } from "../payload/carrier.js";
 import { encodeEffectContext } from "../integrated/effectContext.js";
 import {
   validateImmutableRunCommandsV1,
+  validateImmutableRunSuffixV1,
   type ImmutableRunAuthoredOutputsV1,
   type ImmutableRunColdViewProviderV1,
   type ImmutableRunNativeDescriptorV1,
@@ -68,6 +70,75 @@ interface ValidatedCommandProvenance {
   readonly semanticRoot: RecordRef;
   readonly dependencyMetadata: NativeMetadataSnapshot;
   readonly outputs: ImmutableRunAuthoredOutputsV1;
+}
+
+/** Qualification-only recovery inputs and observations for one isolated open. */
+export interface ImmutableRunRecovery {
+  /** Trusted local repository identity, never supplied by a portable document. */
+  readonly repository: object;
+  /** Exact validator revision supported by this reader. */
+  readonly validatorVersion: string;
+  /** Local candidate only. Omit for full History verification. */
+  readonly checkpoint?: {
+    readonly bytes: Uint8Array;
+    readonly heads: readonly string[];
+    readonly validatorVersion: string;
+  };
+  /** Actual validation attempts and historical command views, including failed attempts. */
+  readonly trace: {
+    readonly validated: { hash: string; deps: string[] }[];
+    readonly reconstructed: string[][];
+    readonly generated: { hash: string; deps: string[] }[];
+    readonly reused: { heads: string[]; validatorVersion: string }[];
+  };
+  /** Disjoint decode and dependency-view intervals within the staged open. */
+  readonly timings: { nativeDecodeMs: number; historicalViewMs: number };
+}
+
+interface Prefix {
+  readonly heads: string[];
+  readonly validatorVersion: string;
+  readonly records: RecordRef[];
+  readonly metadata: Map<string, NativeMetadataSnapshot>;
+  readonly provenance: Map<string, ValidatedCommandProvenance>;
+  readonly rootVersions: Map<string, readonly string[] | null>;
+}
+
+// Model the repository's trusted index separately from its untrusted byte store.
+// Only digests survive between opens. No provider, document or cursor is retained.
+const receipts = new WeakMap<object, Set<string>>();
+const fingerprint = (bytes: Uint8Array): string => digest(bytes).join(",");
+
+function readPrefix(
+  document: A.Doc<NativeState>,
+  recovery: ImmutableRunRecovery,
+): Prefix | undefined {
+  const { checkpoint, validatorVersion, repository } = recovery;
+  if (!checkpoint) return undefined;
+  const bytes = new Uint8Array(checkpoint.bytes);
+  if (!receipts.get(repository)?.has(fingerprint(bytes)))
+    throw new TypeError("Unverified local checkpoint bytes.");
+  // Exactly the private bytes emitted after successful validation in this
+  // repository. No external JSON or import can supply these derived tables.
+  const prefix = JSON.parse(
+    new TextDecoder().decode(bytes),
+    (_, value: unknown): unknown =>
+      value &&
+      typeof value === "object" &&
+      "table" in value &&
+      Array.isArray(value.table)
+        ? new Map(value.table as [string, unknown][])
+        : value,
+  ) as Prefix;
+  if (
+    checkpoint.validatorVersion !== validatorVersion ||
+    prefix.validatorVersion !== validatorVersion ||
+    JSON.stringify([...checkpoint.heads].sort()) !==
+      JSON.stringify(prefix.heads) ||
+    !A.hasHeads(document, prefix.heads)
+  )
+    throw new TypeError("Incompatible local checkpoint.");
+  return prefix;
 }
 
 /** Mutable native cells shared by the trie and packed command writers. */
@@ -223,23 +294,57 @@ export class AutomergeImmutableRunDocument {
     return result;
   }
 
+  /**
+   * Cold-validate one settled local frontier before issuing a validation receipt.
+   * The returned bytes supplement the native History and cannot replace it.
+   */
+  public static checkpoint(
+    encoded: Uint8Array,
+    repository: object,
+    validatorVersion: string,
+  ): Uint8Array {
+    const native = AutomergeImmutableRunDocument.load(encoded);
+    const { provider, entries } = native.activate();
+    if (!(provider instanceof NativeProvider))
+      throw new TypeError("Missing native provenance.");
+    const prefix = provider.prefix(entries, validatorVersion);
+    const bytes = new TextEncoder().encode(
+      JSON.stringify(prefix, (_, value: unknown): unknown =>
+        value instanceof Map ? { table: [...value] } : value,
+      ),
+    );
+    const accepted = receipts.get(repository) ?? new Set<string>();
+    accepted.add(fingerprint(bytes));
+    receipts.set(repository, accepted);
+    return bytes;
+  }
+
   /** Loads bytes, reconciling concurrent readiness roots before cold activation. */
   public static load(
     encoded: Uint8Array,
     actor?: string,
+    recovery?: ImmutableRunRecovery,
   ): AutomergeImmutableRunDocument {
+    const start = recovery ? performance.now() : 0;
     const document = A.load<NativeState>(
       encoded,
       actor === undefined ? undefined : { actor },
     );
+    if (recovery) recovery.timings.nativeDecodeMs = performance.now() - start;
     const result = new AutomergeImmutableRunDocument(document);
-    if (A.getHeads(document).length > 1) {
+    const inputHeads = A.getHeads(document);
+    if (inputHeads.length > 1) {
       assertHeader(document);
       const entries = collectRecords(document);
       const protocol = ImmutableRunProtocolV1.validate([...entries.values()]);
       result.document = reconcileSemanticRoots(document, protocol.maximalRoots);
+      if (recovery && result.document !== document)
+        recovery.trace.generated.push({
+          hash: A.getHeads(result.document)[0]!,
+          deps: inputHeads,
+        });
     }
-    result.rebuildUuidIndex(result.activate().entries);
+    result.rebuildUuidIndex(result.activate(recovery).entries);
     result.ensureOneNativeHead();
     return result;
   }
@@ -386,7 +491,9 @@ export class AutomergeImmutableRunDocument {
   }
 
   /** Performs complete layout, record, command, and native-provenance validation. */
-  public activate(): ImmutableRunNativeActivationV1 {
+  public activate(
+    recovery?: ImmutableRunRecovery,
+  ): ImmutableRunNativeActivationV1 {
     if (this.activation !== undefined) return this.activation;
     assertHeader(this.document);
     const namespace = collectRecordNamespace(this.document);
@@ -406,15 +513,32 @@ export class AutomergeImmutableRunDocument {
       throw new TypeError(
         "Native document is not at one exact readiness root.",
       );
+    const prefix = recovery && readPrefix(this.document, recovery);
+    if (prefix) {
+      for (const ref of prefix.records) {
+        const current = namespace.records.get(ref[0]);
+        if (!current || !sameRef(current.ref, ref))
+          throw new TypeError("Checkpoint record changed or disappeared.");
+      }
+    }
     const provider = new NativeProvider(
       this.document,
       entries,
       protocol,
       namespace.objectDepths,
+      prefix,
+      recovery,
     );
     // Semantic outputs must be checked before a staged load/merge can become
     // the accepted native document, including writes hidden by later winners.
-    validateImmutableRunCommandsV1(protocol, provider);
+    if (prefix)
+      validateImmutableRunSuffixV1(
+        protocol,
+        provider,
+        new Set(prefix.provenance.keys()),
+      );
+    else validateImmutableRunCommandsV1(protocol, provider);
+    provider.finishRecovery();
     this.activation = Object.freeze({ root, entries, protocol, provider });
     this.activeRunSourceUnits = protocol.runSourceUnits;
     return this.activation;
@@ -494,6 +618,8 @@ function validateIdentityFacts(
 }
 
 class NativeProvider implements ImmutableRunColdViewProviderV1 {
+  readonly #versions = new Map<string, readonly string[] | null>();
+  readonly #dependencies = new Map<string, string[]>();
   readonly #rootMetadata = new Map<string, NativeMetadataSnapshot>();
   readonly #metadataByChange = new Map<string, NativeMetadataSnapshot>();
   readonly #commandProvenance = new Map<string, ValidatedCommandProvenance>();
@@ -503,20 +629,49 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
     entries: readonly CanonicalRecordEntry[],
     private readonly protocol: ImmutableRunProtocolV1,
     recordDepths: ReadonlyMap<string, number>,
+    prefix?: Prefix,
+    private recovery?: ImmutableRunRecovery,
   ) {
     const entryByKey = new Map(entries.map((entry) => [entry.key, entry]));
     const entryByRef = new Map(
       entries.map((entry) => [encodeRef(entry.ref), entry]),
     );
-    const rootVersions = new Map<string, readonly string[] | null>();
+    const rootVersions = this.#versions;
     const captureExpectedByRoot = new Map<
       string,
       IntegratedDocumentSnapshot<string>
     >();
     const labels = new Map<string, readonly RecordRef[]>();
     const captureTokens = new Set<string>();
-    for (const bytes of A.getAllChanges(document)) {
+    if (prefix) {
+      for (const [hash, metadata] of prefix.metadata) {
+        this.#metadataByChange.set(hash, metadata);
+        labels.set(hash, [decodeRef(metadata.semanticRoot)]);
+        this.#rootMetadata.set(metadata.semanticRoot, metadata);
+        for (const token of metadata.captures.keys()) captureTokens.add(token);
+      }
+      for (const [hash, versions] of prefix.rootVersions)
+        rootVersions.set(hash, versions);
+      for (const [ref, evidence] of prefix.provenance)
+        this.#commandProvenance.set(ref, evidence);
+      recovery?.trace.reused.push({
+        heads: [...prefix.heads],
+        validatorVersion: prefix.validatorVersion,
+      });
+    }
+    const changes = prefix
+      ? A.getChangesSince(document, prefix.heads)
+      : A.getAllChanges(document);
+    for (const bytes of changes) {
       const change = A.decodeChange(bytes);
+      if (
+        recovery &&
+        !recovery.trace.generated.some(({ hash }) => hash === change.hash)
+      )
+        recovery.trace.validated.push({
+          hash: change.hash,
+          deps: [...change.deps],
+        });
       rejectHeaderMutation(change, labels.size === 0);
       const { metadata, dependencyMetadata } = this.projectMetadata(
         change,
@@ -571,6 +726,10 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
               document,
               recordDepths,
             );
+            if (prefix?.provenance.has(encodeRef(root.ref)))
+              throw new TypeError("Suffix reauthored a checkpoint command.");
+            if (recovery)
+              this.#dependencies.set(encodeRef(root.ref), [...change.deps]);
             this.#commandProvenance.set(
               encodeRef(root.ref),
               Object.freeze({
@@ -641,6 +800,25 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         throw new TypeError("Semantic root record lacks native provenance.");
   }
 
+  public finishRecovery(): void {
+    this.recovery = undefined;
+    this.#dependencies.clear();
+  }
+
+  public prefix(
+    entries: readonly CanonicalRecordEntry[],
+    validatorVersion: string,
+  ): Prefix {
+    return {
+      validatorVersion,
+      heads: A.getHeads(this.document).sort(),
+      records: entries.map((entry) => entry.ref),
+      metadata: this.#metadataByChange,
+      provenance: this.#commandProvenance,
+      rootVersions: this.#versions,
+    };
+  }
+
   public view(root: RecordRef): ImmutableRunNativeViewV1 {
     const metadata = this.#rootMetadata.get(encodeRef(root));
     if (metadata === undefined)
@@ -656,9 +834,21 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
       this.requireProvenance(manifest);
     if (!sameRef(decodeRef(dependencyMetadata.semanticRoot), semanticRoot))
       throw new TypeError("Command dependency view has a different root cell.");
+    const construct = (): ImmutableRunNativeViewV1 => {
+      if (!this.recovery) return this.viewAt(semanticRoot, dependencyMetadata);
+      const start = performance.now();
+      const view = this.viewAt(semanticRoot, dependencyMetadata);
+      this.recovery.timings.historicalViewMs += performance.now() - start;
+      const deps = this.#dependencies.get(encodeRef(manifest));
+      if (deps) this.recovery.trace.reconstructed.push([...deps]);
+      return view;
+    };
+    let view: ImmutableRunNativeViewV1 | undefined;
     return Object.freeze({
       semanticRoot,
-      view: this.viewAt(semanticRoot, dependencyMetadata),
+      get view() {
+        return (view ??= construct());
+      },
     });
   }
 

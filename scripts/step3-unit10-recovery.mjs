@@ -1,4 +1,5 @@
 // Usage: node scripts/step3-unit10-recovery.mjs [--adapter ./checkpoint-candidate.mjs]
+// Both operations also receive the fixture factory and Native module from this Vite runtime.
 // The adapter ESM exports validatorVersion and two asynchronous functions:
 // checkpoint({nativeBytes, validatorVersion}) returns validated local checkpoint bytes.
 // recover({nativeBytes, checkpoint, validatorVersion, source, active, publish}) stages the
@@ -218,7 +219,7 @@ function checkTrace(trace, input, checkpoint, mode, fork, rejectedHash) {
 
 async function recover(
   adapter,
-  factory,
+  { factory, Native },
   {
     label,
     activePoint,
@@ -264,6 +265,8 @@ async function recover(
   let result;
   try {
     result = await adapter.recover({
+      factory,
+      Native,
       nativeBytes: input.slice(),
       checkpoint,
       source,
@@ -339,6 +342,7 @@ async function recover(
     source,
     status: result.status,
     code: result.code,
+    detail: result.detail,
     publications: publications.length,
     checkpointBytes: checkpoint?.bytes.length ?? 0,
     checkpointHeads: checkpoint?.heads,
@@ -466,6 +470,8 @@ async function run() {
         const { validatorVersion } = adapter;
         candidateOperation = "create validated checkpoint";
         const bytes = await adapter.checkpoint({
+          factory,
+          Native,
           nativeBytes: f.prefix.bytes.slice(),
           validatorVersion,
         });
@@ -484,7 +490,7 @@ async function run() {
         };
         const attempt = (label, options) => {
           candidateOperation = label;
-          return recover(adapter, factory, { ...base, ...options, label });
+          return recover(adapter, api, { ...base, ...options, label });
         };
         if (scenario === 2) await attempt("linear suffix", {});
         if (scenario === 3) {

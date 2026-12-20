@@ -49,6 +49,7 @@ import {
   AutomergeImmutableRunDocument,
   ImmutableRunNativePublicationError,
   type ImmutableRunNativeActivationV1,
+  type ImmutableRunRecovery,
 } from "./nativeDocument.js";
 import {
   decodeImmutableRunPayloadOperationsV1,
@@ -1139,9 +1140,13 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
         positionCodec,
         options,
       ),
-    load: (encoded: Uint8Array) =>
+    load: (encoded: Uint8Array, recovery?: ImmutableRunRecovery) =>
       new AutomergeImmutableRunCarrier(
-        AutomergeImmutableRunDocument.load(encoded, options.openActor),
+        AutomergeImmutableRunDocument.load(
+          encoded,
+          options.openActor,
+          recovery,
+        ),
         positionCodec,
         options,
       ),
