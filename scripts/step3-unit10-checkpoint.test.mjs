@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as A from "@automerge/automerge";
 import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
+import { validateImmutableRunCommandsReferenceV1 } from "../qualification/step3/immutableRuns/commands.ts";
 import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
 import { commitRecordV1 as commitRecord } from "../qualification/step3/immutableRuns/record.ts";
 import {
@@ -53,6 +54,40 @@ function open(nativeBytes, local = prefix, source = "local") {
 }
 
 describe("unit 10 local checkpoint", () => {
+  it("keeps restored authored bases and outputs immutable for repeated validation", () => {
+    const { carrier, trace } = open(f.end.bytes);
+    expect(trace.reused).toHaveLength(1);
+    const { protocol, provider } = carrier.native.activate();
+    const seed = protocol.canonicalEntries.find(
+      ({ record }) => record[3] === "manifest" && record[7]?.[1] === "seed",
+    );
+    const { semanticRoot } = provider.authoredBase(seed.ref);
+    const outputs = provider.authoredOutputs(seed.ref);
+    expect(Reflect.set(outputs, "structural", [])).toBe(false);
+    const checkFrozen = (value) => {
+      if (!Array.isArray(value)) return;
+      expect(Reflect.set(value, "0", "forged")).toBe(false);
+      expect(Object.isFrozen(value)).toBe(true);
+      for (const item of value) checkFrozen(item);
+    };
+    checkFrozen(semanticRoot);
+    checkFrozen(outputs.structural);
+    checkFrozen(outputs.descriptors);
+    expect(() =>
+      validateImmutableRunCommandsReferenceV1(protocol, provider),
+    ).not.toThrow();
+  });
+
+  it("issues a reusable checkpoint only after a native join has been saved", () => {
+    const bytes = A.save(A.merge(A.load(f.prefix.bytes), A.load(f.bob.bytes)));
+    expect(() => issue({ bytes })).toThrow(/settled/);
+    const settled = open(bytes).carrier.encode();
+    const local = issue({ bytes: settled, heads: heads(settled) });
+    const resumed = open(settled, local);
+    expect(resumed.trace.validated).toEqual([]);
+    expect(material(resumed.carrier)).toEqual(f.merged.expected);
+  });
+
   it("advances a single ordinary view and keeps earlier Versions detached", () => {
     const input = f.end.bytes.slice();
     const r = open(input, { ...prefix, bytes: prefix.bytes.slice() });

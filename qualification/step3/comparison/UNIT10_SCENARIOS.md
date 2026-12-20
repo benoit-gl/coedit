@@ -120,8 +120,9 @@ the ordinary-edit locality requirement. Unit 10 stays open.
 ### Replay and recovery
 
 The [adapter](../../../scripts/step3-unit10-checkpoint.mjs) models an in-memory local repository. Only a
-successful cold validation can register a checkpoint digest there. Each receipt covers exact native heads,
-validator version, committed record Refs, per-change metadata, register versions and command provenance.
+successful cold validation of a saved, single-head frontier can register a checkpoint digest there.
+After a multi-head open, save the reconciled document before checkpointing. Each receipt covers exact native
+heads, validator version, committed record Refs, per-change metadata, register versions and command provenance.
 These private JSON tables are additional storage alongside the complete native History. They are disposable.
 No browser persistence format, trust across process restarts or checkpoint interval is proposed.
 
@@ -247,3 +248,5 @@ The bounded rerun passed the paragraph, recovery and mounted cases and reproduce
 rewrite intervals. It omitted both long workers. The subsequent provenance control distinguishes repeated
 delivery of one native hash from two distinct changes authoring the same manifest. The latter would overwrite
 one command's dependency evidence. The trie rejects it on cold import, checkpoint issuance and local resume.
+The measured runs also predate the controls for refusing unsettled receipts and freezing restored command
+outputs and authored root Refs. The timing rows describe the listed revisions only.

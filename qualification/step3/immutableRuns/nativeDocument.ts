@@ -149,13 +149,14 @@ function readPrefix(
   // repository. No external JSON or import can supply these derived tables.
   const prefix = JSON.parse(
     new TextDecoder().decode(bytes),
-    (_, value: unknown): unknown =>
-      value &&
-      typeof value === "object" &&
-      "table" in value &&
-      Array.isArray(value.table)
-        ? new Map(value.table as [string, unknown][])
-        : value,
+    (_, value: unknown): unknown => {
+      if (!value || typeof value !== "object") return value;
+      if ("table" in value && Array.isArray(value.table))
+        return new Map(value.table as [string, unknown][]);
+      // The reviver visits children first. Restore the same immutability as
+      // cold validation for every exposed Ref and nested command output.
+      return Object.freeze(value);
+    },
   ) as Prefix;
   if (
     checkpoint.validatorVersion !== validatorVersion ||
@@ -330,7 +331,15 @@ export class AutomergeImmutableRunDocument {
     repository: object,
     validatorVersion: string,
   ): Uint8Array {
-    const native = AutomergeImmutableRunDocument.load(encoded);
+    const document = A.load<NativeState>(encoded);
+    const settled = A.getHeads(document).length === 1;
+    const native = AutomergeImmutableRunDocument.activateLoaded(document);
+    // An open may stage a join. Its newly authored hash is absent from the
+    // supplied bytes and cannot identify a reusable prefix of those bytes.
+    if (!settled)
+      throw new TypeError(
+        "Save the settled native frontier before checkpointing.",
+      );
     const { provider, entries } = native.activate();
     if (!(provider instanceof NativeProvider))
       throw new TypeError("Missing native provenance.");
@@ -358,6 +367,13 @@ export class AutomergeImmutableRunDocument {
       actor === undefined ? undefined : { actor },
     );
     if (recovery) recovery.timings.nativeDecodeMs = performance.now() - start;
+    return AutomergeImmutableRunDocument.activateLoaded(document, recovery);
+  }
+
+  private static activateLoaded(
+    document: A.Doc<NativeState>,
+    recovery?: ImmutableRunRecovery,
+  ): AutomergeImmutableRunDocument {
     const result = new AutomergeImmutableRunDocument(document);
     const inputHeads = A.getHeads(document);
     if (inputHeads.length > 1) {
