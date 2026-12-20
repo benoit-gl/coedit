@@ -22,7 +22,7 @@ export function recover({
   const timings = { nativeDecodeMs: 0, historicalViewMs: 0 };
   const start = performance.now();
   const input = new Uint8Array(nativeBytes);
-  let carrier;
+  let carrier, settled;
   try {
     carrier = factory(openActor).load(input, {
       repository,
@@ -31,6 +31,7 @@ export function recover({
       trace,
       timings,
     });
+    settled = trace.generated.length ? carrier.encode() : input;
   } catch (error) {
     return {
       status: "recovery-error",
@@ -53,7 +54,7 @@ export function recover({
   publish({
     carrier,
     materialize(heads) {
-      const doc = A.load(input);
+      const doc = A.load(settled);
       return factory().load(A.save(A.clone(A.view(doc, heads))));
     },
   });

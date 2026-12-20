@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as A from "@automerge/automerge";
 import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
 import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
@@ -91,6 +91,49 @@ describe("unit 10 local checkpoint", () => {
     }
     expect(() => issue({ bytes: f.malformed })).toThrow(/Authored run differs/);
   });
+  it("retains the generated semantic join when the writable carrier advances", () => {
+    const input = A.save(A.merge(A.load(f.prefix.bytes), A.load(f.bob.bytes)));
+    const r = open(input);
+    expect(r.status).toBe("editable");
+    const settled = heads(r.carrier.encode());
+    expect(settled).toEqual([r.trace.generated[0].hash]);
+    r.carrier.applyChange({
+      context: { actorId: "alice", effectId: "post-join" },
+    });
+    const read = r.materialize(settled);
+    expect(heads(read.encode())).toEqual(settled);
+    expect(material(read)).toEqual(f.merged.expected);
+  });
+
+  it("settles concurrent captures once without a second untraced full activation", () => {
+    const left = factory().load(f.prefix.bytes);
+    const right = factory().load(f.prefix.bytes);
+    const tokens = [
+      left.captureHistoricalState(),
+      right.captureHistoricalState(),
+    ];
+    const input = A.save(
+      A.merge(A.load(left.encode()), A.load(right.encode())),
+    );
+    const activate = vi.spyOn(Native.prototype, "activate");
+    let r;
+    try {
+      // One activation object per native document, including the active control.
+      r = open(input);
+      expect(r.status).toBe("editable");
+      const activations = activate.mock.results.map(({ value }) => value);
+      expect(new Set(activations).size).toBe(2);
+    } finally {
+      activate.mockRestore();
+    }
+    expect(r.trace.validated).toHaveLength(2);
+    expect(r.trace.generated).toHaveLength(1);
+    expect([...r.trace.generated[0].deps].sort()).toEqual(heads(input));
+    const read = r.materialize([r.trace.generated[0].hash]);
+    for (const token of tokens)
+      expect(read.materializeHistoricalState(token)).toEqual(left.snapshot());
+  });
+
   it("rejects corrupted, relabelled and non-ancestor receipts and ignores hints on import", () => {
     const altered = prefix.bytes.slice();
     altered[altered.length - 1] ^= 1;

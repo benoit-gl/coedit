@@ -365,6 +365,10 @@ export class AutomergeImmutableRunDocument {
       const entries = collectRecords(document);
       const protocol = ImmutableRunProtocolV1.validate([...entries.values()]);
       result.document = reconcileSemanticRoots(document, protocol.maximalRoots);
+      // Capture-only branches can already agree on a semantic root. Settle
+      // their native heads before validation so the checked activation is
+      // exactly the one consumed by the writable carrier.
+      result.ensureOneNativeHead();
       if (recovery && result.document !== document)
         recovery.trace.generated.push({
           hash: A.getHeads(result.document)[0]!,
@@ -372,7 +376,6 @@ export class AutomergeImmutableRunDocument {
         });
     }
     result.rebuildUuidIndex(result.activate(recovery).entries);
-    result.ensureOneNativeHead();
     return result;
   }
 
@@ -870,6 +873,10 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
       if (deps) this.recovery.trace.reconstructed.push([...deps]);
       return view;
     };
+    // Full replay times the complete authoredBase call. Only the suffix
+    // cursor can avoid constructing a view on exact ordinary continuations.
+    if (!this.recovery?.checkpoint)
+      return Object.freeze({ semanticRoot, view: construct() });
     let view: ImmutableRunNativeViewV1 | undefined;
     return Object.freeze({
       semanticRoot,
