@@ -54,6 +54,35 @@ function open(nativeBytes, local = prefix, source = "local") {
 }
 
 describe("unit 10 local checkpoint", () => {
+  it("refuses queued changes with a missing dependency before activation or merge", () => {
+    const tip = A.getAllChanges(A.load(f.end.bytes)).at(-1);
+    const input = new Uint8Array(f.prefix.bytes.length + tip.length);
+    input.set(f.prefix.bytes);
+    input.set(tip, f.prefix.bytes.length);
+    expect(heads(input)).toEqual(f.prefix.heads);
+    expect(A.getMissingDeps(A.load(input), [])).toEqual(f.middle.heads);
+
+    for (const source of ["local", "fresh-import"]) {
+      expect(open(input, prefix, source)).toMatchObject({
+        status: "recovery-error",
+        code: "invalid-recovery",
+        detail: expect.stringMatching(/missing native dependencies/i),
+        trace: { reused: [], validated: [], generated: [] },
+      });
+    }
+    expect(() => issue({ bytes: input })).toThrow(
+      /missing native dependencies/i,
+    );
+    expect(() => factory().load(input)).toThrow(/missing native dependencies/i);
+    const live = factory().load(f.prefix.bytes);
+    const before = live.encode();
+    expect(() => live.mergeEncoded(input)).toThrow(
+      /missing native dependencies/i,
+    );
+    expect(live.encode()).toEqual(before);
+    expect(material(live)).toEqual(f.prefix.expected);
+  });
+
   it("keeps restored authored bases and outputs immutable for repeated validation", () => {
     const { carrier, trace } = open(f.end.bytes);
     expect(trace.reused).toHaveLength(1);

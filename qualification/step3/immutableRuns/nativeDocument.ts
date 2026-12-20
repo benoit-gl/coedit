@@ -136,6 +136,13 @@ interface Prefix {
 const receipts = new WeakMap<object, Set<string>>();
 const fingerprint = (bytes: Uint8Array): string => digest(bytes).join(",");
 
+function requireCompleteHistory(document: A.Doc<NativeState>): void {
+  // Automerge can queue an out-of-order change without exposing it in the
+  // applied heads or change list. A saved document must stand on its own.
+  if (A.getMissingDeps(document, []).length !== 0)
+    throw new TypeError("Document has missing native dependencies.");
+}
+
 function readPrefix(
   document: A.Doc<NativeState>,
   recovery: ImmutableRunRecovery,
@@ -374,6 +381,7 @@ export class AutomergeImmutableRunDocument {
     document: A.Doc<NativeState>,
     recovery?: ImmutableRunRecovery,
   ): AutomergeImmutableRunDocument {
+    requireCompleteHistory(document);
     const result = new AutomergeImmutableRunDocument(document);
     const inputHeads = A.getHeads(document);
     if (inputHeads.length > 1) {
@@ -516,6 +524,7 @@ export class AutomergeImmutableRunDocument {
    */
   public mergeEncoded(encoded: Uint8Array): void {
     const remote = A.load<NativeState>(encoded);
+    requireCompleteHistory(remote);
     assertBootstrap(this.document, remote);
     const before = collectRecords(this.document);
     const staged = A.merge(A.clone(this.document), remote);
