@@ -9,13 +9,13 @@ import {
   type TransitionScope,
 } from "./record.js";
 
-/** Membership of one concurrent insertion in a surviving paragraph at a joined Version. */
-export interface ImmutableRunJoinRoute {
+/** Membership of one concurrent insertion in its destination paragraph at a reconciled Version. */
+export interface ImmutableRunParagraphRoute {
   /** Original source run, with its unchanged identity and Origin. */
   readonly run: RecordRef;
   /** Authored owner, InlineContent and generation. */
   readonly source: TransitionScope;
-  /** Joined owner, InlineContent and generation. */
+  /** Destination owner, InlineContent and generation. */
   readonly destination: TransitionScope;
   /** Destination boundary corresponding to the source predecessor. */
   readonly anchor: NonNullable<RecordAnchor>;
@@ -36,16 +36,22 @@ function sameRef(left: RecordRef, right: RecordRef): boolean {
   return left[0] === right[0] && left[1] === right[1];
 }
 
+function sameScope(left: TransitionScope, right: TransitionScope): boolean {
+  return (
+    left[0] === right[0] && left[1] === right[1] && sameRef(left[2], right[2])
+  );
+}
+
 function isApply(
   body: CanonicalRecordEntry["record"][10],
 ): body is CommandBody {
   return body.length === 8 && body[0] === "apply";
 }
 
-function isMerge(
+function isParagraphTransition(
   body: CanonicalRecordEntry["record"][10],
 ): body is TransitionBody {
-  return body[0] === 1 && body[1] === "merge";
+  return body[0] === 1 && (body[1] === "merge" || body[1] === "split");
 }
 
 function mappedUnit(
@@ -56,9 +62,7 @@ function mappedUnit(
   const matches = mappings.filter(
     ([scope, run, start, end, , , , , relation]) =>
       relation === "lineage" &&
-      scope[0] === source[0] &&
-      scope[1] === source[1] &&
-      sameRef(scope[2], source[2]) &&
+      sameScope(scope, source) &&
       sameRef(run, unit.run) &&
       unit.offset >= start &&
       unit.offset < end,
@@ -73,10 +77,10 @@ function mappedUnit(
 }
 
 /**
- * Resolve a sibling single-insertion/paragraph-merge pair at the two original Versions.
+ * Resolve a sibling single-insertion/paragraph-transition pair at the two original Versions.
  * Both commands must also pass native authored-base, transition and closed-command validation.
  */
-export function resolveImmutableRunJoinRoute(
+export function resolveImmutableRunParagraphRoute(
   structural: Readonly<{
     entry: CanonicalRecordEntry;
     members: readonly CanonicalRecordEntry[];
@@ -89,7 +93,7 @@ export function resolveImmutableRunJoinRoute(
     maximumCounter: bigint;
     units: readonly Readonly<{ run: RecordRef; offset: number }>[];
   }>,
-): ImmutableRunJoinRoute | undefined {
+): ImmutableRunParagraphRoute | undefined {
   const insertBody = insertion.entry.record[10];
   const transitions = structural.members.filter(
     (e) => e.record[3] === "transition-v1",
@@ -99,7 +103,7 @@ export function resolveImmutableRunJoinRoute(
     !isApply(insertBody) ||
     transitions.length !== 1 ||
     !transition ||
-    !isMerge(transition) ||
+    !isParagraphTransition(transition) ||
     insertBody[5].length !== 1 ||
     insertBody[5][0]![0] !== "payload" ||
     insertBody[6].length ||
@@ -132,15 +136,7 @@ export function resolveImmutableRunJoinRoute(
   const source = transition[3].find(
     (s) => s[1] === scope[1] && s[2][0] === scope[2],
   );
-  const destination = transition[4][0];
-  if (
-    !source ||
-    transition[4].length !== 1 ||
-    !destination ||
-    source[0] === destination[0] ||
-    source[1] === destination[1]
-  )
-    return undefined;
+  if (!source) return undefined;
 
   const lives = insertion.members.filter((e) => e.record[3] === "live");
   const block = lives.find(
@@ -163,23 +159,25 @@ export function resolveImmutableRunJoinRoute(
     return undefined;
   const left = mappedUnit(transition[5], source, preceding);
   const right = mappedUnit(transition[5], source, following);
+  if (!left || !right) return undefined;
+  const destination = transition[4].find(
+    (scope) => sameScope(scope, left.scope) && sameScope(scope, right.scope),
+  );
   if (
-    !left ||
-    !right ||
-    ![left.scope, right.scope].every(
-      (s) =>
-        s[0] === destination[0] &&
-        s[1] === destination[1] &&
-        sameRef(s[2], destination[2]),
-    )
+    !destination ||
+    sameRef(source[2], destination[2]) ||
+    (transition[1] === "merge" &&
+      (transition[4].length !== 1 ||
+        source[0] === destination[0] ||
+        source[1] === destination[1]))
   )
     return undefined;
 
-  const joined = project(structural.entry.ref, destination[2]);
-  const index = joined.units.findIndex(
+  const projected = project(structural.entry.ref, destination[2]);
+  const index = projected.units.findIndex(
     (u) => sameRef(u.run, left.run) && u.offset === left.offset,
   );
-  const next = joined.units[index + 1];
+  const next = projected.units[index + 1];
   if (
     index < 0 ||
     !next ||
@@ -192,7 +190,7 @@ export function resolveImmutableRunJoinRoute(
     source,
     destination,
     anchor: Object.freeze([left.run, left.offset + 1] as const),
-    transitionMaximum: joined.maximumCounter,
+    transitionMaximum: projected.maximumCounter,
     blockToken: block.ref,
     inlineToken: inline.ref,
   });

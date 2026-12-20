@@ -181,7 +181,7 @@ queue.
 ### Closed command membership and exact base
 
 ```text
-GenesisBody = ["genesis", rootBlockUUID, ["settings", 1, runSourceUnits], canonicalBootstrapContext]
+GenesisBody = ["genesis", rootBlockUUID, ["settings", paragraphRoutingVersion, runSourceUnits], canonicalBootstrapContext]
 CommandBody = ["apply" or "restore", acceptedBaseRootRef, contextRef, envelopeRef,
                payloadEvidenceRefOrNull, orderedOperationRows,
                exactStructuralOutputs, exactDescriptorOutputs]
@@ -194,10 +194,11 @@ bootstrap context; this is not a product Contribution. Semantic commands require
 Existing fixtures that omit it must supply a marked synthetic qualification context through the same command
 path; the new variant does not admit unbound authored records or a privileged production mutation path.
 Capture is an observation of committed state under the existing retained-state seam, not a semantic member;
-restore uses a normal attributed command manifest. The settings value `runSourceUnits` is a positive safe
-integer. Runs are nonempty and at most that many UTF-16 units, with permitted boundaries; empty payloads have
-a generation but no run. Longer logical inputs are partitioned, not rejected. Record the experimental value in
-the profile rather than promoting it into a payload-size limit.
+restore uses a normal attributed command manifest. The bootstrap fixes paragraph routing for every retained Version.
+Setting 1 uses same-generation anchors, setting 2 admits the writable join below, and setting 3 also admits interior
+split routing. The settings value `runSourceUnits` is a positive safe integer. Runs are nonempty and at most that many UTF-16
+units, with permitted boundaries; empty payloads have a generation but no run. Longer logical inputs are partitioned,
+not rejected. Record the experimental value in the profile rather than promoting it into a payload-size limit.
 
 Allocate batch UUID before preparing members. A member carries that UUID, not the manifest digest. Hash
 members first, then the manifest commits their exact Refs. This avoids a member/manifest hash cycle. Manifest
@@ -380,6 +381,20 @@ Independently created readiness roots can describe the same visible document. Th
 exact V even when its own root differs. Retain both original runs and their Origins, and reconstruct membership
 for each historical Version. Cache validated mappings and the destination index at activation or merge so a warm
 keystroke can look up its predecessor without replaying the document.
+
+### Writable insertion after a paragraph split
+
+In setting 3, use the same authored gap and original run when Alice splits one paragraph and Bob inserts concurrently
+from their common Version. Resolve both neighbors of his insertion through the split's validated lineage spans.
+They must land in order at adjacent units of the same destination generation. The Block and InlineContent may keep
+their identities while receiving a new generation. Reconcile Bob's run and its two liveness contributions with
+that destination. Each writer's private Version still has its original paragraphs, text and liveness.
+
+After the exchange, Alice's ordinary read of the right paragraph contains `gr!een`. Her insertion after the
+`!` commits that read's Version, the right generation and Bob's original run. The existing version 2 run format
+represents this predecessor. An interior route requires one destination for both neighbors. The exact cut, a
+copy and a restore supply no such route. The experiment covers one insertion run and sibling commands from a
+common base. It leaves general split-boundary affinity open.
 
 No structural position allocator is selected or reused as text semantics. An existing allocator's code or
 interface shape may inform a separately reviewed implementation helper, but structural depth, liveness and

@@ -372,7 +372,7 @@ try {
       layout,
       ...(versioned
         ? {
-            versionedParagraphJoins: true,
+            paragraphRoutingVersion: 3,
             heapLimitBytes: getHeapStatistics().heap_size_limit,
           }
         : {}),
@@ -422,7 +422,7 @@ try {
         { compare: cmp, comparePrimary: cmp },
         {
           purePositionDecoder: true,
-          versionedParagraphJoins: versioned,
+          paragraphRoutingVersion: versioned ? 3 : 1,
           openActor,
         },
       );

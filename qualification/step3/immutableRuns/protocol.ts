@@ -1,6 +1,6 @@
 import {
-  resolveImmutableRunJoinRoute,
-  type ImmutableRunJoinRoute,
+  resolveImmutableRunParagraphRoute,
+  type ImmutableRunParagraphRoute,
 } from "./joinRoute.js";
 import {
   decodeRecordKeyV1,
@@ -16,7 +16,7 @@ type Origin = readonly [kind: string, id: string];
 interface RouteCandidate {
   readonly transition: RootNode;
   readonly insertion: RootNode;
-  route?: ImmutableRunJoinRoute | null;
+  route?: ImmutableRunParagraphRoute | null;
 }
 
 interface RootNode {
@@ -210,11 +210,11 @@ export class ImmutableRunProtocolV1 {
   readonly #genesis: CanonicalRecordEntry;
   readonly #runSourceUnits: number;
   readonly #maximalRoots: readonly RecordRef[];
-  readonly #joinCandidates: RouteCandidate[] = [];
+  readonly #paragraphCandidates: RouteCandidate[] = [];
   readonly #routesAtRoot = new Map<
     string,
     {
-      routes: readonly ImmutableRunJoinRoute[];
+      routes: readonly ImmutableRunParagraphRoute[];
       tokenScopes: ReadonlyMap<string, EntityScope>;
     }
   >();
@@ -322,9 +322,10 @@ export class ImmutableRunProtocolV1 {
         fail("Command member Ref names a root record.");
 
     this.#validateRootGraph();
-    if (settings[1] === 2) this.#indexConcurrentJoins();
+    if (settings[1] === 2 || settings[1] === 3)
+      this.#indexConcurrentParagraphs(settings[1]);
     else if ([...byRef.values()].some((entry) => entry.record[1] === 2))
-      fail("Version 2 runs require a version 2 bootstrap.");
+      fail("Version 2 runs require a version 2 or later bootstrap.");
     this.#validateCommandsInCausalOrder(sourceValidation);
 
     const parentKeys = new Set<string>();
@@ -338,7 +339,7 @@ export class ImmutableRunProtocolV1 {
     );
     // A final readiness join may have no successor to trigger source validation.
     // Refuse ambiguous lineage before that root can be adopted by a receiver.
-    if (this.#joinCandidates.length) {
+    if (this.#paragraphCandidates.length) {
       for (const root of this.#maximalRoots) this.routesAt(root);
     }
   }
@@ -421,7 +422,7 @@ export class ImmutableRunProtocolV1 {
     return this.#project(closure, generationEntry, this.routesAt(root));
   }
 
-  #indexConcurrentJoins(): void {
+  #indexConcurrentParagraphs(version: 2 | 3): void {
     const siblings = new Map<string, RootNode[]>();
     for (const node of this.#rootOrder) {
       if (node.entry.record[10][0] !== "apply") continue;
@@ -437,27 +438,28 @@ export class ImmutableRunProtocolV1 {
           !transition.members.some(
             (member) =>
               member.record[3] === "transition-v1" &&
-              member.record[10][1] === "merge",
+              (member.record[10][1] === "merge" ||
+                (version === 3 && member.record[10][1] === "split")),
           )
         )
           continue;
         for (const insertion of group) {
           if (insertion !== transition)
-            this.#joinCandidates.push({ transition, insertion });
+            this.#paragraphCandidates.push({ transition, insertion });
         }
       }
     }
   }
 
   /** Return the exact run and token transfers visible at this causal root. */
-  public routesAt(root: RecordRef): readonly ImmutableRunJoinRoute[] {
-    if (!this.#joinCandidates.length) return [];
+  public routesAt(root: RecordRef): readonly ImmutableRunParagraphRoute[] {
+    if (!this.#paragraphCandidates.length) return [];
     const rootKey = refKey(root);
     const cached = this.#routesAtRoot.get(rootKey);
     if (cached) return cached.routes;
     const closure = this.#closureKeys(this.#resolveRoot(root, this.#entries));
-    const result: ImmutableRunJoinRoute[] = [];
-    for (const pair of this.#joinCandidates) {
+    const result: ImmutableRunParagraphRoute[] = [];
+    for (const pair of this.#paragraphCandidates) {
       if (
         !closure.has(refKey(pair.transition.entry.ref)) ||
         !closure.has(refKey(pair.insertion.entry.ref))
@@ -465,7 +467,7 @@ export class ImmutableRunProtocolV1 {
         continue;
       if (pair.route === undefined) {
         pair.route =
-          resolveImmutableRunJoinRoute(
+          resolveImmutableRunParagraphRoute(
             pair.transition,
             pair.insertion,
             (base, generation) => this.projectGeneration(base, generation),
@@ -473,7 +475,7 @@ export class ImmutableRunProtocolV1 {
       }
       if (!pair.route) continue;
       if (result.some((prior) => samePair(prior.run, pair.route!.run)))
-        fail("Concurrent insertion has ambiguous paragraph join lineage.");
+        fail("Concurrent insertion has ambiguous paragraph lineage.");
       result.push(pair.route);
     }
     const tokenScopes = new Map<string, EntityScope>();
@@ -505,7 +507,7 @@ export class ImmutableRunProtocolV1 {
       !(scope[0] === "block" || scope[0] === "inline")
     )
       fail("Expected an entity live token.");
-    if (!this.#joinCandidates.length) return scope;
+    if (!this.#paragraphCandidates.length) return scope;
     const rootKey = refKey(root);
     if (!this.#routesAtRoot.has(rootKey)) this.routesAt(root);
     return (
@@ -1006,7 +1008,7 @@ export class ImmutableRunProtocolV1 {
   #project(
     closure: SourceClosure,
     generation: CanonicalRecordEntry,
-    routes: readonly ImmutableRunJoinRoute[],
+    routes: readonly ImmutableRunParagraphRoute[],
   ): ImmutableRunGenerationProjectionV1 {
     const generationKey = sourceGenerationKey(generation.record);
     const runs: RunFact[] = [];

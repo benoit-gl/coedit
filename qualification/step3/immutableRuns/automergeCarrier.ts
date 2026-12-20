@@ -1119,8 +1119,10 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
   options: IntegratedCarrierQualificationOptions & {
     /** Native writer identity for reproducible peer-ordering experiments. */
     readonly openActor?: string;
-    /** Create a lineage that supports writable insertions across a paragraph join. */
+    /** Create a join-aware (setting 2) lineage when paragraphRoutingVersion is omitted. */
     readonly versionedParagraphJoins?: boolean;
+    /** Bootstrap routing semantics for new documents: legacy (1), joins (2), or splits and joins (3). */
+    readonly paragraphRoutingVersion?: 1 | 2 | 3;
   } = {},
 ): IntegratedDocumentCarrierFactory<Position> {
   return Object.freeze({
@@ -1131,7 +1133,8 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
       new AutomergeImmutableRunCarrier(
         AutomergeImmutableRunDocument.create(
           rootId,
-          options.versionedParagraphJoins,
+          options.paragraphRoutingVersion ??
+            (options.versionedParagraphJoins ? 2 : 1),
         ),
         positionCodec,
         options,

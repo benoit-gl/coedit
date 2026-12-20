@@ -7,9 +7,9 @@ it("binds a published writer to the injected runtime, exact genesis and requeste
   const codec = { encode: (v) => v, decode: (v) => v };
   const compare = (a, b) => a.localeCompare(b);
   const ordering = { compare, comparePrimary: compare };
-  const factory = (openActor, versionedParagraphJoins = true) =>
+  const factory = (openActor, paragraphRoutingVersion = 3) =>
     createAutomergeImmutableRunCarrierFactory(codec, ordering, {
-      versionedParagraphJoins,
+      paragraphRoutingVersion,
       purePositionDecoder: true,
       openActor,
     });
@@ -22,14 +22,14 @@ it("binds a published writer to the injected runtime, exact genesis and requeste
   const writer = binding.factory(actor).load(initial);
   expect(binding.verify(writer, initialHeads, actor)).toMatchObject({
     actualHeads: initialHeads,
-    settings: ["settings", 2, 512],
+    settings: ["settings", 3, 512],
   });
   expect(() => binding.verify(writer, initialHeads, "22".repeat(16))).toThrow(
     /writer identity/,
   );
   writer.applyChange({ context: { actorId: "alice", effectId: "advance" } });
   expect(() => binding.verify(writer, initialHeads)).toThrow(/native frontier/);
-  const legacy = factory(undefined, false).create(root);
+  const legacy = factory(undefined, 2).create(root);
   expect(() => bindQualificationCandidate(legacy, factory)).toThrow(
     /versioned genesis/,
   );

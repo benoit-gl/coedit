@@ -192,7 +192,7 @@ export class ImmutableRunSourceIndex {
     return this.#generation;
   }
 
-  /** Whether the committed predecessor comes from a validated paragraph join. */
+  /** Whether a validated paragraph split or join routed the original run into this generation. */
   public isRoutedRun(ref: RecordRef): boolean {
     return this.requireRun(ref).fact.routed === true;
   }

@@ -184,8 +184,8 @@ function lifecycle(history) {
     );
     assert.equal(
       data.find((r) => r.kind === "header").configuration
-        .versionedParagraphJoins,
-      true,
+        .paragraphRoutingVersion,
+      3,
     );
     assert.ok(
       phases.every((r) => r.heapLimitBytes === 2348810240),
@@ -267,7 +267,7 @@ try {
         ? "Both history lengths completed on the checkpoint recovery path at the original heap and overlapping carrier lifetimes."
         : gated
           ? "Run --full-history to exercise both 500 and 5000 edits on this checkpoint candidate."
-          : "The full-replay control completed. Long-history checkpoint recovery awaits passing split and bounded recovery on this adapter.",
+          : "The full-replay control completed. The long-history comparison requires a checkpoint adapter that passes the bounded recovery and paragraph cases.",
     { cases },
   );
 } catch (error) {
@@ -305,7 +305,7 @@ try {
       ? "An ordinary edit enumerated or copied unrelated fixture state."
       : gated
         ? "The selected boundary checks completed. Attributing internal native work on the same confirmed recovery path requires source-bound WASM traces."
-        : "Fresh-writer full-replay controls completed. Locality requires corrected split and checkpoint recovery plus internal native traces on that same writer.",
+        : "Fresh-writer full-replay controls completed. Locality requires a qualified checkpoint writer and internal native traces on that same writer.",
     {
       run,
       dimensions: {

@@ -22,7 +22,7 @@ const factory = (openActor) =>
   createAutomergeImmutableRunCarrierFactory(
     { encode: (x) => x, decode: (x) => x },
     ordering,
-    { purePositionDecoder: true, versionedParagraphJoins: true, openActor },
+    { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
   );
 const now = () => performance.now();
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));

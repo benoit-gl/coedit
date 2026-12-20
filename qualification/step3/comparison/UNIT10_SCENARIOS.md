@@ -52,6 +52,28 @@ samples. Decode base64, then decompress gzip to read the JSON Lines records. Eac
 The method distinguishes a missing frame from a revision superseded before a frame. At this sample size,
 operation-specific p90 and p99 cannot establish typing eligibility.
 
+## Writable split follow-up
+
+The setting 3 candidate starts from the PR 68 baseline. On the first exchange, Alice and Bob each see two live
+Blocks. The left contains `blue ` and the right contains `gr!een`. Alice reads the right Block at Version V
+and inserts `?` after Bob's original run. The second exchange, duplicate delivery and independent reopen all
+preserve `blue ` and `gr!?een`, their original Block identities and each author's Origin. Both final histories
+also materialize the common base, both private branches and both first-exchange Versions.
+
+| Native layout                | Alice's actor ID sorts first | Bob's actor ID sorts first |
+| ---------------------------- | ---------------------------- | -------------------------- |
+| Automerge trie               | Both reopened peers passed   | Both reopened peers passed |
+| Writable-open change message | Both reopened peers passed   | Both reopened peers passed |
+
+All four serialized split controls and all eight join cases passed. Concurrent joins still reopened with
+`blue gr!?een` on the left and a retired right Block. In mounted Chromium both editors displayed the expected
+result after the first exchange for split and join. All eight measured typing bursts passed their text checks.
+Scenarios 1 and 7 therefore pass. Scenarios 2–6 remain blocked on checkpoint recovery. Scenario 6 also needs native
+work tracing. The [follow-up journals](evidence/immutable-runs/paragraph-delivery/split-routing.jsonl.gz.b64) record
+the layout, source hashes, actor order, expected and observed material, committed predecessor, and browser samples.
+Decode base64, decompress gzip, then read one named JSON record per line. Repeat the campaign with the command
+above and `--repetitions 2`. Linear checkpoint recovery is the next implementation step.
+
 ## What the seven scenarios exercise
 
 1. **Writable split.** Run the existing split continuation and versioned join control on the trie and reconstructed
