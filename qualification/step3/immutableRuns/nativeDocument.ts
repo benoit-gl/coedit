@@ -80,19 +80,46 @@ export interface ImmutableRunRecovery {
   readonly validatorVersion: string;
   /** Local candidate only. Omit for full History verification. */
   readonly checkpoint?: {
+    /** Detached local validation tables. */
     readonly bytes: Uint8Array;
+    /** Native frontier covered by these tables. */
     readonly heads: readonly string[];
+    /** Validator that issued the checkpoint. */
     readonly validatorVersion: string;
   };
   /** Actual validation attempts and historical command views, including failed attempts. */
   readonly trace: {
-    readonly validated: { hash: string; deps: string[] }[];
+    /** Incoming changes visited by the native validator. */
+    readonly validated: {
+      /** Native change ID. */
+      hash: string;
+      /** Authored dependency frontier. */
+      deps: string[];
+    }[];
+    /** Authored frontiers requiring a new historical view. */
     readonly reconstructed: string[][];
-    readonly generated: { hash: string; deps: string[] }[];
-    readonly reused: { heads: string[]; validatorVersion: string }[];
+    /** Local readiness joins staged during recovery. */
+    readonly generated: {
+      /** Locally generated change ID. */
+      hash: string;
+      /** Input heads before reconciliation. */
+      deps: string[];
+    }[];
+    /** Checkpoints actually consumed by the validator. */
+    readonly reused: {
+      /** Exact native prefix frontier. */
+      heads: string[];
+      /** Compatible validator that issued the reused facts. */
+      validatorVersion: string;
+    }[];
   };
   /** Disjoint decode and dependency-view intervals within the staged open. */
-  readonly timings: { nativeDecodeMs: number; historicalViewMs: number };
+  readonly timings: {
+    /** Time to load native History in milliseconds. */
+    nativeDecodeMs: number;
+    /** Time constructing authored views in milliseconds. */
+    historicalViewMs: number;
+  };
 }
 
 interface Prefix {
