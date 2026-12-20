@@ -3,6 +3,8 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
+The [checkpoint result](#checkpoint-and-native-work-follow-up)
+records the current trie candidate and the two remaining failures.
 
 ## Run the campaign
 
@@ -68,11 +70,11 @@ also materialize the common base, both private branches and both first-exchange 
 All four serialized split controls and all eight join cases passed. Concurrent joins still reopened with
 `blue gr!?een` on the left and a retired right Block. In mounted Chromium both editors displayed the expected
 result after the first exchange for split and join. All eight measured typing bursts passed their text checks.
-Scenarios 1 and 7 therefore pass. Scenarios 2–6 remain blocked on checkpoint recovery. Scenario 6 also needs native
-work tracing. The [follow-up journals](evidence/immutable-runs/paragraph-delivery/split-routing.jsonl.gz.b64) record
+Scenarios 1 and 7 passed on that revision. Scenarios 2–6 still needed recovery and native work tracing.
+The [follow-up journals](evidence/immutable-runs/paragraph-delivery/split-routing.jsonl.gz.b64) record
 the layout, source hashes, actor order, expected and observed material, committed predecessor, and browser samples.
 Decode base64, decompress gzip, then read one named JSON record per line. Repeat the campaign with the command
-above and `--repetitions 2`. Linear checkpoint recovery is the next implementation step.
+above and `--repetitions 2`.
 
 ## What the seven scenarios exercise
 
@@ -105,13 +107,143 @@ above and `--repetitions 2`. Linear checkpoint recovery is the next implementati
 
 ## Follow-up order
 
-1. Deliver Bob's existing insertion into the new right Block after Alice's split. Use the passing join and
-   serialized controls to detect regressions. Rerun the mounted split when headless delivery passes.
-2. Add checkpoint recovery on a linear history. Compare each recovered Version with the full-replay control
-   and show which validated prefix the candidate reused.
-3. Exercise the old fork against its authored dependencies, including atomic rejection of the malformed command.
-   Then verify incompatible-checkpoint fallback and fresh import against the same material expectations.
-4. Repeat the long lifecycle and ordinary-edit measurements on that candidate. Use the traces to locate
-   document-wide work before changing performance-sensitive code.
-5. Rerun the mounted open, local feedback and remote visibility measurements on the surviving candidate.
-   Investigate remaining browser failures against their own delivery and frame records.
+The split, old fork and replay controls now have bounded results. Return to the unit 10 planning gate
+before changing writer activation or storage layout. Preserve the peer-load and first-edit failures.
+Any new candidate must repeat the prior semantic controls, recovery, lifecycle, native work and mounted
+measurements before the final comparison.
+
+## Checkpoint and native work follow-up
+
+The trie resumed a validated prefix and passed scenarios 2–4. It **failed** the 5,000-edit lifecycle and
+the ordinary-edit locality requirement. Unit 10 stays open.
+
+### Replay and recovery
+
+The [adapter](../../../scripts/step3-unit10-checkpoint.mjs) models an in-memory local repository. Only a
+successful cold validation can register a checkpoint digest there. Each receipt covers exact native heads,
+validator version, committed record Refs, per-change metadata, register versions and command provenance.
+These private JSON tables are additional storage alongside the complete native History. They are disposable.
+No browser persistence format, trust across process restarts or checkpoint interval is proposed.
+
+On open the candidate decodes the complete native bytes, checks the record union and protocol, verifies the
+local digest, validator and ancestry, and checks every prefix Ref. It restores metadata by change hash and
+checks the suffix's native operations at their actual dependencies. Only previously validated manifest Refs
+skip command replay. Consecutive ordinary edits at the exact cursor root can reuse the owner, descriptor and
+liveness queries for already-live targets. Their source indexes advance after each accepted operation.
+An older branch rebuilds its own view. Captures, effects and exact live token lists still use full views.
+Validation and index construction finish before the single publication. Historical reads cold-load a detached
+view from the settled bytes, including any generated join.
+
+| Scenario              | Observation                                                                                                                                                                                                                    |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2. Linear             | Replay checked five changes. Recovery reused three, validated two and constructed one historical command view. Both reached `Ablue gr?een~` with four retained Versions.                                                       |
+| 3. Old fork           | Bob's offset 7 used the pre-checkpoint seed. Both paths reached `Ablue gr!een`. Recommitting offset 8 with the same anchor failed at the authored base. The staged join never reached the previous writer.                     |
+| 4. Refusal and import | Incompatible version and mismatched heads returned a typed error without publication. Both fresh imports validated all five changes, including the import with a local hint. The malformed import preserved the active writer. |
+
+The bounded runner compares text, paragraph identity, placement, ownership, Origins, effects, frontiers and
+a subsequent saved edit against the fixture. Recovery traces distinguish staged readiness joins from input.
+The test suite also exercises altered bytes, foreign receipts, non-ancestor heads, empty suffixes and restore.
+
+### Long-history result
+
+The longer run used the setting 3 trie and checkpoint adapter at local commit `1847678`
+(remote `6731b52`, tree `41a5d0d`). Both lifecycle process headers record the source revision and file hashes.
+Node 24.19.0 ran on Linux 6.18.64 with Automerge 3.4.1, an AMD EPYC 9V74, four CPU quota and 16 GiB
+cgroup memory. The original 2,048 MiB old-space setting yielded a 2,348,810,240-byte heap limit.
+
+| Prior edits | Checkpoint bytes | Initial native bytes | Initial open | Lifecycle open |  Peer open | Outcome                                            |
+| ----------- | ---------------: | -------------------: | -----------: | -------------: | ---------: | -------------------------------------------------- |
+| 500         |          663,206 |              679,157 |       4.18 s |         4.29 s |     4.68 s | Merge, following edits and all 523 effects passed. |
+| 5,000       |        6,600,748 |            6,713,595 |      48.43 s |        53.68 s | Incomplete | V8 heap exhaustion during peer load, SIGABRT.      |
+
+At 5,000 edits the first open checked 2,500 suffix changes. The next checked 2,518. The initial target had
+1,024 units before the 18 further insertions. Capture, materialization and restore completed.
+Peer load began with 1,870,563,720 bytes of JS heap in use. There is no end marker for that phase
+and no merge or final semantic result.
+The [earlier trie](evidence/immutable-runs/pr55-lifecycle/README.md) also stopped during peer load.
+The journals identify the interval, without isolating the responsible allocation. The heap budget remains
+experimental. Open durations include harness work and exclude preparing the checkpoint. Other work ran
+concurrently. Each duration describes one sample and cannot establish a speedup.
+
+### First edit on a recovered writer
+
+The [native probe](../../../scripts/step3-unit10-native.mjs) binds an in-process Node inspector session to
+the loaded Automerge WASM by SHA-256. It records selected entry counts and first call stacks around each
+synchronous editor command. Transaction commit and column splice are positive controls. The worker records
+the recovered frontier and actor and checks the material again on cold reopen. The independent sort-order
+control exercises a fresh actor before and after the existing one, then a second edit with each actor.
+
+At 0, 4 and 16 unrelated Blocks, and separately at 0, 4 and 16 prior target edits, the lower-sorting
+writer entered `insert_actor` once and the actor-column remapping function twice during the first edit.
+None of the 18 following or post-merge commands entered either function. The JS probes found no unrelated
+copies or enumerations. The stack reaches the same
+[full-index rewrite](evidence/immutable-runs/change-message-publication/README.md#attribution)
+as in the change-message control. This is disqualifying even when the editor output is correct.
+Selected calls alone cannot exclude other sweeps or quantify instructions, allocations or latency.
+
+Moving registration to writable open would change native heads and add History on every fresh writer.
+The [writable-open prototype](evidence/immutable-runs/writable-open/REPORT.md) measured that alternative
+on a different layout. A new layout or activation contract requires a planning decision before proceeding.
+
+### Reproduction and limits
+
+The [long campaign journal](evidence/immutable-runs/checkpoint-lifecycle.jsonl.gz.b64) preserves the
+two lifecycle workers, OOM log, bounded oracles and mounted editor observations. Its ordinary-work and
+browser controls ran while the trace driver was being developed. Use the separate
+[traced campaign](evidence/immutable-runs/checkpoint-trace.jsonl.gz.b64) for native attribution.
+Base64-decode and gunzip either file. Each JSON line contains the run, relative path, byte count,
+SHA-256 and original file content. Empty logs are omitted. The first archive also includes a separate
+untimed inspector control and a stopped V8 all-call tracing pilot. Only the completed inspector runs
+cover all 24 commands. A sandbox attempt before the long run could not spawn Git or bind the browser
+server and supplied no lifecycle or browser evidence.
+
+Run the following at the repository root with the pinned dependencies. Prepare the second layout as
+[above](#run-the-campaign), using the native patch through PR 69
+(`44fc565`) for the archived native file, then copy the current shared sources. The native change-message
+file stays on its own publication path. Only the paragraph controls exercise both layouts.
+The bounded checkpoint runner, lifecycle and trace use the trie.
+
+```sh
+node scripts/step3-unit10.mjs --message-checkout /path/to/message --adapter scripts/step3-unit10-checkpoint.mjs --full-history --repetitions 2
+node scripts/step3-unit10.mjs --message-checkout /path/to/message --adapter scripts/step3-unit10-checkpoint.mjs --native-trace --h500 --repetitions 2
+```
+
+The second invocation used local `103dd17` (remote `ae5d597`, tree `7a45fca`). It repeated the bounded
+cases and 500 edits before tracing. It deliberately omits the 5,000-edit worker. Each invocation exits
+2 on an observed failure. The separate Chromium control uses its existing editor open path and does
+not time checkpoint adoption. The long campaign passed split, join and all eight measured bursts but
+failed both 60 ms warm-ups. Remote receipt followed Alice's final keydown by 4.1 and 2.4 ms, missing
+the required overlap despite correct text, effects and Origins.
+The traced campaign passed split, join, all four warm-ups and eight measured bursts. These are bounded
+observations. The missed overlaps in the long campaign remain failed controls.
+
+### Corrected replay observations
+
+The [bounded rerun](evidence/immutable-runs/checkpoint-replay.jsonl.gz.b64) includes the corrected reference
+timing. Discard the historical-view and exclusive validation breakdowns for full replay in the preceding
+two journals. They timed a lazy getter's creation and incorrectly charged the view itself to validation.
+The rerun also settles concurrent capture heads before activation and retains synthesized joins for historical
+reads. The long run used single-head inputs to the checkpoint adapter. Its phase totals stand as observations
+on that revision. The corrected run did not repeat the long lifecycle.
+
+The full-replay view timer encloses the eager authored-base lookup. The checkpoint timer measures construction
+only when the suffix needs a view. The recovery adapter's remaining time includes copying the input, checking
+the checkpoint and rebuilding writable indexes. Reference activation excludes native replay and writer setup.
+Use the end-to-end open intervals for the two distinct paths and keep their component costs separate.
+
+Repeat the traced command without `--h500` for this bounded run on tree `2d2ca88`.
+The checkpoint took 6,703 bytes alongside 7,417 native bytes for the linear case and 6,129 for the fork.
+The following are single observations in milliseconds. They establish the measurement boundaries, without
+estimating a latency distribution.
+
+| Path                 | Native decode | Authored views | Remaining validation interval | Time to editable |
+| -------------------- | ------------: | -------------: | ----------------------------: | ---------------: |
+| Linear full replay   |          5.71 |           0.13 |                         38.29 |            70.53 |
+| Linear checkpoint    |          4.92 |           0.04 |                         31.98 |            37.24 |
+| Old fork full replay |          3.58 |           0.07 |                         39.27 |            61.56 |
+| Old fork checkpoint  |          3.82 |           0.04 |                         29.06 |            32.99 |
+
+The bounded rerun passed the paragraph, recovery and mounted cases and reproduced all six first-edit
+rewrite intervals. It omitted both long workers. The subsequent provenance control distinguishes repeated
+delivery of one native hash from two distinct changes authoring the same manifest. The latter would overwrite
+one command's dependency evidence. The trie rejects it on cold import, checkpoint issuance and local resume.

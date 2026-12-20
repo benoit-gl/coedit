@@ -52,13 +52,15 @@ For the second layout, first reconstruct the
 [archived writable-open checkout](../writable-open/REPRODUCE.md#recover-the-measured-code-and-original-observations).
 Run the following from that checkout with `experiment` pointing to the implementation checkout. Apply the new
 bootstrap and liveness changes to the message-native document so it continues to use its archived publication,
-activation and provenance paths. Copy the common qualification sources and runner from the implementation.
+activation and provenance paths. Use PR 69 as the last shared native
+patch because later checkpoint changes target the trie alone. Copy the common qualification sources and runner
+from the implementation.
 
 ```sh
 field=qualification/step3/immutableRuns
 plan=3c21c9118c9da63adf5389b70a335de0b00f5b90
 archive=qualification/step3/comparison/evidence/immutable-runs/writable-open
-git -C "$experiment" diff "$plan" HEAD -- "$field/nativeDocument.ts" > /tmp/versioned-native.patch
+git -C "$experiment" diff "$plan" 44fc5659dcac25f3f42ec05dd1a6f182dbf9571a -- "$field/nativeDocument.ts" > /tmp/versioned-native.patch
 git apply --check /tmp/versioned-native.patch
 git apply /tmp/versioned-native.patch
 for module in automergeCarrier commands joinRoute protocol record sourceIndex; do

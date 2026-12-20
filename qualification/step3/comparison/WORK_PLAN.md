@@ -42,6 +42,9 @@ experiments and final qualification obligations remain open; failures and inconc
    edit. Keep paragraph count, text, Origin, effect identity and retained Versions as independent oracles.
    The [unit 10 experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) gives the two-editor fixtures, passing results
    and order for the recovery and mounted-editor comparisons.
+   The [checkpoint result](UNIT10_SCENARIOS.md#checkpoint-and-native-work-follow-up) answers the bounded
+   recovery cases. The trie still exhausts the heap during peer load and rewrites native actor columns on
+   a first edit. Return to planning before changing layout or writable activation.
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.
