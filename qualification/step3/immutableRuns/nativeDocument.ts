@@ -756,8 +756,13 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
               document,
               recordDepths,
             );
-            if (prefix?.provenance.has(encodeRef(root.ref)))
-              throw new TypeError("Suffix reauthored a checkpoint command.");
+            // Automerge has already deduplicated identical change hashes.
+            // A second authoring change cannot replace the first command's
+            // dependency evidence, even when the record bytes are identical.
+            if (this.#commandProvenance.has(encodeRef(root.ref)))
+              throw new TypeError(
+                "One manifest was authored by multiple native changes.",
+              );
             if (recovery)
               this.#dependencies.set(encodeRef(root.ref), [...change.deps]);
             this.#commandProvenance.set(

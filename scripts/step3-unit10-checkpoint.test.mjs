@@ -134,6 +134,35 @@ describe("unit 10 local checkpoint", () => {
       expect(read.materializeHistoricalState(token)).toEqual(left.snapshot());
   });
 
+  it("separates idempotent delivery from two native authors of one manifest", () => {
+    const same = A.save(
+      A.merge(A.load(f.prefix.bytes), A.load(f.prefix.bytes)),
+    );
+    expect(material(open(same).carrier)).toEqual(f.prefix.expected);
+    const entries = Native.load(f.prefix.bytes)
+      .activate()
+      .entries.filter((entry) => entry.record[7]?.[1] === "prefix");
+    const second = Native.load(f.seed.bytes, f.actors.bob);
+    second.publish({
+      entries,
+      manifest: entries.find((entry) => entry.record[3] === "manifest"),
+      nativeDelta: { structural: [], descriptors: [] },
+      cacheReplay: { assertCurrent() {}, commit() {} },
+    });
+    const duplicate = A.save(
+      A.merge(A.load(f.prefix.bytes), A.load(second.encode())),
+    );
+    expect(heads(duplicate)).toHaveLength(2);
+    for (const source of ["fresh-import", "local"]) {
+      const result = open(duplicate, prefix, source);
+      expect(result.status).toBe("recovery-error");
+      expect(result.detail).toMatch(/multiple native changes/);
+    }
+    expect(() => issue({ bytes: duplicate })).toThrow(
+      /multiple native changes/,
+    );
+  });
+
   it("rejects corrupted, relabelled and non-ancestor receipts and ignores hints on import", () => {
     const altered = prefix.bytes.slice();
     altered[altered.length - 1] ^= 1;
