@@ -107,8 +107,9 @@ above and `--repetitions 2`.
 
 ## Follow-up order
 
-The split, old fork and replay controls now have bounded results. Return to the unit 10 planning gate
-before changing writer activation or storage layout. Preserve the peer-load and first-edit failures.
+The split, old fork and replay controls now have bounded results. Apply the
+[writer experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery) to new runs.
+Keep the peer-load and first-edit failures below as historical results under the earlier criterion.
 Any new candidate must repeat the prior semantic controls, recovery, lifecycle, native work and mounted
 measurements before the final comparison.
 
@@ -184,6 +185,7 @@ copies or enumerations. The stack reaches the same
 as in the change-message control. This is disqualifying even when the editor output is correct.
 Selected calls alone cannot exclude other sweeps or quantify instructions, allocations or latency.
 
+The revised experiment keeps registration in the first mutation and accounts for it separately.
 Moving registration to writable open would change native heads and add History on every fresh writer.
 The [writable-open prototype](evidence/immutable-runs/writable-open/REPORT.md) measured that alternative
 on a different layout. A new layout or activation contract requires a planning decision before proceeding.

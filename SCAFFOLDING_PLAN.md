@@ -336,7 +336,10 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     found a native operation-column and object-index rewrite on a valid first edit by a newly loaded peer.
     A [scratch writable-open candidate](qualification/step3/comparison/evidence/immutable-runs/writable-open/REPORT.md)
     completed the long lifecycle and paced typing. It still misplaces concurrent edits across paragraph transitions.
-    Unit 10 remains in planning. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
+    The [writer and delivery experiment](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery)
+    permits one-time local registration during first mutation. Exercise count-ordered actors, ordinary remote
+    feedback and bulk reconciliation separately under the revised verification plan. Retain prior failures.
+    Unit 10 remains open. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.

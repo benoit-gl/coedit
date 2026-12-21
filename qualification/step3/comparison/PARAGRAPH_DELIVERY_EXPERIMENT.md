@@ -95,7 +95,9 @@ Bind any reusable validation state to the exact native heads and validator versi
 Use a bounded history to establish equivalence before repeating the archived 500- and 5,000-edit lifecycle cases.
 Retain the same heap and peer lifetimes for comparable runs. Separate first and following ordinary edits after
 reopen or merge. Trace publication and validation with unrelated state varied independently of target history.
-Any document-wide work on routine typing still fails unit 10 eligibility. Preserve the flat-map, trie and fresh-actor
+Separate one-time local writer registration under the
+[writer experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
+Any other document-wide work on routine typing still fails eligibility. Preserve the flat-map, trie and fresh-actor
 counterexamples when reporting which paths were exercised.
 
 ## 3. Measure delivery between two mounted editors

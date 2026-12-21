@@ -30,6 +30,31 @@ ordinary-edit criterion. Existing payload, structural, Origin, History and Range
 control observable behavior. Neither an internal size parameter nor a native-operation count becomes a product
 capacity limit.
 
+## Writer registration and delivery
+
+For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
+through an isolated helper. Prefer a fixed-width, big-endian count of registered native actors followed by
+an independent random suffix. Use count zero at genesis. Obtain the count through public Automerge statistics
+at open so that the first key need not scan or clone History. Reserve the ID without writing a change.
+Register it with the first actual mutation. No registration-only change, timestamp prefix or separate
+preparation action is needed. Existing native change metadata and required readiness joins are unchanged.
+
+The count hints at sort order only. Independent writers can share a count. Random suffixes distinguish them.
+Do not use the prefix to infer time, authorship, causal precedence or a semantic winner. Retain explicit
+actor overrides for tests. Exercise legacy IDs, peers with the same prefix, delayed delivery and both sort
+orders. Keep the local writer through staged merge. Verify duplicate delivery, retained Versions and exact
+material with both old and generated IDs.
+
+Apply [performance qualification](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
+to the trie and the change-message experiment. Attribute first-use native work with a pinned trace.
+Keep the original first-edit failures under their original criterion. Record registration separately
+without excusing other sweeps or treating absence of selected calls as proof of locality.
+Measure ordinary inbound edits during local typing separately from catch-up or structural reconciliation.
+If the ordinary route uses cold admission, record its work and the affected input and frame intervals.
+Repeat the checkpoint and long-history controls on the change-message candidate without empty registration
+changes before proposing a layout. Retain the trie as a control. No production selection follows from
+this experiment alone.
+
 ## Why immutable runs
 
 A fixed live length does not bound a mutable native text object's retained formatting, deletion or insertion
