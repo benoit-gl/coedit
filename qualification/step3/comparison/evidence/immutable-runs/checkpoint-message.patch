@@ -198,8 +198,8 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 +              throw new TypeError("Unexpected genesis records");
              if (change.deps.length !== 0 || dependencyLabels.length !== 0)
                throw new TypeError("Native genesis has dependencies.");
-           } else {
-@@ -817,6 +822,8 @@
+             assertGenesis(change, root, body[1], metadata);
+@@ -818,6 +823,8 @@
              );
            }
          } else {
@@ -208,7 +208,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
            const inputs = joinInputs(root);
            if (!sameRefSets(inputs, dependencyLabels))
              throw new TypeError(
-@@ -826,6 +833,8 @@
+@@ -827,6 +834,8 @@
          }
          nextLabels = Object.freeze([root.ref]);
        } else {
@@ -217,7 +217,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
          const tokens = validateRootlessChange(
            change,
            document,
-@@ -1169,7 +1178,7 @@
+@@ -1170,7 +1179,7 @@
    parseBlockId(readCell(document.rootBlock, "Root Block"));
    if (
      Object.keys(document).sort().join(",") !==
@@ -226,7 +226,17 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    )
      throw new TypeError("Immutable-run native root fields are invalid.");
  }
-@@ -1675,124 +1684,22 @@
+@@ -1233,9 +1242,6 @@
+     descriptors: {},
+     captures: {},
+   };
+-  const records = {};
+-  appendPlainRecord(records, genesis);
+-  expected.records = records;
+   const pending = new Map<string, Record<string, unknown>>([
+     ["_root", expected],
+   ]);
+@@ -1720,124 +1726,22 @@
  }
 
  /** Collects the semantic record union and its native provenance at one frontier. */
@@ -240,7 +250,17 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 -  const read = (visit: (root: Record<string, unknown>) => void): void => {
 -    const unchanged = A.change(document, (draft) =>
 -      visit(nativeMap(draft.records)),
--    );
++function collectRecordNamespace(document: A.Doc<NativeState>) {
++  const index = new ChangeMessageRecordIndexV1();
++  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
++  for (const bytes of A.getAllChanges(document)) {
++    const change = A.decodeChange(bytes);
++    const packs = decodeChangeMessageV1(change.message);
++    index.adopt(change.hash, packs);
++    byChange.set(
++      change.hash,
++      packs.flatMap((pack) => pack.entries),
+     );
 -    if (
 -      unchanged !== document ||
 -      JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
@@ -348,17 +368,6 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 -    node = nativeMap(node[digit]);
 -  }
 -  node[entry.key] = true;
-+function collectRecordNamespace(document: A.Doc<NativeState>) {
-+  const index = new ChangeMessageRecordIndexV1();
-+  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
-+  for (const bytes of A.getAllChanges(document)) {
-+    const change = A.decodeChange(bytes);
-+    const packs = decodeChangeMessageV1(change.message);
-+    index.adopt(change.hash, packs);
-+    byChange.set(
-+      change.hash,
-+      packs.flatMap((pack) => pack.entries),
-+    );
 +  }
 +  const records = new Map(
 +    index.entries().map((entry) => [entry.record[2], entry]),
@@ -367,7 +376,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
  }
 
  function reconcileSemanticRoots(
-@@ -1801,14 +1708,9 @@
+@@ -1846,14 +1750,9 @@
  ): A.Doc<NativeState> {
    if (maximalRoots.length > 1) {
      const join = joinRecord(maximalRoots);

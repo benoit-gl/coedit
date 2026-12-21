@@ -54,6 +54,34 @@ function open(nativeBytes, local = prefix, source = "local") {
 }
 
 describe("unit 10 local checkpoint", () => {
+  it("refuses a conflicting genesis root and smuggled capture before issuing a receipt", () => {
+    const raw = A.load(f.seed.bytes);
+    const genesis = A.decodeChange(A.getAllChanges(raw)[0]);
+    const initial = A.view(raw, [genesis.hash]);
+    const donor = factory().load(f.prefix.bytes);
+    donor.captureHistoricalState();
+    const captures = A.toJS(A.load(donor.encode())).captures;
+    expect(Object.keys(captures)).toHaveLength(1);
+    for (const extra of [
+      { rootBlock: { "ef000000-0000-4000-8000-000000000099": true } },
+      { captures },
+    ]) {
+      const altered = A.change(
+        A.init(),
+        { message: genesis.message ?? "" },
+        (draft) => {
+          Object.assign(draft, A.toJS(initial), extra);
+        },
+      );
+      const bytes = A.save(altered);
+      expect(open(bytes, undefined, "fresh-import")).toMatchObject({
+        status: "recovery-error",
+        detail: expect.stringMatching(/genesis/i),
+      });
+      expect(() => issue({ bytes })).toThrow(/genesis/i);
+    }
+  });
+
   it("reserves an ordered ID without changing heads and keeps it through delivery", () => {
     const bytes = f.seed.bytes;
     const base = A.load(bytes);

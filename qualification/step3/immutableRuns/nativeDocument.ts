@@ -778,6 +778,7 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
           if (body[0] === "genesis") {
             if (change.deps.length !== 0 || dependencyLabels.length !== 0)
               throw new TypeError("Native genesis has dependencies.");
+            assertGenesis(change, root, body[1], metadata);
           } else {
             if (!isCommandBody(body) || dependencyLabels.length !== 1)
               throw new TypeError(
@@ -1212,6 +1213,50 @@ function recordKeysAuthoredBy(change: A.DecodedChange): readonly string[] {
       (operation) => operation.action === "set" && operation.value === true,
     )
     .map((operation) => operation.key);
+}
+
+// Validate the founding transaction itself. Inspecting only the latest native
+// state would miss forged initial registries and writes obscured by successors.
+function assertGenesis(
+  change: A.DecodedChange,
+  genesis: CanonicalRecordEntry,
+  rootBlock: string,
+  metadata: NativeMetadataSnapshot,
+): void {
+  const expected: Record<string, unknown> = {
+    layout: cell(LAYOUT),
+    lineage: cell(metadata.lineage),
+    rootBlock: cell(rootBlock),
+    semanticRoot: cell(encodeRef(genesis.ref)),
+    placements: {},
+    owners: {},
+    descriptors: {},
+    captures: {},
+  };
+  const records = {};
+  appendPlainRecord(records, genesis);
+  expected.records = records;
+  const pending = new Map<string, Record<string, unknown>>([
+    ["_root", expected],
+  ]);
+  for (const [index, op] of change.ops.entries()) {
+    const parent = pending.get(op.obj);
+    if (!parent || !Object.hasOwn(parent, op.key) || op.pred.length !== 0)
+      throw new TypeError("Unexpected native genesis write.");
+    const value = parent[op.key];
+    delete parent[op.key];
+    if (value === true) {
+      if (op.action !== "set" || op.value !== true)
+        throw new TypeError("Invalid native genesis marker.");
+    } else {
+      if (op.action !== "makeMap")
+        throw new TypeError("Invalid native genesis map.");
+      pending.set(`${change.startOp + index}@${change.actor}`, plainMap(value));
+    }
+  }
+  for (const map of pending.values())
+    if (Object.keys(map).length)
+      throw new TypeError("Incomplete native genesis.");
 }
 
 function rejectHeaderMutation(
