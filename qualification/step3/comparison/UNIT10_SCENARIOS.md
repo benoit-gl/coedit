@@ -3,10 +3,38 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
-The [checkpoint result](#checkpoint-and-native-work-follow-up)
-records the current trie candidate and the two remaining failures.
+The [ordered writer results](#ordered-writer-results) extend the
+[earlier trie measurements](#checkpoint-and-native-work-follow-up).
+
+## Ordered writer results
+
+The change-message candidate passed scenarios 1–5 and 7 in the two recorded campaigns.
+Both completed 5,000 edits and verified 5,023 effects under the original heap limit.
+In each native trace all six forced lower-sorting writers rewrote actor columns on first use.
+None of the six generated writers did. The probes cannot rule out other whole-document work.
+
+**Scenario 6 remains blocked.** In separate mounted runs with verified receiver reuse, median time
+from receipt of one ordinary remote insertion to the first frame callback rose from about 21 ms at
+baseline to 180 ms with 64 prior edits. Encoding and admission took a median 165 ms in the latter case.
+Up to four local keydowns were pending. Each size pools eight measured bursts across cadences and
+delivery delays. Functional success does not establish seamless delivery or bound tail latency.
+
+The [observations and reproduction steps](evidence/immutable-runs/ordered-writers/observations.json)
+identify the raw journals, growth options, source trees and measurement limits. Use the
+[full validation revision](https://github.com/benoit-gl/coedit/commit/8fb3493423b709d0c4b1074da506bd0a41b44eb2)
+or the [verified receiver revision](https://github.com/benoit-gl/coedit/commit/0582dc910e8c81a8a2a71cef60dd2ad13c5befab).
+Match by Git tree because published commit metadata differs. Keep a clean trie checkout of that revision.
+In a separate export apply that revision's copy of the
+[message overlay](evidence/immutable-runs/checkpoint-message.patch) and run the command below with
+pinned dependencies, Chromium and Git metadata as described in the observations.
+
+```sh
+node scripts/step3-unit10.mjs --trie-checkout /path/to/trie --adapter scripts/step3-unit10-checkpoint.mjs --native-trace --full-history --repetitions 2
+```
 
 ## Run the campaign
+
+The original trie campaign uses the reconstructed message checkout only for paragraph controls.
 
 From the implementation checkout with its pinned dependencies and Playwright Chromium installed, run:
 
