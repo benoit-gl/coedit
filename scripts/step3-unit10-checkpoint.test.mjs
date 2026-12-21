@@ -126,7 +126,8 @@ describe("unit 10 local checkpoint", () => {
         source: { kind: "restore", reference: "missing" },
       },
     ]) {
-      const record = structuredClone(old.record);
+      const record = [...old.record];
+      record[10] = [...old.record[10]];
       record[7] = [context.actorId, context.effectId];
       record[10][3] = JSON.stringify(context);
       const replacement = commitRecord(record);
