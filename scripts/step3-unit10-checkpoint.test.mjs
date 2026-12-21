@@ -246,11 +246,21 @@ describe("unit 10 local checkpoint", () => {
     const input = A.save(A.merge(A.load(f.prefix.bytes), A.load(f.bob.bytes)));
     const r = open(input);
     expect(r.status).toBe("editable");
+    const original = heads(input);
+    expect(original).toHaveLength(2);
+    const before = r.materialize(original);
+    expect(heads(before.encode())).toEqual(original);
+    expect(before.applyChange).toBeUndefined();
     const settled = heads(r.carrier.encode());
     expect(settled).toEqual([r.trace.generated[0].hash]);
     r.carrier.applyChange({
       context: { actorId: "alice", effectId: "post-join" },
     });
+    before.encode().fill(0);
+    for (const version of [before, r.materialize(original)]) {
+      expect(heads(version.encode())).toEqual(original);
+      expect(material(version)).toEqual(f.merged.expected);
+    }
     const read = r.materialize(settled);
     expect(heads(read.encode())).toEqual(settled);
     expect(material(read)).toEqual(f.merged.expected);
@@ -281,8 +291,13 @@ describe("unit 10 local checkpoint", () => {
     expect(r.trace.generated).toHaveLength(1);
     expect([...r.trace.generated[0].deps].sort()).toEqual(heads(input));
     const read = r.materialize([r.trace.generated[0].hash]);
-    for (const token of tokens)
-      expect(read.materializeHistoricalState(token)).toEqual(left.snapshot());
+    const original = r.materialize(heads(input));
+    expect(heads(original.encode())).toEqual(heads(input));
+    for (const version of [original, read])
+      for (const token of tokens)
+        expect(version.materializeHistoricalState(token)).toEqual(
+          left.snapshot(),
+        );
   });
 
   it("separates idempotent delivery from two native authors of one manifest", () => {

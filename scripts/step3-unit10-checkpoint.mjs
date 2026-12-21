@@ -51,11 +51,29 @@ export function recover({
   }
   // Keep historical materialization independent of subsequent writes to the
   // published carrier, including edits made from the publication callback.
+  const joined = trace.generated.map(({ deps }) => [...deps].sort());
   publish({
     carrier,
     materialize(heads) {
       const doc = A.load(settled);
-      return factory().load(A.save(A.clone(A.view(doc, heads))));
+      const requested = [...heads].sort();
+      const bytes = A.save(A.clone(A.view(doc, requested)));
+      // Writable admission settles concurrent heads. Keep that projection
+      // private so encoding a Version never substitutes a synthetic join.
+      const original = joined.some(
+        (deps) =>
+          deps.length === requested.length &&
+          deps.every((h, i) => h === requested[i]),
+      );
+      const view = factory().load(original ? settled : bytes);
+      return Object.freeze({
+        encode: () => bytes.slice(),
+        snapshot: () => view.snapshot(),
+        effects: () => view.effects(),
+        readOrdinaryTextRange: (...args) => view.readOrdinaryTextRange(...args),
+        materializeHistoricalState: (...args) =>
+          view.materializeHistoricalState(...args),
+      });
     },
   });
   return { status: "editable", trace, timings };
