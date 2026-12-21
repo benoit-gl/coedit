@@ -54,6 +54,36 @@ function open(nativeBytes, local = prefix, source = "local") {
 }
 
 describe("unit 10 local checkpoint", () => {
+  it("reserves an ordered ID without changing heads and keeps it through delivery", () => {
+    const bytes = f.seed.bytes;
+    const base = A.load(bytes);
+    const count = A.stats(base).numActors;
+    const first = open(bytes, issue(f.seed)).carrier;
+    const second = factory().load(bytes);
+    const id = (writer) => A.getActorId(writer.native.document);
+    const actor = id(first);
+    expect(actor.slice(0, 14)).toBe(count.toString(16).padStart(14, "0"));
+    expect(id(second)).not.toBe(actor);
+    expect(id(second).slice(0, 14)).toEqual(actor.slice(0, 14));
+    expect(heads(first.encode())).toEqual(f.seed.heads);
+    expect(A.stats(first.native.document).numActors).toBe(count);
+    for (const [i, peer] of [first, second].entries()) {
+      peer.applyChange({ context: { actorId: "author", effectId: String(i) } });
+      const delta = A.getChanges(base, peer.native.document);
+      expect(delta).toHaveLength(1);
+      expect(A.decodeChange(delta[0]).actor).toBe(id(peer));
+    }
+    first.mergeEncoded(second.encode());
+    first.mergeEncoded(second.encode());
+    expect(id(first)).toBe(actor);
+    const prior = A.load(first.encode());
+    first.applyChange({ context: { actorId: "author", effectId: "after" } });
+    expect(
+      A.decodeChange(A.getChanges(prior, first.native.document)[0]).actor,
+    ).toBe(actor);
+    expect(material(factory().load(first.encode()))).toEqual(material(first));
+  });
+
   it("refuses queued changes with a missing dependency before activation or merge", () => {
     const tip = A.getAllChanges(A.load(f.end.bytes)).at(-1);
     const input = new Uint8Array(f.prefix.bytes.length + tip.length);

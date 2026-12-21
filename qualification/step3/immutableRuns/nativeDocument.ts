@@ -1,6 +1,8 @@
 import * as A from "@automerge/automerge";
 import { digest } from "lib0/hash/sha256";
 
+import { freshWriterActor } from "./writerActor.js";
+
 import {
   parseBlockId,
   parseInlineContentId,
@@ -313,17 +315,20 @@ export class AutomergeImmutableRunDocument {
     const records: Record<string, unknown> = {};
     appendPlainRecord(records, genesis);
     const result = new AutomergeImmutableRunDocument(
-      A.from<NativeState>({
-        layout: cell(LAYOUT),
-        lineage: cell(lineage),
-        rootBlock: cell(rootId),
-        semanticRoot: cell(encodeRef(genesis.ref)),
-        records,
-        placements: {},
-        owners: {},
-        descriptors: {},
-        captures: {},
-      }),
+      A.from<NativeState>(
+        {
+          layout: cell(LAYOUT),
+          lineage: cell(lineage),
+          rootBlock: cell(rootId),
+          semanticRoot: cell(encodeRef(genesis.ref)),
+          records,
+          placements: {},
+          owners: {},
+          descriptors: {},
+          captures: {},
+        },
+        { actor: freshWriterActor(0) },
+      ),
     );
     result.canonicalByUuid.set(genesis.record[2], genesis.canonical);
     return result;
@@ -374,7 +379,15 @@ export class AutomergeImmutableRunDocument {
       actor === undefined ? undefined : { actor },
     );
     if (recovery) recovery.timings.nativeDecodeMs = performance.now() - start;
-    return AutomergeImmutableRunDocument.activateLoaded(document, recovery);
+    if (actor !== undefined)
+      return AutomergeImmutableRunDocument.activateLoaded(document, recovery);
+    // A fork can omit queued changes. Refuse missing dependencies before
+    // choosing a writer through the public clone API. No change is authored.
+    requireCompleteHistory(document);
+    const writer = A.clone(document, {
+      actor: freshWriterActor(A.stats(document).numActors),
+    });
+    return AutomergeImmutableRunDocument.activateLoaded(writer, recovery);
   }
 
   private static activateLoaded(
@@ -527,7 +540,11 @@ export class AutomergeImmutableRunDocument {
     requireCompleteHistory(remote);
     assertBootstrap(this.document, remote);
     const before = collectRecords(this.document);
-    const staged = A.merge(A.clone(this.document), remote);
+    // Staging must not turn each ordinary delivery into a new local writer.
+    const staged = A.merge(
+      A.clone(this.document, { actor: A.getActorId(this.document) }),
+      remote,
+    );
     const merged = collectRecords(staged);
     for (const [id, entry] of before) {
       if (merged.get(id)?.canonical !== entry.canonical)
