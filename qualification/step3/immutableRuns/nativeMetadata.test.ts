@@ -15,7 +15,6 @@ vi.mock("@automerge/automerge", async (importOriginal) => {
     ...actual,
     diff: vi.fn(actual.diff),
     from: vi.fn(actual.from),
-    load: vi.fn(actual.load),
   };
 });
 
@@ -142,11 +141,15 @@ describe("immutable-run cold native metadata projection", () => {
         ],
       });
       const saved = base.encode();
-      vi.mocked(A.load)
-        .mockImplementationOnce((bytes) => actual.load(bytes, "02"))
-        .mockImplementationOnce((bytes) => actual.load(bytes, "03"));
-      const left = factory.load(saved);
-      const right = factory.load(saved);
+      // Pin the actual writer IDs, independently of how native bytes are decoded.
+      const branch = (openActor: string) =>
+        createAutomergeImmutableRunCarrierFactory(
+          codec,
+          { compare, comparePrimary: compare },
+          { purePositionDecoder: true, openActor },
+        ).load(saved);
+      const left = branch("02");
+      const right = branch("03");
       for (const [carrier, text] of [
         [left, "left"],
         [right, "right"],
