@@ -124,9 +124,12 @@ export interface ImmutableRunRecovery {
   };
 }
 
-interface Prefix {
-  readonly heads: string[];
+interface Prefix extends VerifiedFrontier {
   readonly validatorVersion: string;
+}
+
+interface VerifiedFrontier {
+  readonly heads: string[];
   readonly records: RecordRef[];
   readonly metadata: Map<string, NativeMetadataSnapshot>;
   readonly provenance: Map<string, ValidatedCommandProvenance>;
@@ -280,6 +283,9 @@ export function prepareImmutableRunCommandMetadataV1(
  * native history and the complete record graph.
  */
 export class AutomergeImmutableRunDocument {
+  // Only a completed activation advances this frontier. Warm local changes
+  // remain in the same untrusted suffix as incoming changes until admission.
+  #verified: VerifiedFrontier | undefined;
   private canonicalByUuid = new Map<string, string>();
   private activation: ImmutableRunNativeActivationV1 | undefined;
   private activeRunSourceUnits = RUN_SOURCE_UNITS;
@@ -352,10 +358,8 @@ export class AutomergeImmutableRunDocument {
       throw new TypeError(
         "Save the settled native frontier before checkpointing.",
       );
-    const { provider, entries } = native.activate();
-    if (!(provider instanceof NativeProvider))
-      throw new TypeError("Missing native provenance.");
-    const prefix = provider.prefix(entries, validatorVersion);
+    if (!native.#verified) throw new TypeError("Missing native provenance.");
+    const prefix: Prefix = { ...native.#verified, validatorVersion };
     const bytes = new TextEncoder().encode(
       JSON.stringify(prefix, (_, value: unknown): unknown =>
         value instanceof Map ? { table: [...value] } : value,
@@ -532,7 +536,7 @@ export class AutomergeImmutableRunDocument {
   }
 
   /**
-   * Merges same-bootstrap state, validates it cold, and creates a readiness join
+   * Merges same-bootstrap state, validates its union and suffix, and joins heads
    * when more than one semantic root remains.
    */
   public mergeEncoded(encoded: Uint8Array): void {
@@ -554,12 +558,14 @@ export class AutomergeImmutableRunDocument {
     const candidate = new AutomergeImmutableRunDocument(
       reconcileSemanticRoots(staged, protocol.maximalRoots),
     );
-    candidate.rebuildUuidIndex(candidate.activate().entries);
     candidate.ensureOneNativeHead();
+    const accepted = candidate.#validate(undefined, this.#verified);
+    candidate.rebuildUuidIndex(accepted.entries);
     this.document = candidate.document;
     this.canonicalByUuid = candidate.canonicalByUuid;
     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
     this.activation = candidate.activation;
+    this.#verified = candidate.#verified;
   }
 
   /** Performs complete layout, record, command, and native-provenance validation. */
@@ -567,6 +573,16 @@ export class AutomergeImmutableRunDocument {
     recovery?: ImmutableRunRecovery,
   ): ImmutableRunNativeActivationV1 {
     if (this.activation !== undefined) return this.activation;
+    return this.#validate(
+      recovery,
+      recovery && readPrefix(this.document, recovery),
+    );
+  }
+
+  #validate(
+    recovery: ImmutableRunRecovery | undefined,
+    prefix: VerifiedFrontier | undefined,
+  ): ImmutableRunNativeActivationV1 {
     assertHeader(this.document);
     const namespace = collectRecordNamespace(this.document);
     const entries = Object.freeze([...namespace.records.values()]);
@@ -585,15 +601,20 @@ export class AutomergeImmutableRunDocument {
       throw new TypeError(
         "Native document is not at one exact readiness root.",
       );
-    const prefix = recovery && readPrefix(this.document, recovery);
     if (prefix) {
+      if (!A.hasHeads(this.document, prefix.heads))
+        throw new TypeError("Validation frontier is not an ancestor.");
       for (const ref of prefix.records) {
         const current = namespace.records.get(ref[0]);
         if (!current || !sameRef(current.ref, ref))
           throw new TypeError("Checkpoint record changed or disappeared.");
       }
     }
+    let staged: VerifiedFrontier | undefined;
     const provider = new NativeProvider(
+      (frontier) => {
+        staged = frontier;
+      },
       this.document,
       entries,
       protocol,
@@ -611,6 +632,7 @@ export class AutomergeImmutableRunDocument {
       );
     else validateImmutableRunCommandsV1(protocol, provider);
     provider.finishRecovery();
+    this.#verified = staged;
     this.activation = Object.freeze({ root, entries, protocol, provider });
     this.activeRunSourceUnits = protocol.runSourceUnits;
     return this.activation;
@@ -697,11 +719,12 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
   readonly #commandProvenance = new Map<string, ValidatedCommandProvenance>();
 
   public constructor(
+    stage: (frontier: VerifiedFrontier) => void,
     private readonly document: A.Doc<NativeState>,
     entries: readonly CanonicalRecordEntry[],
     private readonly protocol: ImmutableRunProtocolV1,
     recordDepths: ReadonlyMap<string, number>,
-    prefix?: Prefix,
+    prefix?: VerifiedFrontier,
     private recovery?: ImmutableRunRecovery,
   ) {
     const entryByKey = new Map(entries.map((entry) => [entry.key, entry]));
@@ -728,7 +751,7 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         this.#commandProvenance.set(ref, evidence);
       recovery?.trace.reused.push({
         heads: [...prefix.heads],
-        validatorVersion: prefix.validatorVersion,
+        validatorVersion: recovery.validatorVersion,
       });
     }
     const changes = prefix
@@ -778,6 +801,8 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
           if (body[0] === "genesis") {
             if (change.deps.length !== 0 || dependencyLabels.length !== 0)
               throw new TypeError("Native genesis has dependencies.");
+            if (typeof body[1] !== "string")
+              throw new TypeError("Invalid genesis root.");
             assertGenesis(change, root, body[1], metadata);
           } else {
             if (!isCommandBody(body) || dependencyLabels.length !== 1)
@@ -876,25 +901,18 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         !this.#rootMetadata.has(encodeRef(entry.ref))
       )
         throw new TypeError("Semantic root record lacks native provenance.");
+    stage({
+      heads: A.getHeads(document).sort(),
+      records: entries.map((entry) => entry.ref),
+      metadata: this.#metadataByChange,
+      provenance: this.#commandProvenance,
+      rootVersions: this.#versions,
+    });
   }
 
   public finishRecovery(): void {
     this.recovery = undefined;
     this.#dependencies.clear();
-  }
-
-  public prefix(
-    entries: readonly CanonicalRecordEntry[],
-    validatorVersion: string,
-  ): Prefix {
-    return {
-      validatorVersion,
-      heads: A.getHeads(this.document).sort(),
-      records: entries.map((entry) => entry.ref),
-      metadata: this.#metadataByChange,
-      provenance: this.#commandProvenance,
-      rootVersions: this.#versions,
-    };
   }
 
   public view(root: RecordRef): ImmutableRunNativeViewV1 {

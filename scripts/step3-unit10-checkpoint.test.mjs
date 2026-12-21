@@ -54,6 +54,35 @@ function open(nativeBytes, local = prefix, source = "local") {
 }
 
 describe("unit 10 local checkpoint", () => {
+  it("reuses only the receiver's last checked frontier for a live old-fork merge", () => {
+    const writer = open(f.end.bytes).carrier;
+    const before = writer.encode();
+    expect(() => writer.mergeEncoded(f.bad.bytes)).toThrow(
+      /Authored run differs/,
+    );
+    expect(writer.encode()).toEqual(before);
+    const provider = writer.native.activate().provider;
+    const calls = vi.spyOn(Object.getPrototypeOf(provider), "authoredBase");
+    try {
+      writer.mergeEncoded(f.bob.bytes);
+      const checked = calls.mock.calls.map(([ref]) => JSON.stringify(ref));
+      const admitted = writer.native
+        .activate()
+        .entries.filter(
+          (e) =>
+            e.record[3] === "manifest" &&
+            checked.includes(JSON.stringify(e.ref)),
+        );
+      expect(admitted.map((e) => e.record[7])).toEqual([["bob", "offline"]]);
+      calls.mockClear();
+      writer.mergeEncoded(f.bob.bytes);
+      expect(calls).not.toHaveBeenCalled();
+    } finally {
+      calls.mockRestore();
+    }
+    expect(material(factory().load(writer.encode()))).toEqual(material(writer));
+  });
+
   it("refuses a conflicting genesis root and smuggled capture before issuing a receipt", () => {
     const raw = A.load(f.seed.bytes);
     const genesis = A.decodeChange(A.getAllChanges(raw)[0]);
