@@ -1,3 +1,5 @@
+import { encodeChangeMessageV1 } from "../qualification/step3/immutableRuns/changeMessageRecords.ts";
+import { prepareRecordPacksV1 } from "../qualification/step3/immutableRuns/packedRecordStore.ts";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as A from "@automerge/automerge";
 import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
@@ -108,6 +110,45 @@ describe("unit 10 local checkpoint", () => {
         detail: expect.stringMatching(/genesis/i),
       });
       expect(() => issue({ bytes })).toThrow(/genesis/i);
+    }
+  });
+
+  it("rejects user and derived effects in synthetic genesis before checkpointing", () => {
+    const genesis = A.decodeChange(A.getAllChanges(A.load(f.seed.bytes))[0]);
+    const old = Native.load(
+      A.save(A.clone(A.view(A.load(f.seed.bytes), [genesis.hash]))),
+    ).activate().entries[0];
+    for (const context of [
+      { effectId: "seed", actorId: "alice" },
+      {
+        effectId: "bootstrap",
+        actorId: "bootstrap",
+        source: { kind: "restore", reference: "missing" },
+      },
+    ]) {
+      const record = structuredClone(old.record);
+      record[7] = [context.actorId, context.effectId];
+      record[10][3] = JSON.stringify(context);
+      const replacement = commitRecord(record);
+      const change = A.encodeChange({
+        ...genesis,
+        message: genesis.message
+          ? encodeChangeMessageV1(prepareRecordPacksV1([replacement]))
+          : genesis.message,
+        ops: genesis.ops.map((op) =>
+          op.key === old.key
+            ? { ...op, key: replacement.key }
+            : op.key === JSON.stringify(old.ref)
+              ? { ...op, key: JSON.stringify(replacement.ref) }
+              : op,
+        ),
+      });
+      const [changed] = A.applyChanges(A.init(), [change]);
+      const bytes = A.save(changed);
+      expect(open(bytes, undefined, "fresh-import").detail).toMatch(
+        /synthetic genesis/,
+      );
+      expect(() => issue({ bytes })).toThrow(/synthetic genesis/);
     }
   });
 

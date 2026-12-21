@@ -803,6 +803,14 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
               throw new TypeError("Native genesis has dependencies.");
             if (typeof body[1] !== "string")
               throw new TypeError("Invalid genesis root.");
+            if (
+              body[3] !==
+              encodeEffectContext({
+                actorId: "bootstrap",
+                effectId: "bootstrap",
+              })
+            )
+              throw new TypeError("Invalid synthetic genesis context.");
             assertGenesis(change, root, body[1], metadata);
           } else {
             if (!isCommandBody(body) || dependencyLabels.length !== 1)
