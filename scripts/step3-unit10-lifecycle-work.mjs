@@ -152,7 +152,7 @@ try {
       purePositionDecoder: true,
       paragraphRoutingVersion: 3,
     });
-  const actor = "00".repeat(16);
+  const lower = "00".repeat(16);
   const peerActor = "ff".repeat(16);
   const insert = (inlineContentId, offset, text, author) => ({
     kind: "insert-text",
@@ -169,8 +169,14 @@ try {
     origin: origin("seed"),
   });
   for (const dimension of ["unrelated-state", "target-history"]) {
-    for (const size of [0, 4, 16]) {
-      const coord = { dimension, size };
+    const cases = [0, 4, 16].flatMap((size) =>
+      (nativeTrace ? ["lower", "generated"] : ["lower"]).map(
+        (registration) => ({ size, registration }),
+      ),
+    );
+    for (const { size, registration } of cases) {
+      const coord = { dimension, size, registration };
+      const actor = registration === "lower" ? lower : undefined;
       const seed = factory().create(root);
       const binding = recovery && bindQualificationCandidate(seed, factory);
       const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
@@ -221,7 +227,7 @@ try {
       const original = Reflect.get(seed, "native").document;
       const seedActor = A.getActorId(original);
       assert.ok(
-        actor < seedActor && seedActor < peerActor,
+        lower < seedActor && seedActor < peerActor,
         "fresh actors must sort on opposite sides of the baseline writer",
       );
       emit({
@@ -299,7 +305,11 @@ try {
         return result;
       }
       const live = await measured("fresh-open", () => localOpen(actor));
-      assert.equal(A.getActorId(Reflect.get(live, "native").document), actor);
+      const writer = () => A.getActorId(Reflect.get(live, "native").document);
+      const opened = writer();
+      if (actor) assert.equal(opened, actor);
+      else assert.ok(opened > seedActor, "sequential writer did not append");
+      emit({ kind: "writer", ...coord, actor: opened });
       let editor = await measured(
         "editor-activation-after-reopen",
         () => new Editor(live, target),
@@ -335,6 +345,7 @@ try {
       await edit("first-after-reopen", "1");
       await edit("following-after-reopen", "2");
       await measured("peer-merge", () => live.mergeEncoded(incoming));
+      assert.equal(writer(), opened, "ordinary delivery replaced the writer");
       units.push(["!", "peer"]);
       effects.push("peer/suffix");
       editor = await measured(

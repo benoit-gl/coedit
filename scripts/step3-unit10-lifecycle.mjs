@@ -291,8 +291,12 @@ try {
   assert.equal(rows.at(-1)?.kind, "complete");
   const intervals = rows.filter((r) => r.kind === "interval");
   const edits = intervals.filter((r) => /^(first|following)-/.test(r.phase));
-  assert.equal(rows.filter((r) => r.kind === "verified").length, 6);
-  assert.equal(edits.length, 24);
+  const verifiedFixtures = tracing ? 12 : 6;
+  assert.equal(
+    rows.filter((r) => r.kind === "verified").length,
+    verifiedFixtures,
+  );
+  assert.equal(edits.length, verifiedFixtures * 4);
   const sweeps = edits.filter(
     ({ counters: c, dimension, size }) =>
       c.copiedUnrelatedIds > 0 ||
@@ -307,19 +311,47 @@ try {
     );
   }
   const rewrites = edits.filter((row) => row.nativeEntries?.[749]);
-  const status = sweeps.length || rewrites.length ? "fail" : "blocked";
+  const registrations = edits.filter((row) => row.nativeEntries?.[119]);
+  const unexpected =
+    registrations.some((row) => row.phase !== "first-after-reopen") ||
+    rewrites.some(
+      (row) =>
+        row.registration !== "lower" ||
+        row.phase !== "first-after-reopen" ||
+        !row.nativeEntries[119] ||
+        !row.nativeEntries[749].stack[1]?.name.endsWith("::insert_actor"),
+    );
+  if (tracing) {
+    for (const registration of ["lower", "generated"]) {
+      const first = registrations.filter(
+        (r) =>
+          r.registration === registration && r.phase === "first-after-reopen",
+      );
+      assert.equal(first.length, 6, "missing first-use registration control");
+    }
+    assert.equal(
+      rewrites.filter(
+        (r) => r.registration === "lower" && r.phase === "first-after-reopen",
+      ).length,
+      6,
+      "missing lower-sorting rewrite control",
+    );
+  }
+  // Registration is a separately measured exception only on a fresh writer.
+  // Selected native entry probes cannot certify absence of other sweeps.
+  const status = sweeps.length || unexpected ? "fail" : "blocked";
   emit(
     6,
     status,
-    rewrites.length
-      ? "An ordinary edit entered Automerge's actor-column rewrite during native publication."
+    unexpected
+      ? "Unexpected registration or actor rewrite outside the lower-sorting first-use control."
       : sweeps.length
         ? "An ordinary edit enumerated or copied unrelated fixture state."
         : tracing
-          ? "No actor rewrite observed. Selected native calls cannot rule out other whole-document work."
+          ? "First-use registration isolated. Other native work and ordinary inbound feedback still require qualification."
           : gated
-            ? "The selected boundary checks completed. Attributing internal native work on the same confirmed recovery path requires source-bound WASM traces."
-            : "Fresh-writer full-replay controls completed. Locality requires a qualified checkpoint writer and internal native traces on that same writer.",
+            ? "Attributing native work requires the pinned WASM trace."
+            : "Locality requires a qualified checkpoint writer and native traces.",
     {
       run,
       dimensions: {
@@ -327,25 +359,41 @@ try {
         "target-history": [0, 4, 16],
       },
       selectedChecks: sweeps.length ? "fail" : "pass",
-      actorRewriteIntervals: rewrites.map(({ dimension, size, phase }) => ({
-        dimension,
-        size,
-        phase,
-      })),
-      requiredForLocality: rewrites.length
-        ? "Resolve the native registration cost before claiming locality."
-        : "Trace internal native publication on the same versioned writer, fixtures and recovered frontiers. Attribute any growing work to the touched edit or to unrelated state.",
-      verifiedFixtures: 6,
+      firstUseRegistrations: registrations.length,
+      ordinaryInbound: intervals
+        .filter((r) => r.phase === "peer-merge")
+        .map(({ dimension, size, registration, counters }) => ({
+          dimension,
+          size,
+          registration,
+          validationInputRecords: counters.validationInputRecords,
+          fullSnapshots: counters.fullSnapshots,
+          enumeratedUnrelatedIds: counters.enumeratedUnrelatedIds,
+        })),
+      actorRewriteIntervals: rewrites.map(
+        ({ dimension, size, phase, registration }) => ({
+          registration,
+          dimension,
+          size,
+          phase,
+        }),
+      ),
+      requiredForLocality:
+        "Check recurring local work and receipt-to-frame feedback as unrelated state grows.",
+      verifiedFixtures,
       editIntervals: edits.length,
       editPublications: edits.reduce(
         (n, r) => n + r.counters.nativePublications,
         0,
       ),
-      sweepIntervals: sweeps.map(({ dimension, size, phase }) => ({
-        dimension,
-        size,
-        phase,
-      })),
+      sweepIntervals: sweeps.map(
+        ({ dimension, size, phase, registration }) => ({
+          registration,
+          dimension,
+          size,
+          phase,
+        }),
+      ),
       scope:
         "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. " +
         (tracing
