@@ -12,11 +12,18 @@ import {
   interruptedTrial,
   markUnfinished,
   campaignStatus,
+  growthProfile,
+  inputQueue,
 } from "./step3-unit10-browser-grading.mjs";
 
 const { values } = parseArgs({
-  options: { repetitions: { type: "string", default: "1" } },
+  options: {
+    history: { type: "string" },
+    blocks: { type: "string" },
+    repetitions: { type: "string", default: "1" },
+  },
 });
+const growth = growthProfile(values);
 const repetitions = Number(values.repetitions);
 if (!Number.isSafeInteger(repetitions) || repetitions < 1)
   throw Error("--repetitions expects a positive integer");
@@ -84,6 +91,7 @@ function summarize(record, driver) {
     ...record.remote.map((r) => r.frameAt),
   ].filter(Number.isFinite);
   return {
+    ...inputQueue(record.keys.alice, driver),
     missedIssueDeadlines: driver.filter((r) => r.issuedAt > r.scheduledAt)
       .length,
     maxDriverBacklog: Math.max(
@@ -111,7 +119,11 @@ function frameRanks(cases) {
     (c) => c.mode === "pace" && !c.warmup && c.driver,
   )) {
     for (const key of trial.driver.filter((k) => k.effect)) {
-      const group = [trial.cadence, trial.delay.delivery, key.op].join("/");
+      const group = [
+        trial.cadence,
+        trial.delay.delivery,
+        key.effect === "key-1" ? "first-type" : key.op,
+      ].join("/");
       if (!groups.has(group)) groups.set(group, []);
       const received = trial.keys.alice.find((k) => k.effect === key.effect);
       groups
@@ -160,7 +172,12 @@ const schedule = [
   { mode: "split" },
   { mode: "join" },
   ...[80, 60].flatMap((cadence) =>
-    [false, true].map((delayed) => ({ mode: "pace", cadence, delayed })),
+    [false, true].map((delayed) => ({
+      mode: "pace",
+      cadence,
+      delayed,
+      growth,
+    })),
   ),
 ].map((config) => {
   const iterations =
@@ -177,7 +194,7 @@ const schedule = [
   };
 });
 const cases = schedule.flatMap((group) => group.trials);
-const report = { scenario: 7, subcases: cases };
+const report = { scenario: 7, growth, subcases: cases };
 const runnerErrors = [];
 let server, browser;
 try {

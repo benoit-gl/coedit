@@ -51,3 +51,46 @@ export function campaignStatus(trials) {
     return "blocked";
   return "pass";
 }
+
+// Vary one dimension at a time. Insert/delete pairs keep visible target text fixed.
+export function growthProfile({ history = "0", blocks = "0" }) {
+  const sizes = [history, blocks].map(Number);
+  if (
+    sizes.some((n) => !Number.isSafeInteger(n) || n < 0) ||
+    sizes[0] % 2 ||
+    (sizes[0] && sizes[1])
+  )
+    throw new Error(
+      "Use an even --history or a nonnegative --blocks count, separately",
+    );
+  return { history: sizes[0], blocks: sizes[1] };
+}
+
+// Driver deadlines are aligned to the page clock. A blocked browser can queue
+// inputs even when the driver issued every CDP event on schedule.
+export function inputQueue(keys, driver) {
+  if (
+    keys.length !== driver.length ||
+    keys.some(
+      (k, i) =>
+        k.key !== driver[i].key ||
+        !Number.isFinite(k.keydownAt) ||
+        !Number.isFinite(driver[i].scheduledAt),
+    )
+  )
+    throw new Error("Cannot pair delivered keys with the input schedule");
+  const deadlineToKeydownMs = keys.map(
+    (k, i) => k.keydownAt - driver[i].scheduledAt,
+  );
+  return {
+    deadlineToKeydownMs,
+    maxPendingKeydowns: Math.max(
+      0,
+      ...driver.map(
+        ({ scheduledAt }) =>
+          driver.filter((r) => r.scheduledAt <= scheduledAt).length -
+          keys.filter((k) => k.keydownAt <= scheduledAt).length,
+      ),
+    ),
+  };
+}

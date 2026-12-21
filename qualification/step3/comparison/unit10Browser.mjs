@@ -13,7 +13,7 @@ const root = id(1);
 const left = { blockId: id(2), inlineContentId: id(4) };
 const right = { blockId: id(3), inlineContentId: id(5) };
 const names = ["alice", "bob"];
-const nativeActors = ["0".repeat(31) + "1", "f".repeat(31) + "e"];
+
 const origin = (id) => ({ id, kind: "human" });
 const context = (actorId, effectId) => ({ actorId, effectId });
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -60,7 +60,11 @@ function restructure(carrier, split) {
   );
 }
 
-function makeBase(mode) {
+function unrelatedScope(i) {
+  return { blockId: id(100 + 2 * i), inlineContentId: id(101 + 2 * i) };
+}
+
+function makeBase(mode, growth) {
   const seed = factory().create(root);
   seed.applyChange({
     context: context("alice", "seed"),
@@ -79,6 +83,48 @@ function makeBase(mode) {
     ],
   });
   if (mode === "join") restructure(seed, true);
+  for (let i = 0; i < growth.blocks; i++) {
+    const scope = unrelatedScope(i);
+    seed.applyChange({
+      context: context("background", String(i)),
+      inlineContents: [scope],
+      placements: [
+        {
+          blockId: scope.blockId,
+          placement: { depth: 1, position: "u" + String(i).padStart(12, "0") },
+        },
+      ],
+      payloads: [
+        {
+          kind: "replace-text",
+          inlineContentId: scope.inlineContentId,
+          mediaType: "text/plain",
+          text: "u",
+          origin: origin("seed"),
+        },
+      ],
+    });
+  }
+  for (let i = 0; i < growth.history; i++) {
+    const inlineContentId = left.inlineContentId;
+    seed.applyOrdinaryChange(
+      {
+        context: context("background", String(i)),
+        payloads: [
+          i % 2 === 0
+            ? {
+                kind: "insert-text",
+                inlineContentId,
+                offset: 1,
+                text: "h",
+                origin: origin("seed"),
+              }
+            : { kind: "delete-text", inlineContentId, start: 1, end: 2 },
+        ],
+      },
+      seed.readOrdinaryTextRange(inlineContentId, 0, 0).revision,
+    );
+  }
   return seed.encode();
 }
 
@@ -256,6 +302,12 @@ function currentDomSelection(view) {
 function deliver(s, peer, packet, visible, effects) {
   const trace = {
     receiver: peer.name,
+    workload:
+      s.mode === "pace" && peer.name === "alice"
+        ? "ordinary-remote-edit"
+        : s.mode === "pace"
+          ? "burst-reconciliation"
+          : "structural-reconciliation",
     packetFrozenAt: packet.frozenAt,
     senderPublications: effects.map((effect) => {
       const [name, id] = effect.split("/");
@@ -357,10 +409,11 @@ function persistKey(s, peer, row) {
   s.stores.push(job);
 }
 
-async function openPeer(s, name, actor, expectedTexts) {
+async function openPeer(s, name, expectedTexts) {
   const trace = { peer: name, requestAt: now() };
   const host = document.getElementById(name);
-  const carrier = factory(actor).load(s.base);
+  const carrier = factory().load(s.base);
+  trace.actor = A.getActorId(carrier.native.document);
   const peer = {
     name,
     host,
@@ -469,12 +522,18 @@ function observe(s, isFrame) {
 }
 
 let session;
-async function start({ mode, cadence = 0, delayed = false }) {
+async function start({
+  mode,
+  cadence = 0,
+  delayed = false,
+  growth = { blocks: 0, history: 0 },
+}) {
   const s = {
     mode,
     cadence,
     delay: { persist: delayed ? 120 : 0, delivery: delayed ? 220 : 0 },
-    base: makeBase(mode),
+    growth,
+    base: makeBase(mode, growth),
     peers: {},
     errors: [],
     watch: [],
@@ -487,8 +546,8 @@ async function start({ mode, cadence = 0, delayed = false }) {
   session = s;
   if (mode === "pace") s.db = await openKeyStore();
   const texts = mode === "join" ? ["blue ", "green"] : ["blue green"];
-  for (const [i, name] of names.entries())
-    await openPeer(s, name, nativeActors[i], texts);
+  for (let i = 0; i < growth.blocks; i++) texts.push("u");
+  for (const name of names) await openPeer(s, name, texts);
   const observer = new MutationObserver(() => observe(s, false));
   observer.observe(document.body, {
     childList: true,
@@ -614,6 +673,22 @@ async function finish() {
       null,
       true,
     );
+    // Include all unrelated paragraphs in both DOM and model oracles.
+    for (let i = 0; i < s.growth.blocks; i++) {
+      const scope = unrelatedScope(i);
+      s.expected.scopes.push(scope);
+      s.expected.payloads.push({
+        id: scope.inlineContentId,
+        text: "u",
+        spans: [["u", "human", "seed"]],
+      });
+    }
+    const extra = Array(s.growth.blocks).fill("u");
+    s.expected.dom = [...s.expected.dom, ...extra];
+    s.expected.ordinary = [...s.expected.ordinary, ...extra];
+    for (let i = 0; i < s.growth.blocks + s.growth.history; i++)
+      s.expected.effects.push("background/" + i);
+    s.expected.effects.sort();
     const alicePacket = frozenPacket(s.base, alice);
     deliver(
       s,
@@ -643,6 +718,10 @@ async function finish() {
   );
   if (s.privateExpected)
     checks.privateBranches = equal(s.privateBranches, s.privateExpected);
+  checks.writersRetained = names.every(
+    (name, i) =>
+      A.getActorId(s.peers[name].carrier.native.document) === s.open[i].actor,
+  );
   checks.remoteFrames =
     s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
   if (s.mode === "pace") {
@@ -692,7 +771,8 @@ async function finish() {
     baseSha256: [...new Uint8Array(digest)]
       .map((n) => n.toString(16).padStart(2, "0"))
       .join(""),
-    nativeActors,
+    nativeActors: s.open.map((o) => o.actor),
+    nativeLayout: alice.carrier.native.layout,
     open: s.open,
     remote: s.remote,
     keys,

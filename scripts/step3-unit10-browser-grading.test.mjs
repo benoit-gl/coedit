@@ -4,6 +4,8 @@ import {
   interruptedTrial,
   markUnfinished,
   campaignStatus,
+  growthProfile,
+  inputQueue,
 } from "./step3-unit10-browser-grading.mjs";
 
 const connectedPage = { evaluate: (fn, input) => fn(input) };
@@ -68,4 +70,34 @@ it("blocks an unavailable browser and passes a completed all-valid campaign", ()
   expect(trials.every((r) => r.incomplete)).toBe(true);
   expect(campaignStatus(trials)).toBe("blocked");
   expect(campaignStatus([{ status: "pass" }, { status: "pass" }])).toBe("pass");
+});
+
+it("keeps remote delivery growth dimensions independent and the same visible target", () => {
+  expect(growthProfile({})).toEqual({ history: 0, blocks: 0 });
+  expect(growthProfile({ history: "16" })).toEqual({ history: 16, blocks: 0 });
+  expect(growthProfile({ blocks: "16" })).toEqual({ history: 0, blocks: 16 });
+  for (const input of [
+    { history: "1" },
+    { blocks: "-1" },
+    { history: "2", blocks: "1" },
+    { history: "NaN" },
+  ])
+    expect(() => growthProfile(input)).toThrow();
+});
+
+it("detects pending browser keydowns independently of dispatch backlog", () => {
+  const driver = [
+    { key: "a", scheduledAt: 10 },
+    { key: "b", scheduledAt: 70 },
+  ];
+  const keys = [
+    { key: "a", keydownAt: 105 },
+    { key: "b", keydownAt: 108 },
+  ];
+  expect(inputQueue(keys, driver)).toEqual({
+    deadlineToKeydownMs: [95, 38],
+    maxPendingKeydowns: 2,
+  });
+  expect(() => inputQueue(keys.slice(1), driver)).toThrow();
+  expect(() => inputQueue([...keys].reverse(), driver)).toThrow();
 });
