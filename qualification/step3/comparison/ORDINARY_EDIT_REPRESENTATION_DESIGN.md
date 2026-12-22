@@ -88,8 +88,10 @@ writer. This adds a second writable copy and another actor to account for on con
 Equal inputs now yield the same join. Three peers can form different intermediate joins. After
 checking incoming joins, advertise their shared work without echoing private acknowledgements
 back and forth. Derive the same disposable frontier after live receipt, reconciliation and reopen by
-walking back through joins whose parents are all joins. Check duplicates against the full
-accepted history even when a peer explicitly sends a join omitted from that frontier.
+walking back through joins whose parents are all joins. Only outgoing messages use this
+reduced frontier. A peer that already has the full history can see the saved head.
+Receive against the full accepted document so that a hidden join remains available as a
+dependency and an explicit duplicate of that join leaves the revision unchanged.
 Keep every edit, capture and local readiness root in the saved native document. Peer heads can
 differ even at equal material. The next publication carries its actual dependencies.
 A packet that needs reconciliation after this optimization still incurs that cost.

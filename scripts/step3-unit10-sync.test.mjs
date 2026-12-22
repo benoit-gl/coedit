@@ -535,6 +535,39 @@ it("quiesces across a warm and reopened join of joins without republishing it", 
   expect(send(peers[1], packet(f.seed.bytes, a))).toBe("unchanged");
   expect(peers.map(revision)).toEqual(old);
   expect(peers.map((p) => p.encode())).toEqual(bytes);
+
+  // A raw native peer may advertise the complete saved frontier. Acknowledge
+  // the join without requesting it repeatedly or changing the local revision.
+  let raw = A.load(c.encode());
+  let localState = A.initSyncState(),
+    rawState = A.initSyncState();
+  for (let round = 0; round < 8; round++) {
+    const [localNext, outgoing] = a.native.generateSyncMessage(localState);
+    localState = localNext;
+    if (outgoing)
+      [raw, rawState] = A.receiveSyncMessage(raw, rawState, outgoing);
+    const [rawNext, incoming] = A.generateSyncMessage(raw, rawState);
+    rawState = rawNext;
+    if (incoming) {
+      const result = a.receiveSyncMessage(localState, incoming);
+      expect(result.route).toBe("unchanged");
+      localState = result.state;
+    }
+    if (!outgoing && !incoming) break;
+    if (round === 7) throw Error("Native reconnect did not quiesce");
+  }
+  expect(revision(a)).toBe(old[0]);
+
+  // The shared join is a valid dependency even when omitted from the
+  // advertisement. A complete frozen successor needs no extra round.
+  const base = a.encode();
+  edit(c, "successor", insert(1, "x"));
+  const successor = packet(base, c);
+  for (const p of peers) {
+    expect(send(p, successor)).toBe("project");
+    expect(p.native.heads()).toEqual(c.native.heads());
+    expect(material(p)).toEqual(material(c));
+  }
   edit(a, "resume", insert(1, "!"));
   drain();
   expect(material(peers[1])).toEqual(material(a));

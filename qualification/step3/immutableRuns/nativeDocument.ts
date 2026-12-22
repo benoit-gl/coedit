@@ -642,8 +642,15 @@ export class AutomergeImmutableRunDocument {
     state: ReturnType<typeof A.initSyncState>,
   ): ReturnType<typeof A.generateSyncMessage> {
     const pending = this.#pending.get(state);
+    const source = pending ?? this.syncSource();
+    // A peer that already has our full history can safely see the saved
+    // head. Otherwise it might keep offering an acknowledgement we omit.
+    const accepted =
+      !pending &&
+      source !== this.document &&
+      A.hasOurChanges(this.document, state);
     const [next, message] = A.generateSyncMessage(
-      pending ?? this.syncSource(),
+      accepted ? this.document : source,
       state,
     );
     if (pending) this.#pending.set(next, pending);
@@ -660,13 +667,14 @@ export class AutomergeImmutableRunDocument {
     message: A.SyncMessage,
   ): NativeReceipt {
     const before = this.document;
-    const base = this.syncSource();
+    // Suppression is outbound only. A complete incoming edit can depend
+    // on a locally saved join that we did not need to advertise.
     const pending = this.#pending.get(state);
-    const fork = A.clone(pending ?? base, { actor: A.getActorId(before) });
+    const fork = A.clone(pending ?? before, { actor: A.getActorId(before) });
     // Preserve the native dependency queue while bringing a deferred link
     // up to date with any intervening local edits or other peers' deliveries.
     const [received, next] = A.receiveSyncMessage(
-      pending ? A.merge(fork, A.clone(base)) : fork,
+      pending ? A.merge(fork, A.clone(before)) : fork,
       state,
       message,
     );
@@ -675,20 +683,13 @@ export class AutomergeImmutableRunDocument {
       this.#pending.set(next, received);
       return { ...receipt, kind: "unchanged" as const };
     }
-    const delta = A.getChangesMetaSince(received, A.getHeads(base));
-    // An explicitly delivered acknowledgement can be absent from the
-    // advertised frontier but present in the complete accepted history.
-    if (
-      !delta.length ||
-      (base !== before && A.hasHeads(before, A.getHeads(received)))
-    )
-      return { ...receipt, kind: "unchanged" as const };
+    const delta = A.getChangesMetaSince(received, A.getHeads(before));
+    if (!delta.length) return { ...receipt, kind: "unchanged" as const };
     const reconcile = () => {
       if (this.document !== before) throw new Error("Stale native delivery.");
       this.mergeEncoded(A.save(received));
     };
     const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
-    if (base !== before) return bulk;
     const batch = this.projectableChanges(received, delta);
     if (!batch) return bulk;
     const { commands, joins, added, root, join } = batch;

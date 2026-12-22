@@ -39,7 +39,8 @@ when a later command requires reconciliation or fails.
 These measurements precede a reconnect repair. When two peers retained the same join of joins,
 reopening just one could leave it requesting that join repeatedly. The mixed-reopen regression
 checks that both advertise the same frontier, preserve revisions and saved bytes on duplicate
-delivery, become idle and resume editing. It does not time that reconnect.
+delivery, become idle and resume editing. It also exercises an unfiltered native peer and
+a single frozen successor that depends on the saved join. It does not time that reconnect.
 
 At 64 prior edits all 24 local feedback groups met the experimental p90 target in the sample.
 The slowest remote batch there spent 34.6 ms through native receipt and 35.9 ms in projection
