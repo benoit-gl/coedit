@@ -1,10 +1,14 @@
-import { parseInlineContentId } from "../../../src/domain/index.js";
+import {
+  type InlineContentId,
+  parseInlineContentId,
+} from "../../../src/domain/index.js";
 import { decodeEffectContext } from "../integrated/effectContext.js";
 import { isOrdinaryTextChange } from "../integrated/ordinaryEdit.js";
 import {
   prepareImmutableRunApplyCommandV1,
   type ImmutableRunWarmStateV1,
   type ImmutableRunNativeViewV1,
+  type PreparedImmutableRunCommandV1,
 } from "./commands.js";
 import {
   decodeImmutableRunPayloadOperationsV1,
@@ -103,7 +107,13 @@ export function prepareLiveProjection(
     readonly manifest: CanonicalRecordEntry;
     readonly concurrent: readonly RecordRef[];
   },
-) {
+):
+  | {
+      readonly command: PreparedImmutableRunCommandV1;
+      readonly id: InlineContentId;
+      readonly patch: { assertCurrent(): void; commit(): void };
+    }
+  | undefined {
   const body = fineCommand(packet.manifest);
   if (!body || !body[4]) return;
   const lookup = new Map(

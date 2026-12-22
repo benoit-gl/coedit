@@ -193,6 +193,23 @@ export interface ImmutableRunCommandMetadataV1 {
   semanticRoot: Record<string, boolean>;
 }
 
+type NativeReceipt = {
+  readonly state: ReturnType<typeof A.initSyncState>;
+  readonly nativeReceivedAt: number;
+} & (
+  | { readonly kind: "unchanged" }
+  | { readonly kind: "reconcile"; reconcile(): void }
+  | {
+      readonly kind: "project";
+      readonly manifest: CanonicalRecordEntry;
+      readonly entries: readonly CanonicalRecordEntry[];
+      readonly concurrent: readonly RecordRef[];
+      readonly join: CanonicalRecordEntry | undefined;
+      commit(): void;
+      reconcile(): void;
+    }
+);
+
 interface NativeState
   extends Record<string, unknown>, ImmutableRunCommandMetadataV1 {
   layout: Cell;
@@ -543,7 +560,7 @@ export class AutomergeImmutableRunDocument {
   public stageSync(
     state: ReturnType<typeof A.initSyncState>,
     message: A.SyncMessage,
-  ) {
+  ): NativeReceipt {
     const before = this.document;
     const [received, next] = A.receiveSyncMessage(
       A.clone(before, { actor: A.getActorId(before) }),
@@ -564,39 +581,33 @@ export class AutomergeImmutableRunDocument {
     )
       return bulk;
     const change = A.inspectChange(received, incoming.hash)!;
-    const prior = A.view(before, incoming.deps);
-    const priorRoot = decodeRef(
-      readCell(prior.semanticRoot, "Dependency root"),
-    );
+    const dependency = incoming.deps[0]!;
+    const versions = this.#verified?.rootVersions.get(dependency);
+    const metadata = this.#verified?.metadata.get(dependency);
+    const prior =
+      metadata && versions?.length === 1
+        ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
+        : writtenRoot(before, dependency);
+    if (!prior) return bulk;
     const write = change.ops.find(
       (op) => op.obj === "_root" && op.key === "semanticRoot",
     );
-    if (
-      !write ||
-      write.pred.length !== 1 ||
-      write.pred[0] !== A.getObjectId(prior.semanticRoot)
-    )
+    if (!write || write.pred.length !== 1 || write.pred[0] !== prior.id)
       return bulk;
     const packet = ordinaryRecords(received, change);
     if (!packet) return bulk;
     const { manifest, entries } = packet;
     const body = manifest.record[10];
-    if (!isCommandBody(body) || !sameRef(body[1], priorRoot)) return bulk;
+    if (!isCommandBody(body) || !sameRef(body[1], prior.root)) return bulk;
     const concurrent: RecordRef[] = [];
     const since = A.getChangesMetaSince(before, incoming.deps);
     // Overlap counts are disposable and start at the last activation.
     const baseline = this.#verified?.heads[0];
     if (!baseline || since.some((c) => c.hash === baseline)) return bulk;
     for (const meta of since) {
-      const priorChange = A.inspectChange(before, meta.hash)!;
-      const index = priorChange.ops.findIndex(
-        (op) => op.obj === "_root" && op.key === "semanticRoot",
-      );
-      if (index < 0) return bulk;
-      const cellId = `${priorChange.startOp + index}@${priorChange.actor}`;
-      const marker = priorChange.ops.find((op) => op.obj === cellId);
-      if (!marker) return bulk;
-      concurrent.push(decodeRef(marker.key));
+      const other = writtenRoot(before, meta.hash);
+      if (!other) return bulk;
+      concurrent.push(other.root);
     }
     const join = since.length
       ? joinRecord([
@@ -1725,6 +1736,19 @@ function requireCellWrite(
     throw new TypeError("Native cell value differs from the manifest output.");
 }
 
+// Read only the accepted change's root write. A full historical A.view
+// would materialize the entire document just to recover this register.
+function writtenRoot(document: A.Doc<NativeState>, hash: string) {
+  const change = A.inspectChange(document, hash)!;
+  const index = change.ops.findIndex(
+    (op) => op.obj === "_root" && op.key === "semanticRoot",
+  );
+  if (index < 0) return;
+  const id = `${change.startOp + index}@${change.actor}`;
+  const marker = change.ops.find((op) => op.obj === id);
+  return marker ? { id, root: decodeRef(marker.key) } : undefined;
+}
+
 function requireRootWrite(
   change: A.DecodedChange,
   document: A.Doc<NativeState>,
@@ -1981,7 +2005,7 @@ function ordinaryRecords(
   for (const op of change.ops) {
     if (op.obj === "_root" || op.action === "makeMap") continue;
     if (op.action !== "set" || op.pred.length) return;
-    if (op.key[64] !== ":") continue;
+    if (!/^[0-9a-f]{64}:/.test(op.key)) continue;
     const entry = decodeRecordKeyV1(op.key, op.value);
     let node = branch.records;
     let depth = 0;

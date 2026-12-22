@@ -27,7 +27,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
  const RUN_SOURCE_UNITS = 512;
  const STRING_POSITION_CODEC: StructuralPositionCodec<string> = Object.freeze({
    encode(position: string): string {
-@@ -198,7 +208,6 @@
+@@ -215,7 +225,6 @@
    layout: Cell;
    lineage: Cell;
    rootBlock: Cell;
@@ -35,7 +35,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    captures: Registry;
  }
 
-@@ -283,6 +292,7 @@
+@@ -300,6 +309,7 @@
   * native history and the complete record graph.
   */
  export class AutomergeImmutableRunDocument {
@@ -43,7 +43,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    // Only a completed activation advances this frontier. Warm local changes
    // remain in the same untrusted suffix as incoming changes until admission.
    #verified: VerifiedFrontier | undefined;
-@@ -318,22 +328,22 @@
+@@ -335,22 +345,22 @@
          encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
        ],
      ]);
@@ -80,7 +80,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        ),
      );
      result.canonicalByUuid.set(genesis.record[2], genesis.canonical);
-@@ -468,17 +478,15 @@
+@@ -485,17 +495,15 @@
        pending.set(id, entry.canonical);
      }
      const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
@@ -102,7 +102,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        this.activation = undefined;
        for (const [id, canonical] of pending)
          this.canonicalByUuid.set(id, canonical);
-@@ -504,13 +512,9 @@
+@@ -521,13 +529,9 @@
        [...A.getHeads(this.document)].sort(),
      ]);
      try {
@@ -119,7 +119,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        this.activation = undefined;
      } catch (error) {
        this.activation = undefined;
-@@ -630,6 +634,12 @@
+@@ -641,6 +645,12 @@
          )
            throw new TypeError("Delivery did not settle at its projected root.");
          // Adopt the immutable namespace only after all fallible preparation.
@@ -132,7 +132,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
          this.document = settled;
          this.activation = undefined;
          for (const entry of added)
-@@ -666,6 +676,7 @@
+@@ -677,6 +687,7 @@
      candidate.rebuildUuidIndex(accepted.entries);
      this.document = candidate.document;
      this.canonicalByUuid = candidate.canonicalByUuid;
@@ -140,7 +140,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      this.activeRunSourceUnits = candidate.activeRunSourceUnits;
      this.activation = candidate.activation;
      this.#verified = candidate.#verified;
-@@ -688,6 +699,7 @@
+@@ -699,6 +710,7 @@
    ): ImmutableRunNativeActivationV1 {
      assertHeader(this.document);
      const namespace = collectRecordNamespace(this.document);
@@ -148,7 +148,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      const entries = Object.freeze([...namespace.records.values()]);
      const protocol = ImmutableRunProtocolV1.validate(entries);
      validateIdentityFacts(
-@@ -721,7 +733,8 @@
+@@ -732,7 +744,8 @@
        this.document,
        entries,
        protocol,
@@ -158,7 +158,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        prefix,
        recovery,
      );
-@@ -765,12 +778,9 @@
+@@ -776,12 +789,9 @@
    }
 
    private ensureOneNativeHead(): void {
@@ -174,7 +174,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    }
 
    private rebuildUuidIndex(entries: readonly CanonicalRecordEntry[]): void {
-@@ -827,10 +837,10 @@
+@@ -838,10 +848,10 @@
      entries: readonly CanonicalRecordEntry[],
      private readonly protocol: ImmutableRunProtocolV1,
      recordDepths: ReadonlyMap<string, number>,
@@ -186,7 +186,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      const entryByRef = new Map(
        entries.map((entry) => [encodeRef(entry.ref), entry]),
      );
-@@ -885,9 +895,8 @@
+@@ -896,9 +906,8 @@
          }),
          protocol,
        );
@@ -198,7 +198,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        const roots = manifests.filter(
          (entry) => entry.record[3] === "manifest" || entry.record[3] === "join",
        );
-@@ -902,6 +911,8 @@
+@@ -913,6 +922,8 @@
          if (root.record[3] === "manifest") {
            const body = root.record[10];
            if (body[0] === "genesis") {
@@ -207,7 +207,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
              if (change.deps.length !== 0 || dependencyLabels.length !== 0)
                throw new TypeError("Native genesis has dependencies.");
              if (typeof body[1] !== "string")
-@@ -954,6 +965,8 @@
+@@ -965,6 +976,8 @@
              );
            }
          } else {
@@ -216,7 +216,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
            const inputs = joinInputs(root);
            if (!sameRefSets(inputs, dependencyLabels))
              throw new TypeError(
-@@ -963,6 +976,8 @@
+@@ -974,6 +987,8 @@
          }
          nextLabels = Object.freeze([root.ref]);
        } else {
@@ -225,7 +225,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
          const tokens = validateRootlessChange(
            change,
            document,
-@@ -1299,7 +1314,7 @@
+@@ -1310,7 +1325,7 @@
    parseBlockId(readCell(document.rootBlock, "Root Block"));
    if (
      Object.keys(document).sort().join(",") !==
@@ -234,7 +234,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    )
      throw new TypeError("Immutable-run native root fields are invalid.");
  }
-@@ -1362,9 +1377,6 @@
+@@ -1373,9 +1388,6 @@
      descriptors: {},
      captures: {},
    };
@@ -244,7 +244,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    const pending = new Map<string, Record<string, unknown>>([
      ["_root", expected],
    ]);
-@@ -1849,153 +1861,32 @@
+@@ -1873,153 +1885,32 @@
  }
 
  /** Collects the semantic record union and its native provenance at one frontier. */
@@ -398,7 +398,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 -  for (const op of change.ops) {
 -    if (op.obj === "_root" || op.action === "makeMap") continue;
 -    if (op.action !== "set" || op.pred.length) return;
--    if (op.key[64] !== ":") continue;
+-    if (!/^[0-9a-f]{64}:/.test(op.key)) continue;
 -    const entry = decodeRecordKeyV1(op.key, op.value);
 -    let node = branch.records;
 -    let depth = 0;
@@ -420,7 +420,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
  }
 
  function ordinaryManifest(
-@@ -2029,14 +1920,9 @@
+@@ -2053,14 +1944,9 @@
    document: A.Doc<NativeState>,
    join: CanonicalRecordEntry,
  ): A.Doc<NativeState> {
