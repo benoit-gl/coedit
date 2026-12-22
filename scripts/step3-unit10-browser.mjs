@@ -20,6 +20,7 @@ const { values } = parseArgs({
   options: {
     history: { type: "string" },
     blocks: { type: "string" },
+    batch: { type: "boolean", default: false },
     repetitions: { type: "string", default: "1" },
   },
 });
@@ -174,6 +175,7 @@ const schedule = [
   ...[80, 60].flatMap((cadence) =>
     [false, true].map((delayed) => ({
       mode: "pace",
+      batch: values.batch,
       cadence,
       delayed,
       growth,
@@ -256,8 +258,8 @@ try {
         errors.length = 0;
         let timing, record;
         try {
-          await invokeFixture(page, "start", config);
-          await page.keyboard.press("!");
+          const remoteKeys = await invokeFixture(page, "start", config);
+          for (const key of remoteKeys) await page.keyboard.press(key);
           const keys = await invokeFixture(page, "prepare");
           timing = keys.length
             ? await drive(page, cdp, keys, config.cadence)
@@ -337,13 +339,16 @@ report.localFeedbackRanks = frameRanks(measured);
 if (runnerErrors.length) report.runnerErrors = runnerErrors;
 report.method = {
   transport:
-    "Two writable carriers and mounted ProseMirror editors in one Chromium document. Receive frozen native messages on a staged Automerge fork. Record project, reconcile or unchanged for each packet. Refresh the projected target or remount the reconciled state. Reopen both documents after the frame measurements.",
+    "Two writable carriers and mounted ProseMirror editors in one Chromium document. Receive frozen native messages on a staged Automerge fork. Record project, reconcile or unchanged for each packet. Refresh the affected targets or remount the reconciled state. Reopen both documents after the frame measurements.",
   clock:
     "All interval endpoints use the same document performance.now clock. The first matching requestAnimationFrame callback is a pre-paint observation. Driver times use the narrowest of nine midpoint/round-trip calibrations.",
   measuredRepetitionsPerCell: repetitions,
   warmupsPerCell: 1,
+  incoming: values.batch
+    ? "Bob types abc, presses Backspace three times and inserts !. Send the seven edits together during Alice's burst."
+    : "Bob inserts ! during the offline phase. Send that one edit during Alice's burst.",
   pacing:
-    "One nine-key correction motif per burst, repeated in 60/80 ms × normal/delayed cells. Both writers use trusted Chromium input. Bob's independent insertion is delivered while Alice types. Normal/delayed persistence writes individual native key changes to IndexedDB at 0/120 ms, inbound delivery at 0/220 ms after Alice's first publication.",
+    "One nine-key correction motif per burst, repeated in 60/80 ms × normal/delayed cells. Both writers use trusted Chromium input. Alice returns seven edits in one packet after typing stops. Normal/delayed persistence writes individual native key changes to IndexedDB at 0/120 ms, inbound delivery at 0/220 ms after Alice's first publication.",
   scope:
     "Only bursts with correct combined text, attribution, effects and receipt contribute frame samples. Only complete measured cells score targets. Nearest-rank local feedback bounds include missing editing-key frames. Sparse samples (fewer than 10 for p90 or 100 for p99) are inconclusive. Timing targets apply only to keydown-to-frame. Semantic pass/fail is independent of timing targets. Structural probes and paced trials use separate fixture expectations.",
 };

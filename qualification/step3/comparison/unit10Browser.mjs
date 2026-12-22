@@ -271,7 +271,7 @@ function deliver(s, peer, packet, visible, effects) {
   const trace = {
     receiver: peer.name,
     workload:
-      s.mode === "pace" && peer.name === "alice"
+      s.mode === "pace" && effects.length === 1
         ? "ordinary-remote-edit"
         : s.mode === "pace"
           ? "ordinary-remote-batch"
@@ -424,7 +424,7 @@ async function openPeer(s, name, expectedTexts) {
             p.editors
               .get(left.inlineContentId)
               .view.dom.textContent.endsWith(" gr!een"),
-          ["bob/offline-insert"],
+          s.bobEffects,
         );
         s.bobVisible = true;
       })();
@@ -499,6 +499,7 @@ function observe(s, isFrame) {
 let session;
 async function start({
   mode,
+  batch = false,
   cadence = 0,
   delayed = false,
   growth = { blocks: 0, history: 0 },
@@ -555,7 +556,30 @@ async function start({
       text: mode === "join" ? "gr!een" : "blue gr!een",
     },
   ];
+  if (batch && mode === "pace") {
+    // Same visible punctuation as the single-edit control, but six more
+    // native changes with authored dependencies and overlapping anchors.
+    const corrections = [
+      ["a", "a"],
+      ["b", "ab"],
+      ["c", "abc"],
+      ["Backspace", "ab"],
+      ["Backspace", "a"],
+      ["Backspace", ""],
+    ];
+    bob.plan.unshift(
+      ...corrections.map(([key, middle], i) => ({
+        key,
+        editing: true,
+        effect: "correction-" + (i + 1),
+        target: scope.inlineContentId,
+        text: "blue gr" + middle + "een",
+      })),
+    );
+  }
+  s.bobEffects = bob.plan.map(({ effect }) => "bob/" + effect);
   alignSelection(bob, scope.inlineContentId, mode === "join" ? 2 : 7);
+  return bob.plan.map(({ key }) => key);
 }
 
 // Input tape and per-step expected left word, derived before sending the keys.
@@ -577,8 +601,11 @@ async function prepare() {
   await frame();
   await frame();
   check(
-    bob.keys.length === 1 && bob.keys[0].publishedAt !== undefined,
-    "Bob keyboard did not publish",
+    bob.keys.length === bob.plan.length &&
+      bob.keys.every((k) => k.publishedAt !== undefined) &&
+      bob.editors.get(bob.plan.at(-1).target).view.dom.textContent ===
+        bob.plan.at(-1).text,
+    "Bob keyboard did not publish the expected corrections",
   );
   s.bobPacket = frozenPacket(s.base, bob.carrier.native.document);
   const privateEffects =
@@ -644,7 +671,7 @@ async function finish() {
       .map((k) => "alice/" + k.effect);
     s.expected = expectation(
       ["blee gr!een"],
-      ["alice/seed", "bob/offline-insert", ...edits],
+      ["alice/seed", ...s.bobEffects, ...edits],
       null,
       true,
     );
@@ -678,7 +705,7 @@ async function finish() {
     const storedKeys = await indexedRequest(
       s.db.transaction("keys").objectStore("keys").getAllKeys(),
     );
-    if (!equal(storedKeys, [...edits, "bob/offline-insert"].sort()))
+    if (!equal(storedKeys, [...edits, ...s.bobEffects].sort()))
       s.errors.push("IndexedDB native key change set mismatch");
     s.db.close();
     await indexedRequest(indexedDB.deleteDatabase(s.db.name));

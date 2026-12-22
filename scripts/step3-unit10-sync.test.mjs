@@ -151,6 +151,55 @@ describe("Unit 10 native sync", () => {
     matchesCold(receiver);
   });
 
+  it("refreshes each affected generation once and keeps both writable", () => {
+    const base = peer();
+    const other = "ef000000-0000-4000-8000-000000000004";
+    const blockId = "ef000000-0000-4000-8000-000000000005";
+    base.applyChange({
+      context: { actorId: "seed", effectId: "second" },
+      placements: [{ blockId, placement: { position: "b", depth: 1 } }],
+      inlineContents: [{ blockId, inlineContentId: other }],
+      payloads: [
+        {
+          kind: "replace-text",
+          mediaType: "text/plain",
+          text: "two",
+          inlineContentId: other,
+          origin: { kind: "human", id: "seed" },
+        },
+      ],
+    });
+    const bytes = base.encode();
+    const a = factory().load(bytes),
+      b = factory().load(bytes);
+    edit(a, "first", insert(0, "1"));
+    edit(a, "other", { ...insert(3, "!"), inlineContentId: other });
+    edit(a, "last", insert(1, "2"));
+    const p = packet(bytes, a);
+    const result = b.receiveSyncMessage(p.state, p.bytes);
+    expect(result.route).toBe("project");
+    expect(result.inlineContentIds).toEqual([inline, other]);
+    expect(material(b)).toEqual(material(a));
+    edit(b, "next", { ...erase(0, 1), inlineContentId: other });
+    matchesCold(b);
+  });
+
+  it("reconciles the complete packet if it includes non-edit history", () => {
+    const a = peer(),
+      b = peer();
+    edit(a, "first", insert(0, "1"));
+    const token = a.captureHistoricalState();
+    edit(a, "second", insert(1, "2"));
+    const merge = vi.spyOn(b.native, "mergeEncoded");
+    expect(send(b, packet(f.seed.bytes, a))).toBe("reconcile");
+    expect(merge).toHaveBeenCalledOnce();
+    expect(b.materializeHistoricalState(token)).toEqual(
+      a.materializeHistoricalState(token),
+    );
+    expect(material(b)).toEqual(material(a));
+    matchesCold(b);
+  });
+
   it("requests missing sync dependencies privately while edits and other links continue", () => {
     const a = peer(),
       b = peer();
@@ -367,9 +416,10 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
   }
 }, 20000);
 
-it("reconciles a legal shorter source partition from the same lineage", () => {
+it("reconciles a legal shorter source partition without publishing the prefix twice", () => {
   const author = peer(),
     receiver = peer();
+  edit(author, "prefix", insert(10, "!"));
   const command = prepareImmutableRunApplyCommandV1({
     state: {
       view: author.view,
@@ -383,7 +433,7 @@ it("reconciles a legal shorter source partition from the same lineage", () => {
   });
   author.native.publish(command);
   const expected = factory().load(author.encode());
-  expect(material(expected).ordinary).toBe("bxyzlue green");
+  expect(material(expected).ordinary).toBe("bxyzlue green!");
   expect(send(receiver, packet(f.seed.bytes, author))).toBe("reconcile");
   expect(material(receiver)).toEqual(material(expected));
 });
