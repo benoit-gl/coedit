@@ -331,8 +331,11 @@ export class ImmutableRunSourceIndex {
    * A prepared patch made here must never be committed on the merged view.
    */
   public atDependency<T>(missing: readonly SourceFact[], inspect: () => T): T {
-    if (!missing.length) return inspect();
-    if (this.#journal) throw new Error("Nested dependency projection.");
+    // An enclosing packet can already contain earlier staged edits. Keep
+    // them visible, but isolate the temporary dependency view and any
+    // authoring preview from the packet's own undo and replay assignments.
+    const packet = this.#journal;
+    if (!missing.length && !packet) return inspect();
     const journal: Assignment[] = [];
     const previous = this.#version;
     this.#version = Symbol("dependency");
@@ -364,7 +367,7 @@ export class ImmutableRunSourceIndex {
     } finally {
       this.#version = previous;
       for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
-      this.#journal = undefined;
+      this.#journal = packet;
     }
   }
 

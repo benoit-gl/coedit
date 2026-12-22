@@ -75,6 +75,40 @@ const text = (index: ImmutableRunSourceIndex): string =>
     .join("");
 
 describe("immutable source-unit weighted AVL index", () => {
+  it("stages consecutive dependency reads without leaking a partial packet", () => {
+    const index = new ImmutableRunSourceIndex(initial());
+    const local = next(index, 3, 2, "!");
+    index.stage((i) => i.insert(2, local)).commit();
+
+    function batch(fail: boolean) {
+      return index.stage((preview) => {
+        const first = preview.atDependency([local], () =>
+          next(preview, 4, 1, "X"),
+        );
+        preview.integrate([first], [local]);
+        const second = preview.atDependency([local], () => {
+          expect(text(preview)).toBe("aXb");
+          if (fail) throw Error("later command failed");
+          return next(preview, 5, 2, "Y");
+        });
+        preview.integrate([second], [local]);
+        return preview.atDependency([], () =>
+          preview.stage((i) => i.insert(0, next(i, 6, 0))),
+        );
+      });
+    }
+
+    expect(() => batch(true)).toThrow("later command failed");
+    expect(text(index)).toBe("ab!");
+    expect(index.maximumCounter).toBe(2n);
+    const prepared = batch(false);
+    expect(text(index)).toBe("ab!");
+    expect(() => prepared.value.commit()).toThrow(/stale/);
+    prepared.commit();
+    expect(text(index)).toBe("aXYb!");
+    expect(() => prepared.commit()).toThrow(/consumed/);
+  });
+
   it("orders a late sibling after the higher-ranked subtree and preserves overlapping erasures", () => {
     const index = new ImmutableRunSourceIndex(initial());
     const lower = next(index, 3, 1, "l");
