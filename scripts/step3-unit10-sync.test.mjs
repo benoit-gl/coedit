@@ -3,6 +3,7 @@ import * as A from "@automerge/automerge";
 import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
 import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
 import { commitRecordV1 as commitRecord } from "../qualification/step3/immutableRuns/record.ts";
+import { prepareImmutableRunApplyCommandV1 } from "../qualification/step3/immutableRuns/commands.ts";
 import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 import {
   inline,
@@ -203,3 +204,24 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
     }
   }
 }, 20000);
+
+it("reconciles a legal shorter source partition from the same lineage", () => {
+  const author = peer(),
+    receiver = peer();
+  const command = prepareImmutableRunApplyCommandV1({
+    state: {
+      view: author.view,
+      replicaUuid: author.replicaUuid,
+      runSourceUnits: 2,
+      sourceIndexes: author.sourceIndexes,
+    },
+    positionCodec: author.positionCodec,
+    change: { payloads: [insert(1, "xyz")] },
+    context: { actorId: "remote", effectId: "chunked" },
+  });
+  author.native.publish(command);
+  const expected = factory().load(author.encode());
+  expect(material(expected).ordinary).toBe("bxyzlue green");
+  expect(send(receiver, packet(f.seed.bytes, author))).toBe("reconcile");
+  expect(material(receiver)).toEqual(material(expected));
+});

@@ -172,35 +172,42 @@ export function prepareLiveProjection(
     body[3],
   ];
   let cursor = 0;
-  const command = index.atDependency(concurrent, () =>
-    prepareImmutableRunApplyCommandV1({
-      state: {
-        ...state,
-        view: targets(state.view, body[1]),
-        replicaUuid: incoming[0]?.replicaUuid ?? state.replicaUuid,
-      },
-      context: decodeEffectContext(encoded),
-      change: { payloads },
-      positionCodec: {
-        encode: () => {
-          throw new Error("Unexpected placement.");
+  // An older writer may have partitioned a legal insertion differently.
+  // A mismatch only disqualifies this shortcut. The original bytes must
+  // still pass the full staged oracle before they can be published.
+  let command: PreparedImmutableRunCommandV1;
+  try {
+    command = index.atDependency(concurrent, () =>
+      prepareImmutableRunApplyCommandV1({
+        state: {
+          ...state,
+          view: targets(state.view, body[1]),
+          replicaUuid: incoming[0]?.replicaUuid ?? state.replicaUuid,
         },
-        decode: () => {
-          throw new Error("Unexpected placement.");
+        context: decodeEffectContext(encoded),
+        change: { payloads },
+        positionCodec: {
+          encode: () => {
+            throw new Error("Unexpected placement.");
+          },
+          decode: () => {
+            throw new Error("Unexpected placement.");
+          },
         },
-      },
-      uuids: { nextUuid: () => ids[cursor++]![0] },
-    }),
-  );
+        uuids: { nextUuid: () => ids[cursor++]![0] },
+      }),
+    );
+  } catch (error) {
+    if (error instanceof TypeError || error instanceof RangeError) return;
+    throw error;
+  }
   if (
     command.entries.length !== lookup.size ||
     command.entries.some(
       (e) => lookup.get(JSON.stringify(e.ref))?.canonical !== e.canonical,
     )
   )
-    throw new TypeError(
-      "Incoming text does not match its authored source facts.",
-    );
+    return;
   // On a common tip reuse the already prepared edit. On a fork merge the
   // original anchors and observed erasures, never the sender's offsets.
   const patch = concurrent.length
