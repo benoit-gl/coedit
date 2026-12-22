@@ -26,6 +26,8 @@ export interface IncrementalProseMirrorOptions<Position> {
   readonly origin: QualificationOrigin;
   /** Fresh effect identity per committed gesture. */
   readonly nextContext: () => QualificationEffectContext;
+  /** Re-activate an inactive binding on focus after another target advanced the receipt. */
+  readonly refreshOnFocus?: boolean;
   /** Optional passive counts of editor-index work. */
   readonly work?: IncrementalEditorWork;
 }
@@ -111,16 +113,31 @@ export function mountIncrementalProseMirrorEditor<Position>(
       timing.dispatchMs = performance.now() - start;
     },
   });
+  function refresh() {
+    if (!mounted) throw new TypeError("Incremental view is unmounted.");
+    editor.refresh();
+    state = initialState();
+    view.updateState(state);
+  }
+  function activate() {
+    if (editor.isCurrent()) return;
+    // An unchanged target needs only a new carrier receipt. Retain the
+    // original document and directed selection in the mounted view.
+    editor.refresh();
+    const next = initialState();
+    if (!state.doc.eq(next.doc)) {
+      state = next;
+      view.updateState(state);
+    }
+  }
+  if (options.refreshOnFocus)
+    view.dom.addEventListener("focus", activate, true);
   return {
     view,
     timing,
-    refresh() {
-      if (!mounted) throw new TypeError("Incremental view is unmounted.");
-      editor.refresh();
-      state = initialState();
-      view.updateState(state);
-    },
+    refresh,
     unmount() {
+      view.dom.removeEventListener("focus", activate, true);
       view.destroy();
       mounted = false;
     },

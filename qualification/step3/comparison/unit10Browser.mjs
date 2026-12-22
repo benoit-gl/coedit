@@ -234,6 +234,7 @@ function render(peer) {
       const element = document.createElement("div");
       editor = mountIncrementalProseMirrorEditor({
         element,
+        refreshOnFocus: true,
         carrier: peer.carrier,
         inlineContentId: id,
         origin: origin(peer.name),
@@ -247,6 +248,7 @@ function render(peer) {
       });
       peer.host.append(element);
       peer.editors.set(id, editor);
+      peer.byElement.set(editor.view.dom, [id, editor]);
     }
   }
 }
@@ -290,7 +292,7 @@ function deliver(s, peer, packet, visible, effects) {
     receiptAt: now(),
   };
   s.remote.push(trace);
-  const active = [...peer.editors].find(([, e]) => e.view.hasFocus());
+  const active = peer.byElement.get(document.activeElement);
   let stable;
   if (active && s.mode === "pace") {
     const [id, e] = active;
@@ -317,6 +319,9 @@ function deliver(s, peer, packet, visible, effects) {
     const target = peer.editors.get(delivery.inlineContentId);
     check(target, "projected scope missing");
     target.refresh();
+    // A receipt is document-wide. Cover the focused editor immediately and
+    // refresh any other stale binding lazily when it next receives focus.
+    if (active && active[1] !== target) active[1].refresh();
   } else if (delivery.route === "reconcile") render(peer);
   if (stable) {
     const points = stable.map((p) => peer.carrier.resolveStableTextPosition(p));
@@ -385,6 +390,7 @@ async function openPeer(s, name, expectedTexts) {
     host,
     carrier,
     editors: new Map(),
+    byElement: new WeakMap(),
     active: null,
     latest: null,
     keys: [],
