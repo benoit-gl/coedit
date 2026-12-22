@@ -165,7 +165,8 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
   const live = [peer(), peer()],
     states = [A.initSyncState(), A.initSyncState()];
   const actors = live.map((p) => A.getActorId(p.native.document));
-  function tick() {
+  let deliveries = 0;
+  function tick(simultaneous = false) {
     // Freeze both messages before either side can observe the other's packet.
     const messages = live.map((p, src) => {
       const [next, message] = p.native.generateSyncMessage(states[src]);
@@ -176,6 +177,13 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
       if (!message) return [];
       const dst = 1 - src;
       const result = live[dst].receiveSyncMessage(states[dst], message);
+      // A native handshake can advertise the new head before sending
+      // its bytes. Only a packet carrying the edit can project it now.
+      if (simultaneous)
+        expect(result.route).toBe(
+          A.decodeSyncMessage(message).changes.length ? "project" : "unchanged",
+        );
+      if (result.route !== "unchanged") deliveries++;
       states[dst] = result.state;
       return [result.route];
     });
@@ -189,9 +197,11 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
     const count = A.stats(live[0].native.document).numChanges;
     edit(live[0], "a" + i, insert(1, "A"));
     edit(live[1], "b" + i, insert(1, "B"));
-    expect(tick()).toEqual(["project", "project"]);
-    expect(live[0].native.heads()).toEqual(live[1].native.heads());
+    deliveries = 0;
+    expect(tick(true)).toHaveLength(2);
     drain();
+    expect(deliveries).toBe(2);
+    expect(live[0].native.heads()).toEqual(live[1].native.heads());
     expect(tick()).toEqual([]);
     expect(material(live[0])).toEqual(material(live[1]));
     for (const [n, p] of live.entries()) {

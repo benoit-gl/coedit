@@ -582,8 +582,10 @@ export class AutomergeImmutableRunDocument {
     const root = writtenRoot(document, hash);
     if (!root) return;
     const canonical = this.canonicalByUuid.get(root.root[0]);
-    if (canonical && JSON.parse(canonical)[3] === "join") return change.deps;
-    return undefined;
+    const record: unknown = canonical && JSON.parse(canonical);
+    return Array.isArray(record) && record[3] === "join"
+      ? change.deps
+      : undefined;
   }
 
   // Rebuild the disposable advertisement frontier on the first sync after
