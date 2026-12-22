@@ -323,9 +323,8 @@ export class AutomergeImmutableRunDocument {
   #verified: VerifiedFrontier | undefined;
   private canonicalByUuid = new Map<string, string>();
   private activation: ImmutableRunNativeActivationV1 | undefined;
-  // The last received, pre-settlement native frontier. Only held when
-  // acknowledging redundant peer joins would otherwise produce another join
-  // to advertise. Never consulted for reads, user edits, saves or validation.
+  // Cached sync frontier. May omit redundant acknowledgements of peer
+  // joins. Never consulted for reads, user edits, saves or validation.
   #relay: A.Doc<NativeState> | undefined;
   private activeRunSourceUnits = RUN_SOURCE_UNITS;
 
@@ -576,11 +575,55 @@ export class AutomergeImmutableRunDocument {
     });
   }
 
+  private settlementParents(document: A.Doc<NativeState>, hash: string) {
+    const change = A.inspectChange(document, hash)!;
+    if (!change.ops.length) return change.deps;
+    if (change.deps.length < 2) return;
+    const root = writtenRoot(document, hash);
+    if (!root) return;
+    const canonical = this.canonicalByUuid.get(root.root[0]);
+    if (canonical && JSON.parse(canonical)[3] === "join") return change.deps;
+  }
+
+  // Rebuild the disposable advertisement frontier on the first sync after
+  // cold activation. Otherwise a reconnect advertises each peer's private
+  // acknowledgement of the others' joins and grows history without edits.
+  // Only peel a join of joins. Keep the first settlement over an edit or
+  // capture, including every causal ancestor needed by a later real edit.
+  private syncSource(): A.Doc<NativeState> {
+    if (this.#relay) return this.#relay;
+    if (!this.activation) return this.document;
+    const heads = A.getHeads(this.document);
+    const pending = [...heads];
+    const seen = new Set<string>();
+    const frontier: string[] = [];
+    while (pending.length) {
+      const hash = pending.pop()!;
+      if (seen.has(hash)) continue;
+      seen.add(hash);
+      const parents = this.settlementParents(this.document, hash);
+      if (
+        parents &&
+        parents.length > 1 &&
+        parents.every((h) => this.settlementParents(this.document, h))
+      )
+        pending.push(...parents);
+      else frontier.push(hash);
+    }
+    this.#relay =
+      frontier.length === heads.length && frontier[0] === heads[0]
+        ? this.document
+        : A.clone(A.view(this.document, frontier), {
+            actor: A.getActorId(this.document),
+          });
+    return this.#relay;
+  }
+
   /** Generate the next native packet without echoing idle join acknowledgements. */
   public generateSyncMessage(
     state: ReturnType<typeof A.initSyncState>,
   ): ReturnType<typeof A.generateSyncMessage> {
-    return A.generateSyncMessage(this.#relay ?? this.document, state);
+    return A.generateSyncMessage(this.syncSource(), state);
   }
 
   /**
@@ -593,7 +636,7 @@ export class AutomergeImmutableRunDocument {
     message: A.SyncMessage,
   ): NativeReceipt {
     const before = this.document;
-    const base = this.#relay ?? before;
+    const base = this.syncSource();
     const [received, next] = A.receiveSyncMessage(
       A.clone(base, { actor: A.getActorId(before) }),
       state,
@@ -610,12 +653,9 @@ export class AutomergeImmutableRunDocument {
       // records. Advertise the received frontier to all links, retaining the
       // local one-head join in saved history. The next real publication will
       // carry it as a dependency. No input packet may opt into suppression.
-      const joinsOnly = delta.every(({ hash }) => {
-        const root = writtenRoot(received, hash);
-        if (!root) return A.inspectChange(received, hash)!.ops.length === 0;
-        const canonical = this.canonicalByUuid.get(root.root[0]);
-        return canonical !== undefined && JSON.parse(canonical)[3] === "join";
-      });
+      const joinsOnly = delta.every(({ hash }) =>
+        this.settlementParents(received, hash),
+      );
       if (joinsOnly && !A.hasHeads(received, A.getHeads(this.document)))
         this.#relay = received;
     };

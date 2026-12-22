@@ -257,6 +257,17 @@ it("drains a three-peer ring when simultaneous packets create different intermed
     expect(material(p)).toEqual(material(peers[0]));
     matchesCold(p);
   }
+  // An in-memory advertisement cache cannot be required for quiescence.
+  const counts = () => peers.map((p) => A.stats(p.native.document).numChanges);
+  const settled = counts();
+  for (let i = 0; i < 2; i++) {
+    for (const [n, p] of peers.entries()) {
+      peers[n] = factory().load(p.encode());
+      channels[n] = peers.map(() => A.initSyncState());
+    }
+    drain();
+    expect(counts()).toEqual(settled);
+  }
   edit(peers[2], "resume", insert(1, "!"));
   drain();
   for (const p of peers) {
