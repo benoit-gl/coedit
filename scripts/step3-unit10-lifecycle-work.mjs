@@ -13,8 +13,9 @@ import {
 const [out, adapterFile, mode] = process.argv.slice(2);
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
+const batch = mode === "--batch-trace";
 const nativeTrace =
-  mode === "--native-trace"
+  mode === "--native-trace" || batch
     ? await (
         await import("./step3-unit10-native.mjs")
       ).observeNativeEntries(emit)
@@ -261,6 +262,27 @@ try {
         A.getActorId(Reflect.get(peer, "native").document),
         peerActor,
       );
+      // Same observed suffix, with the sender's intermediate edits still
+      // present in History. Freeze only after the complete correction.
+      if (batch) {
+        const corrections = [
+          ...Array.from("abc", (key, i) => insert(target, 2 + i, key, "peer")),
+          ...[4, 3, 2].map((start) => ({
+            kind: "delete-text",
+            inlineContentId: target,
+            start,
+            end: start + 1,
+          })),
+        ];
+        for (const [i, edit] of corrections.entries()) {
+          const effectId = "correction-" + i;
+          peer.applyChange({
+            context: { actorId: "peer", effectId },
+            payloads: [edit],
+          });
+          effects.push("peer/" + effectId);
+        }
+      }
       peer.applyChange({
         context: { actorId: "peer", effectId: "suffix" },
         payloads: [insert(target, 2, "!", "peer")],
@@ -281,7 +303,9 @@ try {
       async function measured(phase, run) {
         let nativeEntries;
         const action =
-          nativeTrace && /^(first|following)-/.test(phase)
+          nativeTrace &&
+          (/^(first|following)-/.test(phase) ||
+            (batch && phase === "peer-merge"))
             ? () => {
                 const measured = nativeTrace.record(run);
                 nativeEntries = measured.entries;
@@ -310,6 +334,7 @@ try {
           counters,
           nativeEntries,
           route,
+          packetEdits: route ? (batch ? 7 : 1) : undefined,
         });
         return result;
       }
