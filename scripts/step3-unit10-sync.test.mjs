@@ -98,4 +98,64 @@ describe("Unit 10 native sync", () => {
     expect(material(receiver).ordinary).toBe("Ablue gr!een");
     matchesCold(receiver);
   });
+  it("integrates successive one-change forks with duplicate clocks and overlapping erases", () => {
+    const writers = [peer(), peer(), peer()];
+    // All three start at one frontier. Two erase the same units. Continue
+    // from each private branch while the receiver accumulates semantic joins.
+    const streams = writers.map((writer, i) => {
+      const name = String(i);
+      edit(writer, name + "-one", erase(1, 3), insert(1, "X" + i));
+      const first = packet(f.seed.bytes, writer),
+        base = writer.encode();
+      edit(writer, name + "-two", insert(3, "🌱"));
+      const second = packet(base, writer),
+        tip = writer.encode();
+      edit(writer, name + "-three", erase(0, 1), insert(0, "#"));
+      return [first, second, packet(tip, writer)];
+    });
+    const receivers = [peer(), peer()];
+    for (const [r, receiver] of receivers.entries()) {
+      const order = r === 0 ? [0, 1, 2] : [2, 1, 0];
+      for (const round of [0, 1, 2]) {
+        for (const i of order) {
+          expect(send(receiver, streams[i][round])).toBe("project");
+        }
+      }
+      matchesCold(receiver);
+    }
+    expect(material(receivers[0])).toEqual(material(receivers[1]));
+  }, 20000);
+
+  it("keeps packed and chunked runs in authored order across repeated corrections", () => {
+    const a = peer(),
+      b = peer();
+    edit(a, "local", insert(0, "x"));
+    edit(
+      b,
+      "paste",
+      insert(0, "Z".repeat(511) + "🎉!".repeat(5)),
+      erase(1, 9),
+      insert(1, "yes"),
+    );
+    expect(send(a, packet(f.seed.bytes, b))).toBe("project");
+    matchesCold(a);
+  });
+
+  it("keeps a captured state and reconciles catch-up without invalidating a retained Version", () => {
+    const base = peer();
+    const token = base.captureHistoricalState();
+    const snapshot = base.snapshot(),
+      bytes = base.encode();
+    const author = factory().load(bytes),
+      receiver = factory().load(bytes);
+    edit(author, "first", insert(2, "1"));
+    expect(send(receiver, packet(bytes, author))).toBe("project");
+    const tip = author.encode();
+    edit(author, "second", insert(2, "2"));
+    edit(author, "third", insert(2, "3"));
+    expect(send(receiver, packet(tip, author))).toBe("reconcile");
+    expect(material(receiver)).toEqual(material(author));
+    expect(receiver.materializeHistoricalState(token)).toEqual(snapshot);
+    matchesCold(receiver);
+  });
 });
