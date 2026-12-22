@@ -51,6 +51,8 @@ experiments and final qualification obligations remain open; failures and inconc
    that workload, including the first edit after idle multi-peer sync.
    Exercise [atomic delivery of ordinary edit batches](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#atomic-delivery-of-ordinary-edit-batches)
    against the seven-edit return packet and check rollback, concurrent edits and independent cold replay.
+   The [batch results](UNIT10_SCENARIOS.md#ordinary-edit-batch-results) show both directions using live
+   projection. Account for two native forks and a new join actor even on repeat concurrent delivery.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.

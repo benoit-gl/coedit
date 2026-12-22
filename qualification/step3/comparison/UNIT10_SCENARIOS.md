@@ -3,8 +3,117 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
-The [live projection results](#live-projection-results) extend the [ordered writer results](#ordered-writer-results)
-and [earlier trie measurements](#checkpoint-and-native-work-follow-up).
+The [ordinary edit batch results](#ordinary-edit-batch-results) extend the
+[live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
+[earlier trie measurements](#checkpoint-and-native-work-follow-up).
+
+## Ordinary edit batch results
+
+At 1,024 prior edits, Alice's seven edits reached Bob in **15.55 ms** at the median, including an
+intervening join. The [earlier implementation](#live-projection-results) reconciled the same kind of
+return packet in **2,696.5 ms**. Median drain from the final key deadline fell from 2,772 ms to
+104.34 ms including that exchange and persistence. Both runs received a single insertion during
+Alice's burst. Bob was idle when the seven edits arrived. The runs were separate, so the comparison
+does not isolate the effect of the code change.
+
+To measure concurrent typing during batch delivery, Bob also typed `abc`, pressed Backspace three
+times and typed `!` before sending his packet. Alice received all seven edits between her own
+keydown events. The final text and attribution match the single-insertion case. Each of the six
+intermediate edits must still appear in the effects and persisted native changes.
+
+| Prior edits | Edits received by Alice | Bursts passed | Alice median (range), ms | Bob median (range), ms |
+| ----------: | ----------------------: | ------------: | -----------------------: | ---------------------: |
+|           0 |                       1 |           8/8 |        16.05 (14.5–16.3) |      13.50 (11.7–18.9) |
+|       1,024 |                       1 |           8/8 |         13.75 (7.3–56.6) |      15.55 (11.1–28.9) |
+|          64 |                       7 |         40/40 |        14.80 (11.7–74.3) |       12.15 (9.8–25.3) |
+|       1,024 |                       7 |           4/4 |        17.30 (15.9–29.9) |      12.60 (11.6–13.6) |
+
+Each interval starts at receipt and ends at the first matching frame callback, a pre-paint
+observation. Each row pools measured bursts over two cadences and two delivery delays. Bob always
+received seven edits after Alice stopped typing. Both directions used live projection. The mounted
+checks include selection, exact text, Origin, effects, retained writers and independent reopen.
+The [sync cases](../../../scripts/step3-unit10-sync.test.mjs) cover multiple targets, divergent
+authors, overlapping erasures, retained Versions, duplicate delivery and rollback of a valid prefix
+when a later command requires reconciliation or fails.
+
+At 64 prior edits all 24 local feedback groups met the experimental p90 target in the sample.
+The slowest remote batch there spent 34.6 ms through native receipt and 35.9 ms in projection
+and settlement. The slowest local keydown-to-frame observation there was 18.9 ms. In the
+single-insertion run at 1,024 edits the slowest insertion spent 47.8 ms in projection and
+settlement. These intervals include any pauses on the browser thread. The traces do not explain
+those outliers. The smaller samples cannot score p90. Every p99 is inconclusive.
+Across the four runs the largest backlog was one pending keydown. No local editing frames
+were absent or coalesced. The driver issued keys after their deadlines. The largest observed
+deadline-to-keydown interval was 29.55 ms. Keydown-to-frame timing excludes that wait.
+
+Cold open remains expensive. In the single-insertion run with 1,024 prior edits, median time from
+request through full load to an editable frame was 5.88 s for Alice and 6.37 s for Bob. This
+fixture opens the complete document before receiving input. It does not reuse a checkpoint or
+measure a delay imposed by registering a writer at first edit.
+
+### Native work during delivery
+
+**Scenario 6 remains open.** The [work probe](../../../scripts/step3-unit10-lifecycle-work.mjs)
+observed two native forks per concurrent receipt in each of the 12 single-insertion and 12
+seven-edit controls. Both used live projection with no full snapshots, validation input records
+or unrelated IDs enumerated at the measured boundaries. One fork stages the packet and another
+authors the common join. Automerge 3.4.1 documents `clone` as a copy of the backing memory.
+The probe counts calls and cannot quantify copied bytes.
+
+The high-sorting sender in the original control sorts after the join actor. All 12 batch traces
+there entered the native actor-column rewrite during settlement. The paired probe generated
+two IDs at the same count, exercised each order, shared the resulting frontier and repeated the
+concurrent exchange with the same writers. Each row covers unrelated state and target history
+at sizes 0, 4 and 16. The rewrite column counts intervals hitting the pinned WASM probe 749.
+
+| Seven-edit receipt                  | Rewrite observed | Native actors before → after | Forks per packet |
+| ----------------------------------- | ---------------: | ---------------------------: | ---------------: |
+| First contact, sender sorts earlier |              6/6 |                        2 → 4 |                2 |
+| First contact, sender sorts later   |              0/6 |                        2 → 4 |                2 |
+| Second exchange, same writers       |             0/12 |                        4 → 5 |                2 |
+
+None of the 48 local edits in the paired run hit that rewrite probe. Every repeat still added
+a join actor and made two forks. This limited trace cannot establish recurring locality, the
+cost of long peer sessions or seamless delivery at representative scale. The separate campaign
+passed scenarios 1–5 and 7, including all 5,023 expected effects after 5,000 edits under the
+original heap limit. The separate merge of the encoded peer took 10.63 s. No carrier is selected.
+
+### Reproduce ordinary edit batches
+
+The [journal index](evidence/immutable-runs/atomic-batches/observations.json) records source trees,
+environment, method limits and summaries. Each `.jsonl.gz.b64` file contains base64-encoded gzip
+data. Decompress to JSON Lines and check each original UTF-8 file against its byte count and SHA-256.
+Match by Git tree because published commit metadata differs. Use the
+[ordered writer setup](#ordered-writer-results) with the matching overlay at each revision.
+
+Run the [mounted revision](https://github.com/benoit-gl/coedit/commit/704bf7259198a11b19ed63d0108c3d12f9cb4376)
+sequentially in the patched export with pinned Chromium and no other campaign or full suite running.
+
+```sh
+node scripts/step3-unit10-browser.mjs --repetitions 2
+node scripts/step3-unit10-browser.mjs --history 1024 --repetitions 2
+node scripts/step3-unit10-browser.mjs --batch --history 64 --repetitions 10
+node scripts/step3-unit10-browser.mjs --batch --history 1024 --repetitions 1
+```
+
+Use the [diagnostic revision](https://github.com/benoit-gl/coedit/commit/263110d4932e799a964dc505d0909983930d8c41)
+for the separate native probe and the campaign with its single-insertion control. Run from
+the patched export with a fresh journal path and a clean trie checkout at the same revision.
+
+```sh
+node scripts/step3-unit10-lifecycle-work.mjs batch-work.jsonl scripts/step3-unit10-checkpoint.mjs --batch-trace
+node scripts/step3-unit10.mjs --trie-checkout /path/to/trie --adapter scripts/step3-unit10-checkpoint.mjs --native-trace --full-history --repetitions 2
+```
+
+Run the [paired revision](https://github.com/benoit-gl/coedit/commit/45dbf055a7d47ecb16e93c0a02771ef547b3f283)
+with its own overlay for the generated peers. The journal also includes reruns of both controls.
+The untimed probes could overlap the separate lifecycle control.
+
+```sh
+node scripts/step3-unit10-lifecycle-work.mjs paired-batch.jsonl scripts/step3-unit10-checkpoint.mjs --paired-batch-trace
+node scripts/step3-unit10-lifecycle-work.mjs batch.jsonl scripts/step3-unit10-checkpoint.mjs --batch-trace
+node scripts/step3-unit10-lifecycle-work.mjs native.jsonl scripts/step3-unit10-checkpoint.mjs --native-trace
+```
 
 ## Live projection results
 
