@@ -173,8 +173,10 @@ it("accepts the first keystroke when a different target advanced the receipt bef
         },
       ],
     });
+    const stale = mounted.view.state.tr.delete(0, 2);
     local.mergeEncoded(peer.encode());
     mounted.view.focus();
+    expect(() => mounted.view.dispatch(stale)).toThrow(/stale editor base/);
     mounted.view.dispatch(mounted.view.state.tr.insertText("X", 1));
     expect(local.projectEditorPayload(other)).toMatchObject({ text: "aXbc" });
     expect(local.projectEditorPayload(target)).toMatchObject({ text: "a!bc" });

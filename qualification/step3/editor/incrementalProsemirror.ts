@@ -3,7 +3,7 @@ import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
 import type { QualificationEffectContext } from "../integrated/effectContext.js";
 import type { QualificationOrigin } from "../payload/carrier.js";
 import { EditorView } from "prosemirror-view";
-import type { Transaction } from "prosemirror-state";
+import { TextSelection, type Transaction } from "prosemirror-state";
 import {
   QualificationIncrementalEditor,
   type IncrementalEditorWork,
@@ -121,14 +121,17 @@ export function mountIncrementalProseMirrorEditor<Position>(
   }
   function activate() {
     if (editor.isCurrent()) return;
-    // An unchanged target needs only a new carrier receipt. Retain the
-    // original document and directed selection in the mounted view.
+    // Even equal text can have different source identities. Use a new
+    // editor document so transactions prepared before delivery stay stale.
     editor.refresh();
     const next = initialState();
-    if (!state.doc.eq(next.doc)) {
-      state = next;
-      view.updateState(state);
-    }
+    const { anchor, head } = state.selection;
+    state = state.doc.eq(next.doc)
+      ? next.apply(
+          next.tr.setSelection(TextSelection.create(next.doc, anchor, head)),
+        )
+      : next;
+    view.updateState(state);
   }
   if (options.refreshOnFocus)
     view.dom.addEventListener("focus", activate, true);
