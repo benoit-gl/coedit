@@ -120,6 +120,13 @@ Correlate receipt, admission, publication, DOM update and frame with the command
 coalesced observations, input backlog and drain time. A frame callback is a pre-paint proxy. Compare raw samples
 and percentile bounds using the existing experimental typing targets only for their defined interval.
 
+Measure Bob's single incoming insertion at Alice and the return packet with Alice's seven edits at
+Bob separately. Confirm that both use live projection and that all seven effects appear together.
+Check the same final text and attribution in both mounted editors and after independent reopen.
+Record whether input overlaps receipt on each side. Compare the return trip at 1,024 prior edits
+with the [single-command implementation](UNIT10_SCENARIOS.md#live-projection-results). Keep the
+burst length as an experimental fixture, independent of any product admission limit.
+
 ## Evidence and disposition
 
 Record candidate and baseline revisions, patch or build identity, dependency and browser versions, machine and
