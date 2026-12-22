@@ -3,6 +3,7 @@ import type {
   ImmutableRunObservedIntervalV1,
   ImmutableRunOriginSpanV1,
   ImmutableRunReachedRunV1,
+  ImmutableRunReachedEraseV1,
 } from "./protocol.js";
 import type { RecordRef } from "./record.js";
 
@@ -44,6 +45,20 @@ export interface ImmutableRunPreparedIndexChange<T> {
   assertCurrent(): void;
   /** Replays only prepared assignments once; no source projection or validation. */
   commit(): void;
+}
+
+type SourceFact = ImmutableRunReachedRunV1 | ImmutableRunReachedEraseV1;
+
+// Ascending counterpart of the reference projection's descending child order.
+// Only same-generation ordinary insertions can occur in the concurrent delta.
+function compareRank(
+  a: ImmutableRunReachedRunV1,
+  b: ImmutableRunReachedRunV1,
+): number {
+  if (a.counter !== b.counter) return a.counter < b.counter ? -1 : 1;
+  if (a.replicaUuid !== b.replicaUuid)
+    return a.replicaUuid < b.replicaUuid ? -1 : 1;
+  return a.run[0] < b.run[0] ? -1 : a.run[0] === b.run[0] ? 0 : 1;
 }
 
 interface Run {
@@ -91,7 +106,7 @@ function branchOf(node: Node): Branch {
  * source. Ordinary local inserts must advance beyond the complete observed
  * counter maximum. They are consequently the first child of their source
  * anchor; inserting immediately after its entry handle avoids ancestry or
- * descendant scans. Lower-ranked inbound facts require an explicit cold rebuild.
+ * descendant scans. Live delivery orders lower-ranked children using the concurrent difference.
  * Local leaves are not replicated records. Memory and their allocation cost
  * remain qualification obligations.
  *
@@ -104,6 +119,9 @@ export class ImmutableRunSourceIndex {
   readonly #generation: RecordRef;
   readonly #runs = new Map<string, Run>();
   readonly #work: ImmutableRunIndexWork | undefined;
+  // Only overlapping contributions since activation need multiplicity.
+  readonly #extraClocks = new Map<bigint, number>();
+  readonly #extraErases = new Map<Leaf, number>();
   #root: Node | undefined;
   #maximum: bigint;
   #version = Symbol("immutable-source-index");
@@ -301,22 +319,144 @@ export class ImmutableRunSourceIndex {
       throw new TypeError(
         "Source insertion anchor differs from the authored offset.",
       );
+    this.addRun(fact, this.afterAnchor(expected));
+    this.counterTo(fact.counter);
+  }
+
+  /**
+   * Exposes just the author's visible units and clock to synchronous, private
+   * command preparation. The difference must contain only ordinary changes
+   * since activation. No ownership, descriptor or generation can have changed.
+   * A prepared patch made here must never be committed on the merged view.
+   */
+  public atDependency<T>(missing: readonly SourceFact[], inspect: () => T): T {
+    if (!missing.length) return inspect();
+    if (this.#journal) throw new Error("Nested dependency projection.");
+    const journal: Assignment[] = [];
+    const previous = this.#version;
+    this.#version = Symbol("dependency");
+    this.#journal = journal;
+    try {
+      const clocks = new Map<bigint, number>();
+      const erasures = new Map<Leaf, number>();
+      for (const fact of missing) {
+        clocks.set(fact.counter, (clocks.get(fact.counter) ?? 0) + 1);
+        if ("erase" in fact)
+          this.eachErased(fact, (leaf) =>
+            erasures.set(leaf, (erasures.get(leaf) ?? 0) + 1),
+          );
+      }
+      // An erase shared with the author's branch must remain in force.
+      for (const [leaf, count] of erasures)
+        if (count === 1 + (this.#extraErases.get(leaf) ?? 0))
+          this.visibleTo(leaf, 1);
+      for (const fact of missing)
+        if ("run" in fact)
+          for (const leaf of this.requireRun(fact.run).leaves)
+            this.visibleTo(leaf, 0);
+      let maximum = this.#maximum;
+      while (clocks.get(maximum) === 1 + (this.#extraClocks.get(maximum) ?? 0))
+        maximum--;
+      this.counterTo(maximum);
+      this.#journal = undefined;
+      return inspect();
+    } finally {
+      this.#version = previous;
+      for (let i = journal.length - 1; i >= 0; i--) journal[i]!.undo();
+      this.#journal = undefined;
+    }
+  }
+
+  /**
+   * Project a checked peer edit by immutable anchors and observed intervals.
+   * Only concurrent children can outrank a new run at the author's gap.
+   * Include their entire subtrees, even hidden units and trailing descendants.
+   */
+  public integrate(
+    incoming: readonly SourceFact[],
+    concurrent: readonly SourceFact[],
+  ): void {
+    this.requirePreparation();
+    const runs = concurrent.filter((fact) => "run" in fact).sort(compareRank);
+    for (const fact of incoming) {
+      if (fact.counter > this.#maximum) this.counterTo(fact.counter);
+      else this.increment(this.#extraClocks, fact.counter);
+      if ("erase" in fact) {
+        this.eachErased(fact, (leaf) => {
+          if (leaf.visible) this.visibleTo(leaf, 0);
+          else this.increment(this.#extraErases, leaf);
+        });
+        continue;
+      }
+      let at = this.afterAnchor(fact.anchor);
+      const ahead = new Set<string>();
+      // A child is causally later than its parent, so ascending rank visits
+      // parents first. No traversal of the shared prefix is necessary.
+      for (const other of runs) {
+        if (compareRank(other, fact) <= 0) continue;
+        const anchor = other.anchor;
+        const sibling =
+          anchor === null
+            ? fact.anchor === null
+            : fact.anchor !== null &&
+              sameRef(anchor.run, fact.anchor.run) &&
+              anchor.sourceEndOffset === fact.anchor.sourceEndOffset;
+        if (sibling || (anchor && ahead.has(anchor.run[0]))) {
+          ahead.add(other.run[0]);
+          const last = this.requireRun(other.run).leaves.at(-1)!;
+          at = Math.max(at, this.rank(last, false) + 1);
+        }
+      }
+      this.addRun(fact, at);
+    }
+  }
+
+  private eachErased(
+    fact: ImmutableRunReachedEraseV1,
+    visit: (leaf: Leaf) => void,
+  ): void {
+    for (const { run, start, end } of fact.intervals)
+      for (let offset = start; offset < end; offset++)
+        visit(this.requireLeaf(run, offset));
+  }
+
+  private increment<K>(counts: Map<K, number>, key: K): void {
+    const before = counts.get(key);
+    this.change(
+      () => {
+        if (before === undefined) counts.delete(key);
+        else counts.set(key, before);
+      },
+      () => counts.set(key, (before ?? 0) + 1),
+    );
+  }
+
+  private afterAnchor(anchor: ImmutableRunReachedRunV1["anchor"]): number {
+    return anchor === null
+      ? 0
+      : this.rank(
+          this.requireLeaf(anchor.run, anchor.sourceEndOffset - 1),
+          false,
+        ) + 1;
+  }
+
+  private addRun(fact: ImmutableRunReachedRunV1, at: number): void {
+    if (this.#runs.has(fact.run[0]) || !fact.source.length)
+      throw new TypeError("Invalid incoming run.");
     const owned: ImmutableRunReachedRunV1 = Object.freeze({
       ...fact,
       run: refCopy(fact.run),
       origin: Object.freeze({ ...fact.origin }),
-      anchor: expected,
+      anchor:
+        fact.anchor &&
+        Object.freeze({
+          run: refCopy(fact.anchor.run),
+          sourceEndOffset: fact.anchor.sourceEndOffset,
+        }),
     });
     const run: Run = { fact: owned, leaves: [] };
     for (let i = 0; i < owned.source.length; i++)
       run.leaves.push(this.leaf(run, i, true));
-    const at =
-      expected === null
-        ? 0
-        : this.rank(
-            this.requireLeaf(expected.run, expected.sourceEndOffset - 1),
-            false,
-          ) + 1;
     const [left, right] = this.split(this.#root, at);
     const inserted = this.build(run.leaves, 0, run.leaves.length);
     this.rootTo(this.concat(this.concat(left, inserted), right));
@@ -324,7 +464,6 @@ export class ImmutableRunSourceIndex {
       () => this.#runs.delete(owned.run[0]),
       () => this.#runs.set(owned.run[0], run),
     );
-    this.counterTo(fact.counter);
   }
 
   /** Stages an observed visible deletion and returns its canonical source intervals. */
