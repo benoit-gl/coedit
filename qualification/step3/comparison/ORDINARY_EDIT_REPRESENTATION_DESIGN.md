@@ -89,7 +89,9 @@ Equal inputs now yield the same join. Three peers can form different intermediat
 checking incoming joins, advertise their shared work without echoing private acknowledgements
 back and forth. Derive the same disposable frontier after live receipt, reconciliation and reopen by
 walking back through joins whose parents are all joins. Only outgoing messages use this
-reduced frontier. A peer that already has the full history can see the saved head.
+reduced frontier. If a native peer offers an omitted join that we already hold, include it
+in the reply on that connection. This exceptional reply can require an extra native fork.
+Keep other connections and any newer private joins out of that acknowledgement.
 Receive against the full accepted document so that a hidden join remains available as a
 dependency and an explicit duplicate of that join leaves the revision unchanged.
 Keep every edit, capture and local readiness root in the saved native document. Peer heads can

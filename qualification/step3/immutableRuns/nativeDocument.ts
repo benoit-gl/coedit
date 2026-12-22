@@ -643,17 +643,26 @@ export class AutomergeImmutableRunDocument {
   ): ReturnType<typeof A.generateSyncMessage> {
     const pending = this.#pending.get(state);
     const source = pending ?? this.syncSource();
-    // A peer that already has our full history can safely see the saved
-    // head. Otherwise it might keep offering an acknowledgement we omit.
-    const accepted =
-      !pending &&
-      source !== this.document &&
-      A.hasOurChanges(this.document, state);
-    const [next, message] = A.generateSyncMessage(
-      accepted ? this.document : source,
-      state,
-    );
+    const [next, message] = A.generateSyncMessage(source, state);
     if (pending) this.#pending.set(next, pending);
+    else if (message && source !== this.document) {
+      // An unfiltered peer can offer joins omitted from our advertisement.
+      // Do not request acknowledgements we already hold. Include only those
+      // offered joins on this link, without echoing our own private joins.
+      const known = A.decodeSyncMessage(message).need.filter((hash) =>
+        A.hasHeads(this.document, [hash]),
+      );
+      if (known.length) {
+        const reply = A.clone(
+          A.view(this.document, [...A.getHeads(source), ...known]),
+        );
+        try {
+          return A.generateSyncMessage(reply, state);
+        } finally {
+          A.free(reply);
+        }
+      }
+    }
     return [next, message];
   }
 

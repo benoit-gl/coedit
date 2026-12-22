@@ -538,24 +538,9 @@ it("quiesces across a warm and reopened join of joins without republishing it", 
 
   // A raw native peer may advertise the complete saved frontier. Acknowledge
   // the join without requesting it repeatedly or changing the local revision.
-  let raw = A.load(c.encode());
-  let localState = A.initSyncState(),
-    rawState = A.initSyncState();
-  for (let round = 0; round < 8; round++) {
-    const [localNext, outgoing] = a.native.generateSyncMessage(localState);
-    localState = localNext;
-    if (outgoing)
-      [raw, rawState] = A.receiveSyncMessage(raw, rawState, outgoing);
-    const [rawNext, incoming] = A.generateSyncMessage(raw, rawState);
-    rawState = rawNext;
-    if (incoming) {
-      const result = a.receiveSyncMessage(localState, incoming);
-      expect(result.route).toBe("unchanged");
-      localState = result.state;
-    }
-    if (!outgoing && !incoming) break;
-    if (round === 7) throw Error("Native reconnect did not quiesce");
-  }
+  expect(
+    drainNative(a, c.encode()).routes.every((r) => r === "unchanged"),
+  ).toBe(true);
   expect(revision(a)).toBe(old[0]);
 
   // The shared join is a valid dependency even when omitted from the
@@ -573,3 +558,75 @@ it("quiesces across a warm and reopened join of joins without republishing it", 
   expect(material(peers[1])).toEqual(material(a));
   for (const p of peers) matchesCold(p);
 }, 15000);
+
+function drainNative(local, bytes, rawFirst = false) {
+  let raw = A.load(bytes);
+  const routes = [];
+  let localState = A.initSyncState(),
+    rawState = A.initSyncState();
+  for (let round = 0; round < 8; round++) {
+    const [localNext, outgoing] =
+      rawFirst && round === 0
+        ? [localState, null]
+        : local.native.generateSyncMessage(localState);
+    localState = localNext;
+    if (outgoing)
+      [raw, rawState] = A.receiveSyncMessage(raw, rawState, outgoing);
+    const [rawNext, incoming] = A.generateSyncMessage(raw, rawState);
+    rawState = rawNext;
+    if (incoming) {
+      const result = local.receiveSyncMessage(localState, incoming);
+      routes.push(result.route);
+      localState = result.state;
+    }
+    if (!outgoing && !incoming) return { raw, routes };
+  }
+  throw Error("Native reconnect did not quiesce");
+}
+
+it("acknowledges a native peer's known join even when the saved heads differ", () => {
+  const a = peer(),
+    b = peer(),
+    c = peer();
+  for (const [name, p] of [
+    ["a", a],
+    ["b", b],
+    ["c", c],
+  ])
+    edit(p, name, insert(1, name));
+  const ac = peer();
+  expect(send(ac, packet(f.seed.bytes, a))).toBe("project");
+  expect(send(ac, packet(f.seed.bytes, c))).toBe("project");
+  const shared = packet(f.seed.bytes, b);
+  for (const p of [a, c]) expect(send(p, shared)).toBe("project");
+  const ab = a.native.heads();
+  const cb = packet(f.seed.bytes, c);
+  expect(send(a, cb)).toBe("project");
+  const earlier = a.encode();
+  // A and the native peer know join(AB,CB). A then also learns AC.
+  const extra = packet(f.seed.bytes, ac);
+  send(a, extra);
+  const rev = revision(a),
+    bytes = a.encode();
+  for (const rawFirst of [false, true]) {
+    const { raw, routes } = drainNative(a, earlier, rawFirst);
+    expect(routes.every((r) => r === "unchanged")).toBe(true);
+    expect(A.hasHeads(raw, extra.heads)).toBe(true);
+    expect(A.hasHeads(raw, a.native.heads())).toBe(false);
+    expect(revision(a)).toBe(rev);
+    expect(a.encode()).toEqual(bytes);
+  }
+  // A different peer independently joined AC with CB. Each side can
+  // learn the missing ordinary branches without echoing private joins.
+  expect(send(ac, cb)).toBe("project");
+  for (const rawFirst of [false, true]) {
+    const local = factory().load(earlier);
+    const { raw } = drainNative(local, ac.encode(), rawFirst);
+    expect(A.hasHeads(raw, ab)).toBe(true);
+    expect(A.hasHeads(local.native.document, ac.native.heads())).toBe(true);
+    expect(A.hasHeads(raw, local.native.heads())).toBe(false);
+    expect(material(local)).toEqual(material(a));
+    matchesCold(local);
+  }
+  matchesCold(a);
+}, 30000);
