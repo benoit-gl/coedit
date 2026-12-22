@@ -30,6 +30,26 @@ ordinary-edit criterion. Existing payload, structural, Origin, History and Range
 control observable behavior. Neither an internal size parameter nor a native-operation count becomes a product
 capacity limit.
 
+## Live delivery from native changes
+
+Exercise the pinned public Automerge sync API inside the qualification adapter. The native
+document remains authoritative. All combinations of legitimate concurrent edits must project,
+including unexpected text order or overlapping corrections. Treat a failure to interpret such
+a combination as a representation defect. Never reject it merely because the receiver has
+edited since the shared version. Store no independent semantic winner or authoritative edit log.
+
+For an ordinary packet on synchronized peers, stage native receipt and project the new source
+facts into disposable indexes. Limit defensive checks to the incoming command, its actual base
+and affected concurrent work. Do not trust a wire claim of ordinary editing or allow malformed
+facts to poison the next save. Publish atomically, keep the writer and invalidate stale receipts.
+Retain the existing reconciliation boundary for structural, catch-up and unsupported cases.
+Count any fallback on an ordinary workload against ordinary delivery. Leave full replay on
+fresh import and use it as a separate correctness oracle after measurement.
+
+Compare against the [ordered writer observations](UNIT10_SCENARIOS.md#ordered-writer-results).
+Measure native staging separately from adapter projection and mounted refresh. Check duplicates,
+diverging writers, selection, Origins, History, following edits and convergence after reopen.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
