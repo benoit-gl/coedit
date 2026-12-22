@@ -193,19 +193,37 @@ export interface ImmutableRunCommandMetadataV1 {
   semanticRoot: Record<string, boolean>;
 }
 
-type NativeReceipt = {
+/** Private staged native receipt used only by the immutable-run adapter. */
+export type NativeReceipt = {
+  /** Next connection state. Advance the caller only on successful delivery. */
   readonly state: ReturnType<typeof A.initSyncState>;
+  /** End of staged native receipt on the local monotonic clock. */
   readonly nativeReceivedAt: number;
 } & (
-  | { readonly kind: "unchanged" }
-  | { readonly kind: "reconcile"; reconcile(): void }
   | {
+      /** Acknowledgement or duplicate. */
+      readonly kind: "unchanged";
+    }
+  | {
+      /** Full staged validation required. */
+      readonly kind: "reconcile";
+      /** Adopt via the cold path. */
+      reconcile(): void;
+    }
+  | {
+      /** Candidate for local projection. */
       readonly kind: "project";
+      /** Received command manifest. */
       readonly manifest: CanonicalRecordEntry;
+      /** New native members and manifest. */
       readonly entries: readonly CanonicalRecordEntry[];
+      /** Receiver roots absent from the command dependencies. */
       readonly concurrent: readonly RecordRef[];
+      /** Optional readiness join for diverging tips. */
       readonly join: CanonicalRecordEntry | undefined;
+      /** Publish after preparing the target index. */
       commit(): void;
+      /** Use the cold path when the command shape is unsupported. */
       reconcile(): void;
     }
 );

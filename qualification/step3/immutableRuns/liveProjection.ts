@@ -19,10 +19,8 @@ import {
   type RecordOrigin,
   type RecordRef,
 } from "./record.js";
-import type {
-  ImmutableRunReachedRunV1,
-  ImmutableRunReachedEraseV1,
-} from "./protocol.js";
+import type { SourceFact } from "./sourceIndex.js";
+import type { NativeReceipt } from "./nativeDocument.js";
 
 function fineCommand(entry: CanonicalRecordEntry): CommandBody | undefined {
   const body = entry.record[10];
@@ -41,7 +39,7 @@ function fineCommand(entry: CanonicalRecordEntry): CommandBody | undefined {
 // The closed record codec has already checked these tuples, including clocks,
 // reference syntax and interval bounds. Only read source facts for this target.
 function facts(entries: readonly CanonicalRecordEntry[], generation: string) {
-  const result: (ImmutableRunReachedRunV1 | ImmutableRunReachedEraseV1)[] = [];
+  const result: SourceFact[] = [];
   for (const { ref, record } of entries) {
     if (record[4][0] !== "text" || record[4][2] !== generation) continue;
     const clock = record[5]!;
@@ -102,16 +100,18 @@ function targets(
 export function prepareLiveProjection(
   state: ImmutableRunWarmStateV1,
   known: ReadonlyMap<string, CanonicalRecordEntry>,
-  packet: {
-    readonly entries: readonly CanonicalRecordEntry[];
-    readonly manifest: CanonicalRecordEntry;
-    readonly concurrent: readonly RecordRef[];
-  },
+  packet: Extract<NativeReceipt, { kind: "project" }>,
 ):
   | {
+      /** Closed incoming batch used to advance the view and effect indexes. */
       readonly command: PreparedImmutableRunCommandV1;
+      /** Sole affected text target. */
       readonly id: InlineContentId;
-      readonly patch: { assertCurrent(): void; commit(): void };
+      /** Reversible index work to commit after native publication. */
+      readonly patch: Pick<
+        PreparedImmutableRunCommandV1["cacheReplay"],
+        "assertCurrent" | "commit"
+      >;
     }
   | undefined {
   const body = fineCommand(packet.manifest);

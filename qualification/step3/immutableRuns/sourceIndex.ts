@@ -47,7 +47,8 @@ export interface ImmutableRunPreparedIndexChange<T> {
   commit(): void;
 }
 
-type SourceFact = ImmutableRunReachedRunV1 | ImmutableRunReachedEraseV1;
+/** One immutable source addition or observed erasure for live projection. */
+export type SourceFact = ImmutableRunReachedRunV1 | ImmutableRunReachedEraseV1;
 
 // Ascending counterpart of the reference projection's descending child order.
 // Only same-generation ordinary insertions can occur in the concurrent delta.

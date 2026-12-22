@@ -168,6 +168,10 @@ export function runWritableContinuation({
       assert.equal(frontier(joinBytes).writer, aliceActor);
       assert.equal(frontier(bobBytes).writer, bobActor);
       // Freeze both outgoing packets before either receives the other's branch.
+      // Equal native frontiers now settle identically. Preserve the
+      // independent-root control with a private capture after freezing
+      // Alice's packet. It changes History without changing any text.
+      if (versioned && !serial) alice.captureHistoricalState();
       alice.mergeEncoded(bobBytes);
       bob.mergeEncoded(joinBytes);
       const authors = [alice, bob];
