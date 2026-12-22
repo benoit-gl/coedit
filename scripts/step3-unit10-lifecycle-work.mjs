@@ -13,7 +13,8 @@ import {
 const [out, adapterFile, mode] = process.argv.slice(2);
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
-const batch = mode === "--batch-trace";
+const paired = mode === "--paired-batch-trace";
+const batch = paired || mode === "--batch-trace";
 const nativeTrace =
   mode === "--native-trace" || batch
     ? await (
@@ -155,7 +156,25 @@ try {
       paragraphRoutingVersion: 3,
     });
   const lower = "00".repeat(16);
-  const peerActor = "ff".repeat(16);
+  const { freshWriterActor } = await at("immutableRuns/writerActor");
+  function actors(registration, original) {
+    if (!paired)
+      return {
+        actor: registration === "lower" ? lower : undefined,
+        peerActor: "ff".repeat(16),
+      };
+    // Both writers saw the same frontier. Exercise both possible orders
+    // without relying on a small random sample to include them.
+    const count = A.stats(original).numActors;
+    const [first, last] = [
+      freshWriterActor(count),
+      freshWriterActor(count),
+    ].sort();
+    assert.ok(first < last);
+    return registration === "peer-first"
+      ? { actor: last, peerActor: first }
+      : { actor: first, peerActor: last };
+  }
   const insert = (inlineContentId, offset, text, author) => ({
     kind: "insert-text",
     inlineContentId,
@@ -170,15 +189,17 @@ try {
     text,
     origin: origin("seed"),
   });
+  const registrations = paired
+    ? ["peer-first", "peer-last"]
+    : nativeTrace
+      ? ["lower", "generated"]
+      : ["lower"];
   for (const dimension of ["unrelated-state", "target-history"]) {
     const cases = [0, 4, 16].flatMap((size) =>
-      (nativeTrace ? ["lower", "generated"] : ["lower"]).map(
-        (registration) => ({ size, registration }),
-      ),
+      registrations.map((registration) => ({ size, registration })),
     );
     for (const { size, registration } of cases) {
       const coord = { dimension, size, registration };
-      const actor = registration === "lower" ? lower : undefined;
       const seed = factory().create(root);
       const binding = recovery && bindQualificationCandidate(seed, factory);
       const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
@@ -228,6 +249,7 @@ try {
       const baseline = seed.encode();
       const original = Reflect.get(seed, "native").document;
       const seedActor = A.getActorId(original);
+      const { actor, peerActor } = actors(registration, original);
       assert.ok(
         lower < seedActor && seedActor < peerActor,
         "fresh actors must sort on opposite sides of the baseline writer",
@@ -264,29 +286,35 @@ try {
       );
       // Same observed suffix, with the sender's intermediate edits still
       // present in History. Freeze only after the complete correction.
-      if (batch) {
-        const corrections = [
-          ...Array.from("abc", (key, i) => insert(target, 2 + i, key, "peer")),
-          ...[4, 3, 2].map((start) => ({
-            kind: "delete-text",
-            inlineContentId: target,
-            start,
-            end: start + 1,
-          })),
-        ];
-        for (const [i, edit] of corrections.entries()) {
-          const effectId = "correction-" + i;
-          peer.applyChange({
-            context: { actorId: "peer", effectId },
-            payloads: [edit],
-          });
-          effects.push("peer/" + effectId);
+      function appendSuffix(offset, prefix) {
+        if (batch) {
+          const corrections = [
+            ...Array.from("abc", (key, i) =>
+              insert(target, offset + i, key, "peer"),
+            ),
+            ...[offset + 2, offset + 1, offset].map((start) => ({
+              kind: "delete-text",
+              inlineContentId: target,
+              start,
+              end: start + 1,
+            })),
+          ];
+          for (const [i, edit] of corrections.entries()) {
+            const effectId = prefix + "correction-" + i;
+            peer.applyChange({
+              context: { actorId: "peer", effectId },
+              payloads: [edit],
+            });
+            effects.push("peer/" + effectId);
+          }
         }
+        peer.applyChange({
+          context: { actorId: "peer", effectId: prefix + "suffix" },
+          payloads: [insert(target, offset, "!", "peer")],
+        });
+        effects.push("peer/" + prefix + "suffix");
       }
-      peer.applyChange({
-        context: { actorId: "peer", effectId: "suffix" },
-        payloads: [insert(target, 2, "!", "peer")],
-      });
+      appendSuffix(2, "");
       const incoming = frozenPacket(baseline, peer.native.document);
       // A separately imported recovery adapter can own a distinct module instance.
       // Observe its real implementation objects, including its pinned WASM binding.
@@ -301,11 +329,11 @@ try {
         unrelated,
       };
       async function measured(phase, run) {
+        const inbound = phase.endsWith("peer-merge");
         let nativeEntries;
         const action =
           nativeTrace &&
-          (/^(first|following)-/.test(phase) ||
-            (batch && phase === "peer-merge"))
+          (/^(first|following)-/.test(phase) || (batch && inbound))
             ? () => {
                 const measured = nativeTrace.record(run);
                 nativeEntries = measured.entries;
@@ -316,7 +344,7 @@ try {
         // Missing instrumentation (for example a second WASM package instance) cannot certify an empty interval.
         if (
           phase === "fresh-open" ||
-          phase === "peer-merge" ||
+          inbound ||
           phase.startsWith("first-") ||
           phase.startsWith("following-")
         )
@@ -326,7 +354,7 @@ try {
           );
         if (phase.startsWith("first-") || phase.startsWith("following-"))
           assert.equal(counters.nativePublications, 1, "ordinary publication");
-        const route = phase === "peer-merge" ? result.route : undefined;
+        const route = inbound ? result.route : undefined;
         emit({
           kind: "interval",
           ...coord,
@@ -378,24 +406,49 @@ try {
       }
       await edit("first-after-reopen", "1");
       await edit("following-after-reopen", "2");
-      const receipt = await measured("peer-merge", () =>
-        live.receiveSyncMessage(incoming.state, incoming.bytes),
-      );
-      assert.equal(
-        receipt.route,
-        "project",
-        "ordinary packet fell back to reconciliation",
-      );
-      assert.ok(A.hasHeads(live.native.document, incoming.heads));
-      assert.equal(writer(), opened, "ordinary delivery replaced the writer");
-      units.push(["!", "peer"]);
-      effects.push("peer/suffix");
-      editor = await measured(
-        "editor-activation-after-merge",
-        () => new Editor(live, target),
-      );
-      await edit("first-after-merge", "3");
-      await edit("following-after-merge", "4");
+      async function deliver(packet, phase) {
+        const before = A.stats(live.native.document).numActors;
+        const receipt = await measured(phase, () =>
+          live.receiveSyncMessage(packet.state, packet.bytes),
+        );
+        assert.equal(
+          receipt.route,
+          "project",
+          "ordinary packet fell back to reconciliation",
+        );
+        assert.ok(A.hasHeads(live.native.document, packet.heads));
+        assert.equal(writer(), opened, "ordinary delivery replaced the writer");
+        if (paired)
+          emit({
+            kind: "actors",
+            ...coord,
+            phase,
+            before,
+            after: A.stats(live.native.document).numActors,
+          });
+        units.push(["!", "peer"]);
+        editor = await measured(
+          "editor-activation-after-merge",
+          () => new Editor(live, target),
+        );
+      }
+      await deliver(incoming, "peer-merge");
+      if (paired) {
+        // Establish a shared frontier outside the interval. Both writers
+        // then edit again, so only settlement can introduce a new actor.
+        const shared = live.encode();
+        peer.mergeEncoded(shared);
+        assert.equal(A.getActorId(peer.native.document), peerActor);
+        assert.deepEqual(peer.native.heads(), live.native.heads());
+        appendSuffix(units.length, "repeat-");
+        const repeat = frozenPacket(shared, peer.native.document);
+        await edit("first-after-merge", "3");
+        await deliver(repeat, "repeat-peer-merge");
+        await edit("first-after-repeat", "4");
+      } else {
+        await edit("first-after-merge", "3");
+        await edit("following-after-merge", "4");
+      }
       const check = (carrier) => {
         const material = carrier.snapshot();
         assert.equal(material.rootId, root);
