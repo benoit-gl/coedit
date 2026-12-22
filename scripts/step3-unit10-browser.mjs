@@ -337,7 +337,7 @@ report.localFeedbackRanks = frameRanks(measured);
 if (runnerErrors.length) report.runnerErrors = runnerErrors;
 report.method = {
   transport:
-    "Two writable carriers and mounted ProseMirror editors in one Chromium document. Frozen Automerge sync messages are received on the current native state, then passed to mergeEncoded for Coedit admission and an explicit editor refresh.",
+    "Two writable carriers and mounted ProseMirror editors in one Chromium document. Receive frozen native messages on a staged Automerge fork. Record project, reconcile or unchanged for each packet. Refresh the projected target or remount the reconciled state. Reopen both documents after the frame measurements.",
   clock:
     "All interval endpoints use the same document performance.now clock. The first matching requestAnimationFrame callback is a pre-paint observation. Driver times use the narrowest of nine midpoint/round-trip calibrations.",
   measuredRepetitionsPerCell: repetitions,

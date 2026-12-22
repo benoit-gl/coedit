@@ -1,4 +1,5 @@
 /* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
+import { frozenPacket } from "./unit10Sync.mjs";
 import * as A from "@automerge/automerge";
 import { TextSelection } from "prosemirror-state";
 import { projectStructuralSnapshot } from "../../../src/carrier/index.ts";
@@ -204,41 +205,6 @@ function expectation(texts, effects, rightLive, paced = false) {
   };
 }
 
-// Synchronize two unedited views of the common base first. The next native
-// message carries precisely the frozen sender branch against this peer state.
-function frozenPacket(base, sender) {
-  const docs = [A.load(base), A.load(base)];
-  const states = [A.initSyncState(), A.initSyncState()];
-  for (let round = 0; round < 12; round++) {
-    let count = 0;
-    for (const src of [0, 1]) {
-      const dst = 1 - src;
-      const [next, packet] = A.generateSyncMessage(docs[src], states[src]);
-      states[src] = next;
-      if (packet) {
-        [docs[dst], states[dst]] = A.receiveSyncMessage(
-          docs[dst],
-          states[dst],
-          packet,
-        );
-        count++;
-      }
-    }
-    if (!count) {
-      const authored = A.load(sender.carrier.encode());
-      const [, packet] = A.generateSyncMessage(authored, states[0]);
-      check(packet, "native sync produced no branch packet");
-      return {
-        bytes: packet.slice(),
-        frozenAt: now(),
-        state: states[1],
-        heads: A.getHeads(authored),
-      };
-    }
-  }
-  throw Error("native sync base handshake did not quiesce");
-}
-
 function alignSelection(peer, id, anchor, head = anchor) {
   const view = peer.editors.get(id).view;
   view.focus();
@@ -339,19 +305,19 @@ function deliver(s, peer, packet, visible, effects) {
       peer.carrier.createStableTextPosition(id, offset, "before"),
     );
   }
-  const [received] = A.receiveSyncMessage(
-    A.load(peer.carrier.encode()),
-    packet.state,
-    packet.bytes,
-  );
+  const delivery = peer.carrier.receiveSyncMessage(packet.state, packet.bytes);
+  trace.nativeReceivedAt = delivery.nativeReceivedAt;
+  trace.admittedAt = now();
+  trace.route = delivery.route;
   check(
-    A.hasHeads(received, packet.heads),
+    A.hasHeads(peer.carrier.native.document, packet.heads),
     "incoming native heads absent at receipt",
   );
-  trace.nativeReceivedAt = now();
-  peer.carrier.mergeEncoded(A.save(received)); // public cold validation / admission
-  trace.admittedAt = now();
-  render(peer);
+  if (delivery.route === "project") {
+    const target = peer.editors.get(delivery.inlineContentId);
+    check(target, "projected scope missing");
+    target.refresh();
+  } else if (delivery.route === "reconcile") render(peer);
   if (stable) {
     const points = stable.map((p) => peer.carrier.resolveStableTextPosition(p));
     check(
@@ -605,7 +571,7 @@ async function prepare() {
     bob.keys.length === 1 && bob.keys[0].publishedAt !== undefined,
     "Bob keyboard did not publish",
   );
-  s.bobPacket = frozenPacket(s.base, bob);
+  s.bobPacket = frozenPacket(s.base, bob.carrier.native.document);
   const privateEffects =
     s.mode === "join" ? ["alice/seed", "alice/split"] : ["alice/seed"];
   if (s.mode === "pace") {
@@ -634,7 +600,7 @@ async function prepare() {
     s.mode === "split",
   );
   // Both packets are frozen while their authors still hold private branches.
-  const alicePacket = frozenPacket(s.base, alice);
+  const alicePacket = frozenPacket(s.base, alice.carrier.native.document);
   s.privateBranches = names.map((name) => readPeer(s.peers[name]));
   s.privateExpected = [
     expectation(
@@ -689,7 +655,7 @@ async function finish() {
     for (let i = 0; i < s.growth.blocks + s.growth.history; i++)
       s.expected.effects.push("background/" + i);
     s.expected.effects.sort();
-    const alicePacket = frozenPacket(s.base, alice);
+    const alicePacket = frozenPacket(s.base, alice.carrier.native.document);
     deliver(
       s,
       bob,
@@ -716,6 +682,15 @@ async function finish() {
   const checks = Object.fromEntries(
     names.map((name, i) => [name, equal(observed[i], s.expected)]),
   );
+  // Replay is an untimed oracle. Compare the durable representation against
+  // the same independently derived expectations as the mounted projection.
+  checks.reopened = names.every((name) => {
+    const peer = s.peers[name];
+    const reopened = factory().load(peer.carrier.encode());
+    const { dom, ...actual } = readPeer({ ...peer, carrier: reopened });
+    const { dom: expectedDom, ...expected } = s.expected;
+    return equal(actual, expected) && equal(dom, expectedDom);
+  });
   if (s.privateExpected)
     checks.privateBranches = equal(s.privateBranches, s.privateExpected);
   checks.writersRetained = names.every(
@@ -726,6 +701,7 @@ async function finish() {
     s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
   if (s.mode === "pace") {
     const keys = alice.keys;
+    checks.ordinaryProjection = s.remote[0]?.route === "project";
     checks.keySequence =
       keys.length === motif.length &&
       keys.filter((k) => k.editing).every((k) => k.publishedAt !== undefined);

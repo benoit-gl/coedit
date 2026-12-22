@@ -297,8 +297,16 @@ try {
     verifiedFixtures,
   );
   assert.equal(edits.length, verifiedFixtures * 4);
-  const sweeps = edits.filter(
-    ({ counters: c, dimension, size }) =>
+  const inbound = intervals.filter((r) => r.phase === "peer-merge");
+  assert.equal(inbound.length, verifiedFixtures);
+  const sweeps = [...edits, ...inbound].filter(
+    ({ counters: c, dimension, size, phase, route }) =>
+      (phase === "peer-merge" &&
+        (route !== "project" ||
+          c.activationCalls > 0 ||
+          c.validations > 0 ||
+          c.generationProjections > 0 ||
+          c.fullSnapshots > 0)) ||
       c.copiedUnrelatedIds > 0 ||
       c.enumeratedUnrelatedIds > 0 ||
       c.closureUnrelatedRecords > 0 ||
@@ -360,16 +368,20 @@ try {
       },
       selectedChecks: sweeps.length ? "fail" : "pass",
       firstUseRegistrations: registrations.length,
-      ordinaryInbound: intervals
-        .filter((r) => r.phase === "peer-merge")
-        .map(({ dimension, size, registration, counters }) => ({
+      ordinaryInbound: inbound.map(
+        ({ dimension, size, registration, counters, route }) => ({
+          route,
+          nativeForks: counters.backend.fork ?? 0,
+          materializations: counters.backend.materialize ?? 0,
+          indexVisits: counters.indexVisits,
           dimension,
           size,
           registration,
           validationInputRecords: counters.validationInputRecords,
           fullSnapshots: counters.fullSnapshots,
           enumeratedUnrelatedIds: counters.enumeratedUnrelatedIds,
-        })),
+        }),
+      ),
       actorRewriteIntervals: rewrites.map(
         ({ dimension, size, phase, registration }) => ({
           registration,

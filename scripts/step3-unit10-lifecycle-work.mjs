@@ -1,7 +1,8 @@
-// Untimed observations through the real setting 3 writer, editor and cold validation paths.
+// Untimed observations through the real setting 3 writer, editor and native sync paths.
 import assert from "node:assert/strict";
 import { appendFileSync } from "node:fs";
 import * as A from "@automerge/automerge";
+import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 import { createServer } from "vite";
 import {
   bindQualificationCandidate,
@@ -264,7 +265,7 @@ try {
         context: { actorId: "peer", effectId: "suffix" },
         payloads: [insert(target, 2, "!", "peer")],
       });
-      const incoming = peer.encode();
+      const incoming = frozenPacket(baseline, peer.native.document);
       // A separately imported recovery adapter can own a distinct module instance.
       // Observe its real implementation objects, including its pinned WASM binding.
       const native = Reflect.get(peer, "native");
@@ -301,7 +302,15 @@ try {
           );
         if (phase.startsWith("first-") || phase.startsWith("following-"))
           assert.equal(counters.nativePublications, 1, "ordinary publication");
-        emit({ kind: "interval", ...coord, phase, counters, nativeEntries });
+        const route = phase === "peer-merge" ? result.route : undefined;
+        emit({
+          kind: "interval",
+          ...coord,
+          phase,
+          counters,
+          nativeEntries,
+          route,
+        });
         return result;
       }
       const live = await measured("fresh-open", () => localOpen(actor));
@@ -344,7 +353,15 @@ try {
       }
       await edit("first-after-reopen", "1");
       await edit("following-after-reopen", "2");
-      await measured("peer-merge", () => live.mergeEncoded(incoming));
+      const receipt = await measured("peer-merge", () =>
+        live.receiveSyncMessage(incoming.state, incoming.bytes),
+      );
+      assert.equal(
+        receipt.route,
+        "project",
+        "ordinary packet fell back to reconciliation",
+      );
+      assert.ok(A.hasHeads(live.native.document, incoming.heads));
       assert.equal(writer(), opened, "ordinary delivery replaced the writer");
       units.push(["!", "peer"]);
       effects.push("peer/suffix");
