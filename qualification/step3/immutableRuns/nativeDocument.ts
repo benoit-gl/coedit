@@ -576,31 +576,38 @@ export class AutomergeImmutableRunDocument {
     const incoming = delta[0]!;
     if (
       delta.length !== 1 ||
-      incoming.deps.length !== 1 ||
+      !incoming.deps.length ||
       !A.hasHeads(before, incoming.deps)
     )
       return bulk;
     const change = A.inspectChange(received, incoming.hash)!;
-    const dependency = incoming.deps[0]!;
-    const versions = this.#verified?.rootVersions.get(dependency);
-    const metadata = this.#verified?.metadata.get(dependency);
-    const prior =
-      metadata && versions?.length === 1
-        ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
-        : writtenRoot(before, dependency);
-    if (!prior) return bulk;
     const write = change.ops.find(
       (op) => op.obj === "_root" && op.key === "semanticRoot",
     );
-    if (!write || write.pred.length !== 1 || write.pred[0] !== prior.id)
-      return bulk;
+    if (!write || write.pred.length !== 1) return bulk;
+    // Automerge may add the writer's own last change as a redundant
+    // dependency after another actor (including a join) advanced the tip.
+    // Require a single actual predecessor covering the complete frontier.
+    const prior = incoming.deps
+      .map((hash) => {
+        const versions = this.#verified?.rootVersions.get(hash);
+        const metadata = this.#verified?.metadata.get(hash);
+        const cell =
+          metadata && versions?.length === 1
+            ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
+            : writtenRoot(before, hash);
+        return cell && { hash, ...cell };
+      })
+      .find((cell) => cell?.id === write.pred[0]);
+    if (!prior) return bulk;
+    const since = A.getChangesMetaSince(before, [prior.hash]);
+    if (since.some((c) => incoming.deps.includes(c.hash))) return bulk;
     const packet = ordinaryRecords(received, change);
     if (!packet) return bulk;
     const { manifest, entries } = packet;
     const body = manifest.record[10];
     if (!isCommandBody(body) || !sameRef(body[1], prior.root)) return bulk;
     const concurrent: RecordRef[] = [];
-    const since = A.getChangesMetaSince(before, incoming.deps);
     // Overlap counts are disposable and start at the last activation.
     const baseline = this.#verified?.heads[0];
     if (!baseline || since.some((c) => c.hash === baseline)) return bulk;
@@ -610,7 +617,7 @@ export class AutomergeImmutableRunDocument {
       concurrent.push(other.root);
     }
     const join = since.length
-      ? joinRecord([
+      ? joinRecord(received, [
           decodeRef(readCell(before.semanticRoot, "Current root")),
           manifest.ref,
         ])
@@ -776,12 +783,14 @@ export class AutomergeImmutableRunDocument {
   }
 
   private ensureOneNativeHead(): void {
-    if (A.getHeads(this.document).length > 1) {
-      this.document = A.emptyChange(this.document, {
+    if (A.getHeads(this.document).length <= 1) return;
+    this.document = settle(this.document, (fork) =>
+      A.emptyChange(fork, {
+        time: 0,
         message: "immutable-run:native-head-join",
-      });
-      this.activation = undefined;
-    }
+      }),
+    );
+    this.activation = undefined;
   }
 
   private rebuildUuidIndex(entries: readonly CanonicalRecordEntry[]): void {
@@ -2049,17 +2058,62 @@ function ordinaryManifest(
   return { manifest, entries };
 }
 
+// Simultaneous receivers must author byte-identical settlement. Otherwise
+// each peer answers the other's join with another join indefinitely. Derive
+// a private, one-change actor and a v4-shaped record ID from the exact native
+// frontier. Neither one represents a user. Version the encoding with the layout.
+function settlementIdentity(document: A.Doc<NativeState>) {
+  const seed = JSON.stringify([
+    "coedit-settlement-1",
+    LAYOUT,
+    A.getHeads(document).sort(),
+  ]);
+  const bytes = digest(new TextEncoder().encode(seed));
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  const actor =
+    A.stats(document).numActors.toString(16).padStart(14, "0") + hex;
+  const uuid = [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    "4" + hex.slice(13, 16),
+    ((bytes[8]! & 0x3f) | 0x80).toString(16) + hex.slice(18, 20),
+    hex.slice(20, 32),
+  ].join("-");
+  return { actor, uuid };
+}
+
+// Keep the editing actor on the live document. The transient fork is only
+// a public-API change builder and never becomes the carrier's writer.
+function settle(
+  document: A.Doc<NativeState>,
+  author: (fork: A.Doc<NativeState>) => A.Doc<NativeState>,
+): A.Doc<NativeState> {
+  const { actor } = settlementIdentity(document);
+  const fork = A.clone(document, { actor });
+  try {
+    const change = A.getLastLocalChange(author(fork));
+    if (!change) throw new Error("Native settlement produced no change.");
+    return A.applyChanges(document, [change])[0];
+  } finally {
+    A.free(fork);
+  }
+}
+
 function publishJoin(
   document: A.Doc<NativeState>,
   join: CanonicalRecordEntry,
 ): A.Doc<NativeState> {
-  return A.change(
-    document,
-    { message: `immutable-run:${encodeRef(join.ref)}` },
-    (draft) => {
-      appendNativeRecord(draft.records, join);
-      draft.semanticRoot = cell(encodeRef(join.ref));
-    },
+  return settle(document, (fork) =>
+    A.change(
+      fork,
+      { time: 0, message: `immutable-run:${encodeRef(join.ref)}` },
+      (draft) => {
+        appendNativeRecord(draft.records, join);
+        draft.semanticRoot = cell(encodeRef(join.ref));
+      },
+    ),
   );
 }
 
@@ -2068,7 +2122,7 @@ function reconcileSemanticRoots(
   maximalRoots: readonly RecordRef[],
 ): A.Doc<NativeState> {
   if (maximalRoots.length > 1) {
-    const join = joinRecord(maximalRoots);
+    const join = joinRecord(document, maximalRoots);
     return publishJoin(document, join);
   }
   const [root] = maximalRoots;
@@ -2080,14 +2134,18 @@ function reconcileSemanticRoots(
   return document;
 }
 
-function joinRecord(inputs: readonly RecordRef[]): CanonicalRecordEntry {
+function joinRecord(
+  document: A.Doc<NativeState>,
+  inputs: readonly RecordRef[],
+): CanonicalRecordEntry {
+  const { uuid } = settlementIdentity(document);
   const sorted = [...inputs].sort((left, right) =>
     encodeRef(left).localeCompare(encodeRef(right)),
   );
   return commitRecordV1([
     "coedit-step3-record",
     1,
-    crypto.randomUUID(),
+    uuid,
     "join",
     ["document"],
     null,

@@ -119,7 +119,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        this.activation = undefined;
      } catch (error) {
        this.activation = undefined;
-@@ -641,6 +645,12 @@
+@@ -648,6 +652,12 @@
          )
            throw new TypeError("Delivery did not settle at its projected root.");
          // Adopt the immutable namespace only after all fallible preparation.
@@ -132,7 +132,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
          this.document = settled;
          this.activation = undefined;
          for (const entry of added)
-@@ -677,6 +687,7 @@
+@@ -684,6 +694,7 @@
      candidate.rebuildUuidIndex(accepted.entries);
      this.document = candidate.document;
      this.canonicalByUuid = candidate.canonicalByUuid;
@@ -140,7 +140,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      this.activeRunSourceUnits = candidate.activeRunSourceUnits;
      this.activation = candidate.activation;
      this.#verified = candidate.#verified;
-@@ -699,6 +710,7 @@
+@@ -706,6 +717,7 @@
    ): ImmutableRunNativeActivationV1 {
      assertHeader(this.document);
      const namespace = collectRecordNamespace(this.document);
@@ -148,7 +148,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      const entries = Object.freeze([...namespace.records.values()]);
      const protocol = ImmutableRunProtocolV1.validate(entries);
      validateIdentityFacts(
-@@ -732,7 +744,8 @@
+@@ -739,7 +751,8 @@
        this.document,
        entries,
        protocol,
@@ -158,23 +158,19 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        prefix,
        recovery,
      );
-@@ -776,12 +789,9 @@
-   }
-
+@@ -785,10 +798,7 @@
    private ensureOneNativeHead(): void {
--    if (A.getHeads(this.document).length > 1) {
--      this.document = A.emptyChange(this.document, {
+     if (A.getHeads(this.document).length <= 1) return;
+     this.document = settle(this.document, (fork) =>
+-      A.emptyChange(fork, {
+-        time: 0,
 -        message: "immutable-run:native-head-join",
--      });
--      this.activation = undefined;
--    }
-+    if (A.getHeads(this.document).length <= 1) return;
-+    this.document = A.emptyChange(this.document, { message: "[]" });
-+    this.activation = undefined;
+-      }),
++      A.emptyChange(fork, { time: 0, message: "[]" }),
+     );
+     this.activation = undefined;
    }
-
-   private rebuildUuidIndex(entries: readonly CanonicalRecordEntry[]): void {
-@@ -838,10 +848,10 @@
+@@ -847,10 +857,10 @@
      entries: readonly CanonicalRecordEntry[],
      private readonly protocol: ImmutableRunProtocolV1,
      recordDepths: ReadonlyMap<string, number>,
@@ -186,7 +182,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      const entryByRef = new Map(
        entries.map((entry) => [encodeRef(entry.ref), entry]),
      );
-@@ -896,9 +906,8 @@
+@@ -905,9 +915,8 @@
          }),
          protocol,
        );
@@ -198,7 +194,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        const roots = manifests.filter(
          (entry) => entry.record[3] === "manifest" || entry.record[3] === "join",
        );
-@@ -913,6 +922,8 @@
+@@ -922,6 +931,8 @@
          if (root.record[3] === "manifest") {
            const body = root.record[10];
            if (body[0] === "genesis") {
@@ -207,7 +203,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
              if (change.deps.length !== 0 || dependencyLabels.length !== 0)
                throw new TypeError("Native genesis has dependencies.");
              if (typeof body[1] !== "string")
-@@ -965,6 +976,8 @@
+@@ -974,6 +985,8 @@
              );
            }
          } else {
@@ -216,7 +212,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
            const inputs = joinInputs(root);
            if (!sameRefSets(inputs, dependencyLabels))
              throw new TypeError(
-@@ -974,6 +987,8 @@
+@@ -983,6 +996,8 @@
          }
          nextLabels = Object.freeze([root.ref]);
        } else {
@@ -225,7 +221,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
          const tokens = validateRootlessChange(
            change,
            document,
-@@ -1310,7 +1325,7 @@
+@@ -1319,7 +1334,7 @@
    parseBlockId(readCell(document.rootBlock, "Root Block"));
    if (
      Object.keys(document).sort().join(",") !==
@@ -234,7 +230,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    )
      throw new TypeError("Immutable-run native root fields are invalid.");
  }
-@@ -1373,9 +1388,6 @@
+@@ -1382,9 +1397,6 @@
      descriptors: {},
      captures: {},
    };
@@ -244,7 +240,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    const pending = new Map<string, Record<string, unknown>>([
      ["_root", expected],
    ]);
-@@ -1873,153 +1885,32 @@
+@@ -1882,153 +1894,32 @@
  }
 
  /** Collects the semantic record union and its native provenance at one frontier. */
@@ -420,24 +416,24 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
  }
 
  function ordinaryManifest(
-@@ -2053,14 +1944,9 @@
-   document: A.Doc<NativeState>,
+@@ -2106,14 +1997,9 @@
    join: CanonicalRecordEntry,
  ): A.Doc<NativeState> {
--  return A.change(
--    document,
--    { message: `immutable-run:${encodeRef(join.ref)}` },
--    (draft) => {
--      appendNativeRecord(draft.records, join);
--      draft.semanticRoot = cell(encodeRef(join.ref));
--    },
--  );
-+  return A.change(document, { message: recordMessage([join]) }, (draft) => {
-+    draft.semanticRoot = cell(encodeRef(join.ref));
-+  });
+   return settle(document, (fork) =>
+-    A.change(
+-      fork,
+-      { time: 0, message: `immutable-run:${encodeRef(join.ref)}` },
+-      (draft) => {
+-        appendNativeRecord(draft.records, join);
+-        draft.semanticRoot = cell(encodeRef(join.ref));
+-      },
+-    ),
++    A.change(fork, { time: 0, message: recordMessage([join]) }, (draft) => {
++      draft.semanticRoot = cell(encodeRef(join.ref));
++    }),
+   );
  }
 
- function reconcileSemanticRoots(
 diff --git a/scripts/step3-unit10.mjs b/scripts/step3-unit10.mjs
 --- a/scripts/step3-unit10.mjs
 +++ b/scripts/step3-unit10.mjs

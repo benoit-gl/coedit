@@ -159,3 +159,47 @@ describe("Unit 10 native sync", () => {
     matchesCold(receiver);
   });
 });
+
+it("quiesces after simultaneous sync, including the next two-sided exchange", () => {
+  const live = [peer(), peer()],
+    states = [A.initSyncState(), A.initSyncState()];
+  const actors = live.map((p) => A.getActorId(p.native.document));
+  function tick() {
+    // Freeze both messages before either side can observe the other's packet.
+    const messages = live.map((p, src) => {
+      const [next, message] = A.generateSyncMessage(
+        p.native.document,
+        states[src],
+      );
+      states[src] = next;
+      return message;
+    });
+    return messages.flatMap((message, src) => {
+      if (!message) return [];
+      const dst = 1 - src;
+      const result = live[dst].receiveSyncMessage(states[dst], message);
+      states[dst] = result.state;
+      return [result.route];
+    });
+  }
+  function drain() {
+    for (let i = 0; i < 8; i++) if (!tick().length) return;
+    throw Error("Idle receivers still exchanging native changes");
+  }
+  drain();
+  for (let i = 0; i < 2; i++) {
+    const count = A.stats(live[0].native.document).numChanges;
+    edit(live[0], "a" + i, insert(1, "A"));
+    edit(live[1], "b" + i, insert(1, "B"));
+    expect(tick()).toEqual(["project", "project"]);
+    expect(live[0].native.heads()).toEqual(live[1].native.heads());
+    drain();
+    expect(tick()).toEqual([]);
+    expect(material(live[0])).toEqual(material(live[1]));
+    for (const [n, p] of live.entries()) {
+      expect(A.stats(p.native.document).numChanges).toBe(count + 3);
+      expect(A.getActorId(p.native.document)).toBe(actors[n]);
+      matchesCold(p);
+    }
+  }
+}, 20000);
