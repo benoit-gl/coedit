@@ -36,6 +36,11 @@ The [sync cases](../../../scripts/step3-unit10-sync.test.mjs) cover multiple tar
 authors, overlapping erasures, retained Versions, duplicate delivery and rollback of a valid prefix
 when a later command requires reconciliation or fails.
 
+These measurements precede a reconnect repair. When two peers retained the same join of joins,
+reopening just one could leave it requesting that join repeatedly. The mixed-reopen regression
+checks that both advertise the same frontier, preserve revisions and saved bytes on duplicate
+delivery, become idle and resume editing. It does not time that reconnect.
+
 At 64 prior edits all 24 local feedback groups met the experimental p90 target in the sample.
 The slowest remote batch there spent 34.6 ms through native receipt and 35.9 ms in projection
 and settlement. The slowest local keydown-to-frame observation there was 18.9 ms. In the

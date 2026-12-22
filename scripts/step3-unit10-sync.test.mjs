@@ -490,3 +490,53 @@ it("drains a three-peer ring when simultaneous packets create different intermed
     matchesCold(p);
   }
 }, 30000);
+
+it("quiesces across a warm and reopened join of joins without republishing it", () => {
+  const a = peer(),
+    b = peer(),
+    c = peer();
+  for (const [name, p] of [
+    ["a", a],
+    ["b", b],
+    ["c", c],
+  ])
+    edit(p, name, insert(1, name));
+  const shared = packet(f.seed.bytes, b);
+  for (const p of [a, c]) expect(send(p, shared)).toBe("project");
+  const ab = packet(f.seed.bytes, a),
+    cb = packet(f.seed.bytes, c);
+  expect(send(c, ab)).toBe("project");
+  expect(send(a, cb)).toBe("project");
+  expect(a.native.heads()).toEqual(c.native.heads());
+
+  const peers = [a, factory().load(c.encode())];
+  const states = peers.map(() => A.initSyncState());
+  function drain() {
+    const routes = [];
+    for (let i = 0; i < 8; i++) {
+      const count = routes.length;
+      for (const src of [0, 1]) {
+        const dst = 1 - src;
+        const [next, msg] = peers[src].native.generateSyncMessage(states[src]);
+        states[src] = next;
+        if (!msg) continue;
+        const result = peers[dst].receiveSyncMessage(states[dst], msg);
+        states[dst] = result.state;
+        routes.push(result.route);
+      }
+      if (routes.length === count) return routes;
+    }
+    throw Error("Mixed reconnect did not quiesce");
+  }
+  const old = peers.map(revision);
+  const bytes = peers.map((p) => p.encode());
+  expect(drain().every((r) => r === "unchanged")).toBe(true);
+  // A frozen packet can also explicitly contain the unadvertised join.
+  expect(send(peers[1], packet(f.seed.bytes, a))).toBe("unchanged");
+  expect(peers.map(revision)).toEqual(old);
+  expect(peers.map((p) => p.encode())).toEqual(bytes);
+  edit(a, "resume", insert(1, "!"));
+  drain();
+  expect(material(peers[1])).toEqual(material(a));
+  for (const p of peers) matchesCold(p);
+}, 15000);

@@ -87,8 +87,9 @@ native heads. Apply that change back to the staged document and retain the edito
 writer. This adds a second writable copy and another actor to account for on concurrent delivery.
 Equal inputs now yield the same join. Three peers can form different intermediate joins. After
 checking incoming joins, advertise their shared work without echoing private acknowledgements
-back and forth. On reconnect, reconstruct that disposable frontier by walking back through joins
-whose parents are all joins. Keep every edit, capture and local readiness root in the saved native
+back and forth. Derive the same disposable frontier after live receipt, reconciliation and reopen by
+walking back through joins whose parents are all joins. Check duplicates against the full
+accepted history even when a peer explicitly sends a join omitted from that frontier. Keep every edit, capture and local readiness root in the saved native
 document. Peer heads can differ even at equal material. The next publication carries its actual
 dependencies. A packet that needs reconciliation after this optimization still incurs that cost.
 For a subsequent Version capture, check its exact maximal heads at cold validation. Automerge can

@@ -532,7 +532,7 @@ export class AutomergeImmutableRunDocument {
         },
       );
       this.document = next;
-      this.#relay = undefined;
+      this.#relay = this.document;
       this.activation = undefined;
       for (const [id, canonical] of pending)
         this.canonicalByUuid.set(id, canonical);
@@ -565,7 +565,7 @@ export class AutomergeImmutableRunDocument {
           draft.captures[token] = cell(observation);
         },
       );
-      this.#relay = undefined;
+      this.#relay = this.document;
       this.activation = undefined;
     } catch (error) {
       this.activation = undefined;
@@ -603,14 +603,14 @@ export class AutomergeImmutableRunDocument {
       : undefined;
   }
 
-  // Rebuild the disposable advertisement frontier on the first sync after
-  // cold activation. Otherwise a reconnect advertises each peer's private
-  // acknowledgement of the others' joins and grows history without edits.
+  // Derive the same advertisement frontier after live delivery, full
+  // reconciliation and reopen. Otherwise one peer can advertise a join
+  // that its counterpart keeps requesting despite identical saved heads.
+  // Local commands and captures cache the full document directly.
   // Only peel a join of joins. Keep the first settlement over an edit or
   // capture, including every causal ancestor needed by a later real edit.
   private syncSource(): A.Doc<NativeState> {
     if (this.#relay) return this.#relay;
-    if (!this.activation) return this.document;
     const heads = A.getHeads(this.document);
     const pending = [...heads];
     const seen = new Set<string>();
@@ -676,19 +676,16 @@ export class AutomergeImmutableRunDocument {
       return { ...receipt, kind: "unchanged" as const };
     }
     const delta = A.getChangesMetaSince(received, A.getHeads(base));
-    if (!delta.length) return { ...receipt, kind: "unchanged" as const };
+    // An explicitly delivered acknowledgement can be absent from the
+    // advertised frontier but present in the complete accepted history.
+    if (
+      !delta.length ||
+      (base !== before && A.hasHeads(before, A.getHeads(received)))
+    )
+      return { ...receipt, kind: "unchanged" as const };
     const reconcile = () => {
       if (this.document !== before) throw new Error("Stale native delivery.");
       this.mergeEncoded(A.save(received));
-      // Only after cold verification can these be treated as pure readiness
-      // records. Advertise the received frontier to all links, retaining the
-      // local one-head join in saved history. The next real publication will
-      // carry it as a dependency. No input packet may opt into suppression.
-      const joinsOnly = delta.every(({ hash }) =>
-        this.settlementParents(received, hash),
-      );
-      if (joinsOnly && !A.hasHeads(received, A.getHeads(this.document)))
-        this.#relay = received;
     };
     const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
     if (base !== before) return bulk;
@@ -718,7 +715,7 @@ export class AutomergeImmutableRunDocument {
           throw new TypeError("Delivery did not settle at its projected root.");
         // Adopt the immutable namespace only after all fallible preparation.
         this.document = settled;
-        this.#relay = undefined;
+        this.#relay = joins.length ? undefined : settled;
         this.activation = undefined;
         for (const entry of added)
           this.canonicalByUuid.set(entry.record[2], entry.canonical);
