@@ -63,7 +63,7 @@ archive=qualification/step3/comparison/evidence/immutable-runs/writable-open
 git -C "$experiment" diff "$plan" 44fc5659dcac25f3f42ec05dd1a6f182dbf9571a -- "$field/nativeDocument.ts" > /tmp/versioned-native.patch
 git apply --check /tmp/versioned-native.patch
 git apply /tmp/versioned-native.patch
-for module in automergeCarrier commands joinRoute protocol record sourceIndex; do
+for module in automergeCarrier commands joinRoute liveProjection protocol record sourceIndex; do
   cp "$experiment/$field/$module.ts" "$field/"
 done
 cp "$experiment"/scripts/step3-paragraph-*.mjs scripts/
