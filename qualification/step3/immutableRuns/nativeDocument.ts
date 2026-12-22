@@ -201,7 +201,7 @@ export type NativeReceipt = {
   readonly nativeReceivedAt: number;
 } & (
   | {
-      /** Acknowledgement or duplicate. */
+      /** Acknowledgement, duplicate or a private wait for dependencies. */
       readonly kind: "unchanged";
     }
   | {
@@ -326,6 +326,13 @@ export class AutomergeImmutableRunDocument {
   // Cached sync frontier. May omit redundant acknowledgements of peer
   // joins. Never consulted for reads, user edits, saves or validation.
   #relay: A.Doc<NativeState> | undefined;
+  // Keep an incomplete native exchange with its own connection only. The
+  // caller replaces the opaque state on every send/receive. Dropping that
+  // state releases the temporary fork without touching the live document.
+  readonly #pending = new WeakMap<
+    ReturnType<typeof A.initSyncState>,
+    A.Doc<NativeState>
+  >();
   private activeRunSourceUnits = RUN_SOURCE_UNITS;
 
   private constructor(private document: A.Doc<NativeState>) {}
@@ -626,7 +633,13 @@ export class AutomergeImmutableRunDocument {
   public generateSyncMessage(
     state: ReturnType<typeof A.initSyncState>,
   ): ReturnType<typeof A.generateSyncMessage> {
-    return A.generateSyncMessage(this.syncSource(), state);
+    const pending = this.#pending.get(state);
+    const [next, message] = A.generateSyncMessage(
+      pending ?? this.syncSource(),
+      state,
+    );
+    if (pending) this.#pending.set(next, pending);
+    return [next, message];
   }
 
   /**
@@ -640,13 +653,20 @@ export class AutomergeImmutableRunDocument {
   ): NativeReceipt {
     const before = this.document;
     const base = this.syncSource();
+    const pending = this.#pending.get(state);
+    const fork = A.clone(pending ?? base, { actor: A.getActorId(before) });
+    // Preserve the native dependency queue while bringing a deferred link
+    // up to date with any intervening local edits or other peers' deliveries.
     const [received, next] = A.receiveSyncMessage(
-      A.clone(base, { actor: A.getActorId(before) }),
+      pending ? A.merge(fork, A.clone(base)) : fork,
       state,
       message,
     );
-    requireCompleteHistory(received);
     const receipt = { state: next, nativeReceivedAt: performance.now() };
+    if (A.getMissingDeps(received, []).length) {
+      this.#pending.set(next, received);
+      return { ...receipt, kind: "unchanged" as const };
+    }
     const delta = A.getChangesMetaSince(received, A.getHeads(base));
     if (!delta.length) return { ...receipt, kind: "unchanged" as const };
     const reconcile = () => {

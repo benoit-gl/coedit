@@ -69,6 +69,39 @@ describe("Unit 10 native sync", () => {
     edit(receiver, "after", insert(0, "+"));
     matchesCold(receiver);
   });
+  it("requests missing sync dependencies privately while edits and other links continue", () => {
+    const a = peer(),
+      b = peer();
+    edit(a, "first", insert(0, "1"));
+    const first = A.getLastLocalChange(a.native.document);
+    const needed = a.native.heads();
+    edit(a, "second", insert(1, "2"));
+    const second = A.getLastLocalChange(a.native.document);
+    // Reproduce a native peer omitting an ancestor it thinks we have.
+    const message = (change) =>
+      A.encodeSyncMessage({
+        heads: a.native.heads(),
+        have: [],
+        need: [],
+        changes: [change],
+      });
+    const before = b.encode(),
+      old = revision(b);
+    const pending = b.receiveSyncMessage(A.initSyncState(), message(second));
+    expect(pending.route).toBe("unchanged");
+    expect(b.encode()).toEqual(before);
+    expect(revision(b)).toBe(old);
+    const [, other] = b.native.generateSyncMessage(A.initSyncState());
+    expect(A.decodeSyncMessage(other).need).toEqual([]);
+    const [next, request] = b.native.generateSyncMessage(pending.state);
+    expect(A.decodeSyncMessage(request).need).toEqual(needed);
+    edit(b, "local", insert(10, "!"));
+    matchesCold(b);
+    expect(b.receiveSyncMessage(next, message(first)).route).toBe("reconcile");
+    expect(material(b).ordinary).toBe("12blue green!");
+    expect(A.hasHeads(b.native.document, a.native.heads())).toBe(true);
+    matchesCold(b);
+  });
   it("projects a correction across a concurrent deletion and a hidden source anchor", () => {
     const a = peer(),
       b = peer();
