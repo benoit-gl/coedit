@@ -536,6 +536,109 @@ export class AutomergeImmutableRunDocument {
   }
 
   /**
+   * Stage one real peer packet on an isolated native fork. Never publish a
+   * queued dependency or infer the delivered records from sender-supplied IDs.
+   * The carrier checks and prepares the affected indexes before committing.
+   */
+  public stageSync(
+    state: ReturnType<typeof A.initSyncState>,
+    message: A.SyncMessage,
+  ) {
+    const before = this.document;
+    const [received, next] = A.receiveSyncMessage(
+      A.clone(before, { actor: A.getActorId(before) }),
+      state,
+      message,
+    );
+    requireCompleteHistory(received);
+    const receipt = { state: next, nativeReceivedAt: performance.now() };
+    const delta = A.getChangesMetaSince(received, A.getHeads(before));
+    if (!delta.length) return { ...receipt, kind: "unchanged" as const };
+    const reconcile = () => this.mergeEncoded(A.save(received));
+    const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
+    const incoming = delta[0]!;
+    if (
+      delta.length !== 1 ||
+      incoming.deps.length !== 1 ||
+      !A.hasHeads(before, incoming.deps)
+    )
+      return bulk;
+    const change = A.inspectChange(received, incoming.hash)!;
+    const prior = A.view(before, incoming.deps);
+    const priorRoot = decodeRef(
+      readCell(prior.semanticRoot, "Dependency root"),
+    );
+    const write = change.ops.find(
+      (op) => op.obj === "_root" && op.key === "semanticRoot",
+    );
+    if (
+      !write ||
+      write.pred.length !== 1 ||
+      write.pred[0] !== A.getObjectId(prior.semanticRoot)
+    )
+      return bulk;
+    const packet = ordinaryRecords(received, change);
+    if (!packet) return bulk;
+    const { manifest, entries } = packet;
+    const body = manifest.record[10];
+    if (!isCommandBody(body) || !sameRef(body[1], priorRoot)) return bulk;
+    const concurrent: RecordRef[] = [];
+    const since = A.getChangesMetaSince(before, incoming.deps);
+    // Overlap counts are disposable and start at the last activation.
+    const baseline = this.#verified?.heads[0];
+    if (!baseline || since.some((c) => c.hash === baseline)) return bulk;
+    for (const meta of since) {
+      const priorChange = A.inspectChange(before, meta.hash)!;
+      const index = priorChange.ops.findIndex(
+        (op) => op.obj === "_root" && op.key === "semanticRoot",
+      );
+      if (index < 0) return bulk;
+      const cellId = `${priorChange.startOp + index}@${priorChange.actor}`;
+      const marker = priorChange.ops.find((op) => op.obj === cellId);
+      if (!marker) return bulk;
+      concurrent.push(decodeRef(marker.key));
+    }
+    const join = since.length
+      ? joinRecord([
+          decodeRef(readCell(before.semanticRoot, "Current root")),
+          manifest.ref,
+        ])
+      : undefined;
+    const added = join ? [...entries, join] : entries;
+    const ids = new Set<string>();
+    for (const { record } of added) {
+      if (ids.has(record[2]) || this.canonicalByUuid.has(record[2]))
+        return bulk;
+      ids.add(record[2]);
+    }
+    return {
+      ...receipt,
+      kind: "project" as const,
+      reconcile,
+      entries,
+      manifest,
+      concurrent,
+      join,
+      commit: () => {
+        if (before !== this.document) throw new Error("Stale native delivery.");
+        const settled = join ? publishJoin(received, join) : received;
+        const root = join ?? manifest;
+        if (
+          A.getHeads(settled).length !== 1 ||
+          readCell(settled.semanticRoot, "Projected root") !==
+            encodeRef(root.ref)
+        )
+          throw new TypeError("Delivery did not settle at its projected root.");
+        // Adopt the immutable namespace only after all fallible preparation.
+        this.document = settled;
+        this.activation = undefined;
+        for (const entry of added)
+          this.canonicalByUuid.set(entry.record[2], entry.canonical);
+      },
+    };
+  }
+
+  /**
    * Merges same-bootstrap state, validates its union and suffix, and joins heads
    * when more than one semantic root remains.
    */
@@ -1866,20 +1969,83 @@ function appendNativeRecord(
   node[entry.key] = true;
 }
 
+// Read only the new immutable leaves. Verify every created trie node on
+// the authored branch, including branches hidden in the merged native view.
+function ordinaryRecords(
+  received: A.Doc<NativeState>,
+  change: A.DecodedChange,
+) {
+  const entries: CanonicalRecordEntry[] = [];
+  const branch = A.view(received, [change.hash]);
+  const depths = new Map<string, number>();
+  for (const op of change.ops) {
+    if (op.obj === "_root" || op.action === "makeMap") continue;
+    if (op.action !== "set" || op.pred.length) return;
+    if (op.key[64] !== ":") continue;
+    const entry = decodeRecordKeyV1(op.key, op.value);
+    let node = branch.records;
+    let depth = 0;
+    for (const digit of digits(entry.record[2])) {
+      depths.set(A.getObjectId(node)!, depth++);
+      node = nativeMap(node[digit]);
+    }
+    if (A.getObjectId(node) !== op.obj || node[op.key] !== true)
+      throw new TypeError("Invalid incoming record path.");
+    depths.set(op.obj, depth);
+    entries.push(entry);
+  }
+  if (change.ops.some((op) => op.obj !== "_root" && op.pred.length)) return;
+  return ordinaryManifest(received, change, entries, depths);
+}
+
+function ordinaryManifest(
+  document: A.Doc<NativeState>,
+  change: A.DecodedChange,
+  entries: readonly CanonicalRecordEntry[],
+  depths: ReadonlyMap<string, number>,
+) {
+  const manifest = entries.find((entry) => entry.record[3] === "manifest");
+  const body = manifest?.record[10];
+  if (
+    !manifest ||
+    !body ||
+    !isCommandBody(body) ||
+    body[0] !== "apply" ||
+    !body[4] ||
+    body[6].length ||
+    body[7].length ||
+    body[5].some((row) => row[0] !== "payload")
+  )
+    return;
+  const byRef = new Map(entries.map((entry) => [encodeRef(entry.ref), entry]));
+  if (!sameEntries(commandEntries(manifest, byRef), entries))
+    throw new TypeError("Incoming command members differ.");
+  requireRootWrite(change, document, encodeRef(manifest.ref));
+  validateCommandOps(change, document, entries, depths, false);
+  return { manifest, entries };
+}
+
+function publishJoin(
+  document: A.Doc<NativeState>,
+  join: CanonicalRecordEntry,
+): A.Doc<NativeState> {
+  return A.change(
+    document,
+    { message: `immutable-run:${encodeRef(join.ref)}` },
+    (draft) => {
+      appendNativeRecord(draft.records, join);
+      draft.semanticRoot = cell(encodeRef(join.ref));
+    },
+  );
+}
+
 function reconcileSemanticRoots(
   document: A.Doc<NativeState>,
   maximalRoots: readonly RecordRef[],
 ): A.Doc<NativeState> {
   if (maximalRoots.length > 1) {
     const join = joinRecord(maximalRoots);
-    return A.change(
-      document,
-      { message: `immutable-run:${encodeRef(join.ref)}` },
-      (draft) => {
-        appendNativeRecord(draft.records, join);
-        draft.semanticRoot = cell(encodeRef(join.ref));
-      },
-    );
+    return publishJoin(document, join);
   }
   const [root] = maximalRoots;
   if (
