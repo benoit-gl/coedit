@@ -583,6 +583,7 @@ export class AutomergeImmutableRunDocument {
     if (!root) return;
     const canonical = this.canonicalByUuid.get(root.root[0]);
     if (canonical && JSON.parse(canonical)[3] === "join") return change.deps;
+    return undefined;
   }
 
   // Rebuild the disposable advertisement frontier on the first sync after
