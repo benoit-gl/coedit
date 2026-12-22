@@ -241,7 +241,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    const pending = new Map<string, Record<string, unknown>>([
      ["_root", expected],
    ]);
-@@ -1975,153 +1987,32 @@
+@@ -1990,153 +2002,32 @@
  }
 
  /** Collects the semantic record union and its native provenance at one frontier. */
@@ -255,7 +255,17 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 -  const read = (visit: (root: Record<string, unknown>) => void): void => {
 -    const unchanged = A.change(document, (draft) =>
 -      visit(nativeMap(draft.records)),
--    );
++function collectRecordNamespace(document: A.Doc<NativeState>) {
++  const index = new ChangeMessageRecordIndexV1();
++  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
++  for (const bytes of A.getAllChanges(document)) {
++    const change = A.decodeChange(bytes);
++    const packs = decodeChangeMessageV1(change.message);
++    index.adopt(change.hash, packs);
++    byChange.set(
++      change.hash,
++      packs.flatMap((pack) => pack.entries),
+     );
 -    if (
 -      unchanged !== document ||
 -      JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
@@ -367,17 +377,6 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 -
 -// Read only the new immutable leaves. Verify every created trie node on
 -// the authored branch, including branches hidden in the merged native view.
-+function collectRecordNamespace(document: A.Doc<NativeState>) {
-+  const index = new ChangeMessageRecordIndexV1();
-+  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
-+  for (const bytes of A.getAllChanges(document)) {
-+    const change = A.decodeChange(bytes);
-+    const packs = decodeChangeMessageV1(change.message);
-+    index.adopt(change.hash, packs);
-+    byChange.set(
-+      change.hash,
-+      packs.flatMap((pack) => pack.entries),
-+    );
 +  }
 +  const records = new Map(
 +    index.entries().map((entry) => [entry.record[2], entry]),
@@ -417,7 +416,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
  }
 
  function ordinaryManifest(
-@@ -2199,14 +2090,9 @@
+@@ -2214,14 +2105,9 @@
    join: CanonicalRecordEntry,
  ): A.Doc<NativeState> {
    return settle(document, (fork) =>

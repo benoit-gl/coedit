@@ -1581,6 +1581,22 @@ function validateRootlessChange(
     throw new TypeError(
       "Capture metadata lacks one semantic dependency label.",
     );
+  // A retained writer can follow a different actor's settlement. Automerge
+  // includes the writer's previous change in deps even when it is already
+  // reachable from the observed head. Verify the maximal frontier, removing
+  // only parents whose ancestry the native change graph actually proves.
+  const heads = new Set(change.deps);
+  if (heads.size > 1) {
+    for (const parent of change.deps) {
+      if (!heads.has(parent)) continue;
+      const outside = new Set(
+        A.getChangesMetaSince(document, [parent]).map(({ hash }) => hash),
+      );
+      for (const dep of heads)
+        if (dep !== parent && !outside.has(dep)) heads.delete(dep);
+    }
+  }
+  const expected = JSON.stringify([...heads].sort());
   for (const encoded of writes.values()) {
     const parsed: unknown = JSON.parse(encoded);
     if (
@@ -1589,8 +1605,7 @@ function validateRootlessChange(
       !sameRef(decodeRefValue(parsed[0]), dependencyLabels[0]!) ||
       typeof parsed[1] !== "string" ||
       !isStringArray(parsed[2]) ||
-      JSON.stringify([...parsed[2]].sort()) !==
-        JSON.stringify([...change.deps].sort())
+      JSON.stringify([...parsed[2]].sort()) !== expected
     )
       throw new TypeError(
         "Capture metadata differs from its actual native frontier.",

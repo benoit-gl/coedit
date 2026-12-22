@@ -142,6 +142,46 @@ describe("Unit 10 native sync", () => {
     matchesCold(a);
   });
 
+  it("reopens the exact capture after a concurrent join with a redundant writer dependency", () => {
+    const a = peer(),
+      b = peer();
+    edit(a, "alice", insert(1, "A"));
+    edit(b, "bob", insert(1, "B"));
+    const own = a.native.heads();
+    expect(send(a, packet(f.seed.bytes, b))).toBe("project");
+    const joined = a.native.heads();
+    const before = a.encode();
+    const writer = A.getActorId(a.native.document);
+    const token = a.captureHistoricalState();
+    const capture = a.native.readCapture(token);
+    expect(capture.heads).toEqual(joined);
+    const { deps, message } = A.inspectChange(
+      a.native.document,
+      a.native.heads()[0],
+    );
+    expect([...deps].sort()).toEqual([...own, ...joined].sort());
+    const reopened = factory().load(a.encode());
+    expect(reopened.materializeHistoricalState(token)).toEqual(a.snapshot());
+    edit(reopened, "next", insert(1, "!"));
+    matchesCold(reopened);
+
+    // An ancestor alone or the full, non-maximal dependency list is not
+    // the frontier observed by the capture, even with the correct material.
+    for (const heads of [own, deps]) {
+      const encoded = JSON.stringify([capture.root, capture.material, heads]);
+      const bad = A.change(
+        A.load(before, { actor: writer }),
+        { message },
+        (draft) => {
+          draft.captures[token] = { [encoded]: true };
+        },
+      );
+      expect(() => factory().load(A.save(bad))).toThrow(
+        /actual native frontier/,
+      );
+    }
+  });
+
   it("keeps a captured state and reconciles catch-up without invalidating a retained Version", () => {
     const base = peer();
     const token = base.captureHistoricalState();
