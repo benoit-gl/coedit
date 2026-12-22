@@ -632,22 +632,21 @@ class AutomergeImmutableRunCarrier<
         packet,
       );
       if (prepared) {
-        const { patch, command, id } = prepared;
-        patch.assertCurrent();
+        const { patches, commands, ids } = prepared;
+        for (const patch of patches) patch.assertCurrent();
         packet.commit();
         try {
-          patch.commit();
-          this.adopt(command);
-          if (packet.join) {
-            this.entries.set(encodeRefValue(packet.join.ref), packet.join);
-            this.view.root = packet.join.ref;
-          }
+          for (const patch of patches) patch.commit();
+          for (const command of commands) this.adopt(command);
+          for (const join of packet.joins)
+            this.entries.set(encodeRefValue(join.ref), join);
+          this.view.root = packet.root;
           this.ordinaryRevision = Symbol("immutable-run-ordinary");
         } catch (error) {
           this.invalidateDerivedState();
           throw error;
         }
-        return { ...receipt, route: "project" as const, inlineContentId: id };
+        return { ...receipt, route: "project" as const, inlineContentIds: ids };
       }
     }
     packet.reconcile();

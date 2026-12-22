@@ -274,7 +274,7 @@ function deliver(s, peer, packet, visible, effects) {
       s.mode === "pace" && peer.name === "alice"
         ? "ordinary-remote-edit"
         : s.mode === "pace"
-          ? "burst-reconciliation"
+          ? "ordinary-remote-batch"
           : "structural-reconciliation",
     packetFrozenAt: packet.frozenAt,
     senderPublications: effects.map((effect) => {
@@ -316,12 +316,15 @@ function deliver(s, peer, packet, visible, effects) {
     "incoming native heads absent at receipt",
   );
   if (delivery.route === "project") {
-    const target = peer.editors.get(delivery.inlineContentId);
-    check(target, "projected scope missing");
-    target.refresh();
-    // A receipt is document-wide. Cover the focused editor immediately and
-    // refresh any other stale binding lazily when it next receives focus.
-    if (active && active[1] !== target) active[1].refresh();
+    const affected = new Set(delivery.inlineContentIds);
+    // Refresh each affected editor once, including the current binding if
+    // another paragraph changed its document-wide revision.
+    if (active) affected.add(active[0]);
+    for (const id of affected) {
+      const target = peer.editors.get(id);
+      check(target, "projected scope missing");
+      target.refresh();
+    }
   } else if (delivery.route === "reconcile") render(peer);
   if (stable) {
     const points = stable.map((p) => peer.carrier.resolveStableTextPosition(p));
@@ -708,6 +711,7 @@ async function finish() {
   if (s.mode === "pace") {
     const keys = alice.keys;
     checks.ordinaryProjection = s.remote[0]?.route === "project";
+    checks.batchProjection = s.remote[1]?.route === "project";
     checks.keySequence =
       keys.length === motif.length &&
       keys.filter((k) => k.editing).every((k) => k.publishedAt !== undefined);

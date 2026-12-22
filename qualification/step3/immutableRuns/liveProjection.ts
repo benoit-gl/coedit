@@ -19,8 +19,12 @@ import {
   type RecordOrigin,
   type RecordRef,
 } from "./record.js";
-import type { SourceFact } from "./sourceIndex.js";
-import type { NativeReceipt } from "./nativeDocument.js";
+import type {
+  ImmutableRunSourceIndex,
+  ImmutableRunPreparedIndexChange,
+  SourceFact,
+} from "./sourceIndex.js";
+import type { NativeReceipt, NativeProjectionStep } from "./nativeDocument.js";
 
 function fineCommand(entry: CanonicalRecordEntry): CommandBody | undefined {
   const body = entry.record[10];
@@ -91,29 +95,19 @@ function targets(
   };
 }
 
-/**
- * Prepare one native, single-target typing or correction command. Reuse the
- * authoring codec to bind its exact members to the dependency gap. No history
- * replay, independent winner selection or projection of unrelated generations.
- * Unsupported shapes request the existing staged reconciliation path.
- */
-export function prepareLiveProjection(
+interface PlannedEdit {
+  readonly id: InlineContentId;
+  readonly index: ImmutableRunSourceIndex;
+  readonly apply: () => PreparedImmutableRunCommandV1 | undefined;
+}
+
+// Decode each target once before entering its index journal. Ownership,
+// liveness and generation are stable for the whole ordinary packet.
+function planEdit(
   state: ImmutableRunWarmStateV1,
-  known: ReadonlyMap<string, CanonicalRecordEntry>,
-  packet: Extract<NativeReceipt, { kind: "project" }>,
-):
-  | {
-      /** Closed incoming batch used to advance the view and effect indexes. */
-      readonly command: PreparedImmutableRunCommandV1;
-      /** Sole affected text target. */
-      readonly id: InlineContentId;
-      /** Reversible index work to commit after native publication. */
-      readonly patch: Pick<
-        PreparedImmutableRunCommandV1["cacheReplay"],
-        "assertCurrent" | "commit"
-      >;
-    }
-  | undefined {
+  resolve: (key: string) => CanonicalRecordEntry | undefined,
+  packet: NativeProjectionStep,
+): PlannedEdit | undefined {
   const body = fineCommand(packet.manifest);
   if (!body || !body[4]) return;
   const lookup = new Map(
@@ -148,13 +142,13 @@ export function prepareLiveProjection(
 
   const other: CanonicalRecordEntry[] = [];
   for (const root of packet.concurrent) {
-    const entry = known.get(JSON.stringify(root));
+    const entry = resolve(JSON.stringify(root));
     if (!entry) return;
     if (entry.record[3] === "join") continue;
     const concurrent = fineCommand(entry);
     if (!concurrent) return;
     for (const row of concurrent[5])
-      for (const ref of row[2]) other.push(known.get(JSON.stringify(ref))!);
+      for (const ref of row[2]) other.push(resolve(JSON.stringify(ref))!);
   }
   const concurrent = facts(other, generation);
   const incoming = facts(
@@ -171,47 +165,107 @@ export function prepareLiveProjection(
     body[4],
     body[3],
   ];
-  let cursor = 0;
-  // An older writer may have partitioned a legal insertion differently.
-  // A mismatch only disqualifies this shortcut. The original bytes must
-  // still pass the full staged oracle before they can be published.
-  let command: PreparedImmutableRunCommandV1;
-  try {
-    command = index.atDependency(concurrent, () =>
-      prepareImmutableRunApplyCommandV1({
-        state: {
-          ...state,
-          view: targets(state.view, body[1]),
-          replicaUuid: incoming[0]?.replicaUuid ?? state.replicaUuid,
-        },
-        context: decodeEffectContext(encoded),
-        change: { payloads },
-        positionCodec: {
-          encode: () => {
-            throw new Error("Unexpected placement.");
-          },
-          decode: () => {
-            throw new Error("Unexpected placement.");
-          },
-        },
-        uuids: { nextUuid: () => ids[cursor++]![0] },
-      }),
-    );
-  } catch (error) {
-    if (error instanceof TypeError || error instanceof RangeError) return;
-    throw error;
+  return {
+    index,
+    id,
+    apply: () => {
+      let cursor = 0;
+      // An older writer may have partitioned a legal insertion differently.
+      // A mismatch only disqualifies this shortcut. The original bytes must
+      // still pass the full staged oracle before they can be published.
+      let command: PreparedImmutableRunCommandV1;
+      try {
+        command = index.atDependency(concurrent, () =>
+          prepareImmutableRunApplyCommandV1({
+            state: {
+              ...state,
+              view: targets(state.view, body[1]),
+              replicaUuid: incoming[0]?.replicaUuid ?? state.replicaUuid,
+            },
+            context: decodeEffectContext(encoded),
+            change: { payloads },
+            positionCodec: {
+              encode: () => {
+                throw new Error("Unexpected placement.");
+              },
+              decode: () => {
+                throw new Error("Unexpected placement.");
+              },
+            },
+            uuids: { nextUuid: () => ids[cursor++]![0] },
+          }),
+        );
+      } catch (error) {
+        if (error instanceof TypeError || error instanceof RangeError) return;
+        throw error;
+      }
+      if (
+        command.entries.length !== lookup.size ||
+        command.entries.some(
+          (e) => lookup.get(JSON.stringify(e.ref))?.canonical !== e.canonical,
+        )
+      )
+        return;
+      // Merge the original anchors and observed erasures into the preview.
+      // The author's ordinal offsets alone would erase concurrent insertions.
+      index.integrate(incoming, concurrent);
+      return command;
+    },
+  };
+}
+
+/**
+ * Prepare one atomic projection of an ordinary native packet. Commands for
+ * each target share one reversible preview. Reconstruct each authored gap
+ * against the packet prefix, then restore every index before publication.
+ * An unsupported command sends the entire packet to staged reconciliation.
+ */
+export function prepareLiveProjection(
+  state: ImmutableRunWarmStateV1,
+  known: ReadonlyMap<string, CanonicalRecordEntry>,
+  packet: Extract<NativeReceipt, { kind: "project" }>,
+):
+  | {
+      /** Commands to adopt in native dependency order. */
+      readonly commands: readonly PreparedImmutableRunCommandV1[];
+      /** Affected editor bindings, once each. */
+      readonly ids: readonly InlineContentId[];
+      /** One staged replay per touched generation. */
+      readonly patches: readonly ImmutableRunPreparedIndexChange<boolean>[];
+    }
+  | undefined {
+  const staged = new Map<string, CanonicalRecordEntry>();
+  const resolve = (key: string) => staged.get(key) ?? known.get(key);
+  for (const join of packet.joins) staged.set(JSON.stringify(join.ref), join);
+  const targets = new Map<
+    ImmutableRunSourceIndex,
+    { position: number; edit: PlannedEdit }[]
+  >();
+  const ids = new Set<InlineContentId>();
+  for (const [position, step] of packet.commands.entries()) {
+    const edit = planEdit(state, resolve, step);
+    if (!edit) return;
+    for (const entry of step.entries)
+      staged.set(JSON.stringify(entry.ref), entry);
+    const edits = targets.get(edit.index) ?? [];
+    edits.push({ position, edit });
+    targets.set(edit.index, edits);
+    ids.add(edit.id);
   }
-  if (
-    command.entries.length !== lookup.size ||
-    command.entries.some(
-      (e) => lookup.get(JSON.stringify(e.ref))?.canonical !== e.canonical,
-    )
-  )
-    return;
-  // On a common tip reuse the already prepared edit. On a fork merge the
-  // original anchors and observed erasures, never the sender's offsets.
-  const patch = concurrent.length
-    ? index.stage((i) => i.integrate(incoming, concurrent))
-    : command.cacheReplay;
-  return { command, patch, id };
+
+  const commands: PreparedImmutableRunCommandV1[] = [];
+  const patches: ImmutableRunPreparedIndexChange<boolean>[] = [];
+  for (const [index, edits] of targets) {
+    const patch = index.stage(() => {
+      for (const { position, edit } of edits) {
+        const command = edit.apply();
+        if (!command) return false;
+        commands[position] = command;
+      }
+      return true;
+    });
+    if (!patch.value) return;
+    patches.push(patch);
+  }
+  return { commands, ids: [...ids], patches };
 }

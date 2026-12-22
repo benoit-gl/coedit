@@ -69,6 +69,88 @@ describe("Unit 10 native sync", () => {
     edit(receiver, "after", insert(0, "+"));
     matchesCold(receiver);
   });
+  it("publishes seven edits and an intervening peer join in one receipt", () => {
+    const alice = peer(),
+      bob = peer();
+    const writer = A.getActorId(bob.native.document);
+    edit(bob, "bob", insert(7, "!"));
+    edit(alice, "x", insert(2, "x"));
+    edit(alice, "y", insert(3, "y"));
+    edit(alice, "backspace", erase(3, 4));
+    expect(send(alice, packet(f.seed.bytes, bob))).toBe("project");
+    edit(alice, "delete", erase(3, 4));
+    edit(alice, "replace", erase(2, 3), insert(2, "z"));
+    edit(alice, "remove", erase(2, 3));
+    edit(alice, "retype", insert(2, "e"));
+    const p = packet(f.seed.bytes, alice);
+    const old = revision(bob);
+    const cold = vi.spyOn(bob.native, "mergeEncoded");
+    const activate = vi.spyOn(bob.native, "activate");
+    const received = bob.receiveSyncMessage(p.state, p.bytes);
+    expect(received.route).toBe("project");
+    expect(received.inlineContentIds).toEqual([inline]);
+    expect(bob.native.heads()).toEqual(alice.native.heads());
+    expect(A.getActorId(bob.native.document)).toBe(writer);
+    const current = revision(bob);
+    expect(current).not.toBe(old);
+    expect(send(bob, p)).toBe("unchanged");
+    expect(revision(bob)).toBe(current);
+    expect(cold).not.toHaveBeenCalled();
+    expect(activate).not.toHaveBeenCalled();
+    expect(material(bob).ordinary).toBe("blee gr!een");
+    expect(material(bob)).toEqual(material(alice));
+    const token = bob.captureHistoricalState();
+    edit(bob, "continue", insert(0, "+"));
+    const reopened = factory().load(bob.encode());
+    expect(reopened.materializeHistoricalState(token)).toEqual(
+      alice.snapshot(),
+    );
+    expect(material(reopened)).toEqual(material(bob));
+  }, 15000);
+
+  it("checks each fork at its own gap and settles only the final union", () => {
+    const a = peer(),
+      b = peer(),
+      c = peer();
+    edit(a, "a1", erase(0, 3), insert(0, "red"));
+    edit(a, "a2", insert(3, "?"));
+    edit(b, "b1", erase(1, 4), insert(1, "x"));
+    edit(b, "b2", erase(1, 2), insert(1, "X"));
+    edit(c, "c", insert(2, "C"));
+    const expected = factory().load(c.encode());
+    const union = A.merge(A.load(a.encode()), A.load(b.encode()));
+    const count = A.stats(union).numChanges;
+    const p = frozenPacket(f.seed.bytes, union);
+    expect(send(c, p)).toBe("project");
+    // Only the receiver's own edit and one new join are absent from union.
+    expect(A.stats(c.native.document).numChanges).toBe(count + 2);
+    expected.mergeEncoded(A.save(union));
+    expect(material(c)).toEqual(material(expected));
+    matchesCold(c);
+  }, 15000);
+
+  it("withdraws the whole preview when a later command fails at its authored gap", () => {
+    const receiver = peer();
+    const first = peer();
+    edit(first, "valid", insert(0, "A"));
+    // Bob's offset is valid in the merged preview, but not at his own
+    // immutable anchor. Apply his independent branch after the valid edit.
+    const union = A.merge(A.load(first.encode()), A.load(f.bad.bytes));
+    const p = frozenPacket(f.seed.bytes, union);
+    const old = revision(receiver),
+      bytes = receiver.encode();
+    const index = receiver.sourceIndexes.values().next().value;
+    const preview = vi.spyOn(index, "integrate");
+    expect(() => send(receiver, p)).toThrow();
+    expect(preview).toHaveBeenCalledOnce();
+    expect(revision(receiver)).toBe(old);
+    expect(receiver.encode()).toEqual(bytes);
+    expect(material(receiver)).toEqual(material(peer()));
+    expect(send(receiver, packet(f.seed.bytes, first))).toBe("project");
+    edit(receiver, "after", insert(1, "B"));
+    matchesCold(receiver);
+  });
+
   it("requests missing sync dependencies privately while edits and other links continue", () => {
     const a = peer(),
       b = peer();
@@ -97,7 +179,7 @@ describe("Unit 10 native sync", () => {
     expect(A.decodeSyncMessage(request).need).toEqual(needed);
     edit(b, "local", insert(10, "!"));
     matchesCold(b);
-    expect(b.receiveSyncMessage(next, message(first)).route).toBe("reconcile");
+    expect(b.receiveSyncMessage(next, message(first)).route).toBe("project");
     expect(material(b).ordinary).toBe("12blue green!");
     expect(A.hasHeads(b.native.document, a.native.heads())).toBe(true);
     matchesCold(b);
@@ -215,7 +297,7 @@ describe("Unit 10 native sync", () => {
     }
   });
 
-  it("keeps a captured state and reconciles catch-up without invalidating a retained Version", () => {
+  it("projects consecutive commands without invalidating a retained Version", () => {
     const base = peer();
     const token = base.captureHistoricalState();
     const snapshot = base.snapshot(),
@@ -227,7 +309,7 @@ describe("Unit 10 native sync", () => {
     const tip = author.encode();
     edit(author, "second", insert(2, "2"));
     edit(author, "third", insert(2, "3"));
-    expect(send(receiver, packet(tip, author))).toBe("reconcile");
+    expect(send(receiver, packet(tip, author))).toBe("project");
     expect(material(receiver)).toEqual(material(author));
     expect(receiver.materializeHistoricalState(token)).toEqual(snapshot);
     matchesCold(receiver);

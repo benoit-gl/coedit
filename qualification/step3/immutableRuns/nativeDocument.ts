@@ -193,6 +193,16 @@ export interface ImmutableRunCommandMetadataV1 {
   semanticRoot: Record<string, boolean>;
 }
 
+/** One ordinary command and its difference from the receiver's staged prefix. */
+export interface NativeProjectionStep {
+  /** Received command manifest. */
+  readonly manifest: CanonicalRecordEntry;
+  /** Received records from this change only. */
+  readonly entries: readonly CanonicalRecordEntry[];
+  /** Earlier staged or local roots absent from the author's dependencies. */
+  readonly concurrent: readonly RecordRef[];
+}
+
 /** Private staged native receipt used only by the immutable-run adapter. */
 export type NativeReceipt = {
   /** Next connection state. Advance the caller only on successful delivery. */
@@ -213,14 +223,12 @@ export type NativeReceipt = {
   | {
       /** Candidate for local projection. */
       readonly kind: "project";
-      /** Received command manifest. */
-      readonly manifest: CanonicalRecordEntry;
-      /** New native members and manifest. */
-      readonly entries: readonly CanonicalRecordEntry[];
-      /** Receiver roots absent from the command dependencies. */
-      readonly concurrent: readonly RecordRef[];
-      /** Optional readiness join for diverging tips. */
-      readonly join: CanonicalRecordEntry | undefined;
+      /** Ordinary commands in native dependency order. */
+      readonly commands: readonly NativeProjectionStep[];
+      /** Incoming and locally required readiness records. */
+      readonly joins: readonly CanonicalRecordEntry[];
+      /** One semantic root after the entire packet. */
+      readonly root: RecordRef;
       /** Publish after preparing the target index. */
       commit(): void;
       /** Use the cold path when the command shape is unsupported. */
@@ -683,57 +691,10 @@ export class AutomergeImmutableRunDocument {
         this.#relay = received;
     };
     const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
-    const incoming = delta[0]!;
-    if (
-      base !== before ||
-      delta.length !== 1 ||
-      !incoming.deps.length ||
-      !A.hasHeads(before, incoming.deps)
-    )
-      return bulk;
-    const change = A.inspectChange(received, incoming.hash)!;
-    const write = change.ops.find(
-      (op) => op.obj === "_root" && op.key === "semanticRoot",
-    );
-    if (!write || write.pred.length !== 1) return bulk;
-    // Automerge may add the writer's own last change as a redundant
-    // dependency after another actor (including a join) advanced the tip.
-    // Require a single actual predecessor covering the complete frontier.
-    const prior = incoming.deps
-      .map((hash) => {
-        const versions = this.#verified?.rootVersions.get(hash);
-        const metadata = this.#verified?.metadata.get(hash);
-        const cell =
-          metadata && versions?.length === 1
-            ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
-            : writtenRoot(before, hash);
-        return cell && { hash, ...cell };
-      })
-      .find((cell) => cell?.id === write.pred[0]);
-    if (!prior) return bulk;
-    const since = A.getChangesMetaSince(before, [prior.hash]);
-    if (since.some((c) => incoming.deps.includes(c.hash))) return bulk;
-    const packet = ordinaryRecords(received, change);
-    if (!packet) return bulk;
-    const { manifest, entries } = packet;
-    const body = manifest.record[10];
-    if (!isCommandBody(body) || !sameRef(body[1], prior.root)) return bulk;
-    const concurrent: RecordRef[] = [];
-    // Overlap counts are disposable and start at the last activation.
-    const baseline = this.#verified?.heads[0];
-    if (!baseline || since.some((c) => c.hash === baseline)) return bulk;
-    for (const meta of since) {
-      const other = writtenRoot(before, meta.hash);
-      if (!other) return bulk;
-      concurrent.push(other.root);
-    }
-    const join = since.length
-      ? joinRecord(received, [
-          decodeRef(readCell(before.semanticRoot, "Current root")),
-          manifest.ref,
-        ])
-      : undefined;
-    const added = join ? [...entries, join] : entries;
+    if (base !== before) return bulk;
+    const batch = this.projectableChanges(received, delta);
+    if (!batch) return bulk;
+    const { commands, joins, added, root, join } = batch;
     const ids = new Set<string>();
     for (const { record } of added) {
       if (ids.has(record[2]) || this.canonicalByUuid.has(record[2]))
@@ -744,18 +705,15 @@ export class AutomergeImmutableRunDocument {
       ...receipt,
       kind: "project" as const,
       reconcile,
-      entries,
-      manifest,
-      concurrent,
-      join,
+      commands,
+      joins,
+      root,
       commit: () => {
         if (before !== this.document) throw new Error("Stale native delivery.");
         const settled = join ? publishJoin(received, join) : received;
-        const root = join ?? manifest;
         if (
           A.getHeads(settled).length !== 1 ||
-          readCell(settled.semanticRoot, "Projected root") !==
-            encodeRef(root.ref)
+          readCell(settled.semanticRoot, "Projected root") !== encodeRef(root)
         )
           throw new TypeError("Delivery did not settle at its projected root.");
         // Adopt the immutable namespace only after all fallible preparation.
@@ -765,6 +723,106 @@ export class AutomergeImmutableRunDocument {
         for (const entry of added)
           this.canonicalByUuid.set(entry.record[2], entry.canonical);
       },
+    };
+  }
+
+  // Walk the new native changes in dependency order. Never settle a prefix:
+  // a later command may depend on a join already written by the sender.
+  private projectableChanges(
+    received: A.Doc<NativeState>,
+    delta: ReturnType<typeof A.getChangesMetaSince>,
+  ) {
+    const baseline = this.#verified?.heads[0];
+    if (!baseline) return;
+    const remaining = new Set(delta.map(({ hash }) => hash));
+    const commands: NativeProjectionStep[] = [];
+    const joins: CanonicalRecordEntry[] = [];
+    const added: CanonicalRecordEntry[] = [];
+    const changes = [];
+    const effects = new Set<string>();
+    let previous:
+      { hash: string; concurrent: readonly RecordRef[] } | undefined;
+    const rootAt = (hash: string) => {
+      const versions = this.#verified?.rootVersions.get(hash);
+      const metadata = this.#verified?.metadata.get(hash);
+      return metadata && versions?.length === 1
+        ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
+        : writtenRoot(received, hash);
+    };
+    for (const { hash, deps } of delta) {
+      if (!deps.length || deps.some((dep) => remaining.has(dep))) return;
+      const change = A.inspectChange(received, hash)!;
+      const write = change.ops.find(
+        (op) => op.obj === "_root" && op.key === "semanticRoot",
+      );
+      if (!write) return;
+      const packet = ordinaryRecords(received, change);
+      if (!packet) return;
+      const { manifest, entries } = packet;
+      changes.push({ hash, entries });
+      for (const entry of entries) added.push(entry);
+
+      if (manifest.record[3] === "join") {
+        // Pure settlement writes no user effect. Its inputs must be the
+        // actual competing parent roots, with neither a hidden ancestor
+        // nor an extra overwrite. Unusual dependency shapes use cold replay.
+        if (!matchesIncomingJoin(received, change, write.pred, manifest))
+          return;
+        joins.push(manifest);
+        previous = undefined;
+      } else {
+        const body = manifest.record[10];
+        if (!isCommandBody(body) || write.pred.length !== 1) return;
+        const effect = JSON.stringify(manifest.record[7]);
+        if (effects.has(effect)) return;
+        effects.add(effect);
+        const prior = deps.find((dep) => rootAt(dep)?.id === write.pred[0]);
+        if (!prior || !sameRef(body[1], rootAt(prior)!.root)) return;
+        let concurrent: readonly RecordRef[];
+        if (previous?.hash === prior && deps.length === 1) {
+          // Consecutive edits on the same branch inherit the same
+          // difference. Do not rediscover the remaining suffix per key.
+          concurrent = previous.concurrent;
+        } else {
+          const missing: RecordRef[] = [];
+          const doc =
+            commands.length || joins.length ? received : this.document;
+          for (const meta of A.getChangesMetaSince(doc, [prior])) {
+            if (remaining.has(meta.hash)) continue;
+            // Overlap counters exist only since activation. A writer's
+            // redundant direct dep must already be covered by the parent.
+            if (meta.hash === baseline || deps.includes(meta.hash)) return;
+            const other = writtenRoot(received, meta.hash);
+            if (!other) return;
+            missing.push(other.root);
+          }
+          concurrent = missing;
+        }
+        commands.push({ manifest, entries, concurrent });
+        previous = { hash, concurrent };
+      }
+      remaining.delete(hash);
+    }
+    // Join-only acknowledgements need the idle-link suppression in reconcile.
+    if (!commands.length) return;
+    const tips: RecordRef[] = [];
+    for (const hash of A.getHeads(received)) {
+      const cell = writtenRoot(received, hash);
+      if (!cell) return;
+      tips.push(cell.root);
+    }
+    const join = tips.length > 1 ? joinRecord(received, tips) : undefined;
+    if (join) {
+      joins.push(join);
+      added.push(join);
+    }
+    return {
+      commands,
+      joins,
+      added,
+      changes,
+      root: join?.ref ?? tips[0]!,
+      join,
     };
   }
 
@@ -2165,6 +2223,12 @@ function ordinaryManifest(
   entries: readonly CanonicalRecordEntry[],
   depths: ReadonlyMap<string, number>,
 ) {
+  const only = entries[0];
+  if (entries.length === 1 && only?.record[3] === "join") {
+    requireRootWrite(change, document, encodeRef(only.ref));
+    validateCommandOps(change, document, entries, depths, false);
+    return { manifest: only, entries };
+  }
   const manifest = entries.find((entry) => entry.record[3] === "manifest");
   const body = manifest?.record[10];
   if (
@@ -2184,6 +2248,28 @@ function ordinaryManifest(
   requireRootWrite(change, document, encodeRef(manifest.ref));
   validateCommandOps(change, document, entries, depths, false);
   return { manifest, entries };
+}
+
+function matchesIncomingJoin(
+  received: A.Doc<NativeState>,
+  change: A.DecodedChange,
+  predecessors: readonly string[],
+  manifest: CanonicalRecordEntry,
+): boolean {
+  const { deps } = change;
+  if (deps.length < 2 || deps.length !== predecessors.length) return false;
+  const roots: RecordRef[] = [];
+  for (const dep of deps) {
+    const cell = writtenRoot(received, dep);
+    if (!cell || !predecessors.includes(cell.id)) return false;
+    const outside = new Set(
+      A.getChangesMetaSince(received, [dep]).map(({ hash }) => hash),
+    );
+    if (deps.some((other) => other !== dep && !outside.has(other)))
+      return false;
+    roots.push(cell.root);
+  }
+  return sameRefSets(roots, joinInputs(manifest));
 }
 
 // Simultaneous receivers must author byte-identical settlement. Otherwise
