@@ -3,8 +3,79 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
-The [ordered writer results](#ordered-writer-results) extend the
-[earlier trie measurements](#checkpoint-and-native-work-follow-up).
+The [live projection results](#live-projection-results) extend the [ordered writer results](#ordered-writer-results)
+and [earlier trie measurements](#checkpoint-and-native-work-follow-up).
+
+## Live projection results
+
+The [qualification adapter](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#qualification-adapter)
+received one frozen Automerge insertion while Alice was typing. The table gives median milliseconds
+from receipt to the first frame callback showing Bob's edit on the change-message layout. Each row
+pools eight measured bursts over the two cadences and two delivery delays. These are separate runs,
+so the difference does not isolate a causal speedup. The frame is a pre-paint observation.
+
+| Growth from the common base | Earlier admission | Live projection |
+| --------------------------- | ----------------: | --------------: |
+| None                        |             21.45 |           14.00 |
+| 16 unrelated Blocks         |             81.20 |           15.35 |
+| 16 edits at the same target |             68.15 |           15.60 |
+| 64 edits at the same target |            179.80 |           14.00 |
+
+All 32 measured bursts passed their semantic checks. At 64 edits, the maximum number of pending
+keydown events fell from four to one. A second run at that size passed 40 of 40 bursts. Its
+median remote visibility was 13.45 ms. The separate median intervals were 1 ms through native
+receipt, 3.25 ms for projection and settlement, and 0.60 ms for editor refresh and selection.
+All 24 local feedback groups met the experimental p90 target in that sample. One frame observation
+was coalesced. No observations were missing. Every p99 remains inconclusive.
+
+With 1,024 prior edits, all eight additional measured bursts passed. Remote insertion took
+14.55 ms at the median (8.6–19.5 ms), with at most one pending keydown. The median time
+through native receipt rose to 2.1 ms and adapter time to 4.4 ms. On the return trip the fixture
+sent Alice's seven edits together after typing stopped. This took **2,696.5 ms** at the median
+on the reconciliation path, up from 46.25 ms at baseline. Median drain time from the final
+deadline was 2,772 ms including that exchange and persistence. The run does not exercise local
+input during the return trip. A small batch on a live connection can be ordinary editing. The
+fixture's reconciliation label does not exempt such traffic from the responsiveness requirement.
+
+**Scenario 6 remains blocked.** All 12 incoming work probes used live projection with no full
+snapshot, protocol validation input records or unrelated IDs enumerated at the measured boundaries.
+Each concurrent delivery made two native forks. Automerge 3.4.1 documents `clone` as copying
+the backing memory of the document. The probes count calls, not the amount of copying. Neither
+the synthetic join actor nor the staging copy is a one-time local writer registration. The
+observations do not establish recurring locality or seamless delivery at representative scale.
+
+The lifecycle run with distinct roots passed scenarios 1–5 and 7. All 5,023 expected effects
+survived 5,000 edits under the original heap limit. The separate encoded peer merge took 12.4 s.
+The initial single-exchange campaign did not detect repeated joins on idle links. Deterministic
+settlement then gave identical roots to the old independent-root fixture, which failed as recorded.
+A private capture after the outgoing packet was frozen restored the intended difference in History.
+The [sync regressions](../../../scripts/step3-unit10-sync.test.mjs) additionally cover simultaneous
+delivery, idle links, two cold reconnects with no new changes in the three-peer case, and resumption.
+All timings precede the reconnect repair. The lifecycle runs also precede idle multi-peer suppression.
+
+### Reproduce live projection
+
+The [observations and raw journal index](evidence/immutable-runs/live-projection/observations.json)
+identify exact trees and the limits of each sample. The published revisions for the three campaigns
+are [initial](https://github.com/benoit-gl/coedit/commit/9ef0e37b39fa68c8512b66cf6984f6f5a45e65d3),
+[equal roots](https://github.com/benoit-gl/coedit/commit/f8ad60b9282cb278f791247260234e08d5169535)
+and [distinct roots](https://github.com/benoit-gl/coedit/commit/8ce146e90cc0108fa24d9ca1b4dbbf42d5c9d271).
+The [mounted runs](https://github.com/benoit-gl/coedit/commit/a27bbbfb834d3af6f5536675955cb829d3a3018f)
+used the later live relay. Match by tree because published commit metadata differs.
+
+Use the [ordered writer setup](#ordered-writer-results) for each matching revision, including its
+own copy of the overlay. Run the campaign command there for each lifecycle sample. For the
+mounted series run the following commands sequentially from the patched export with no other
+campaign or full verification suite running. A focused review probe could overlap the 1,024-edit run.
+
+```sh
+node scripts/step3-unit10-browser.mjs --repetitions 2
+node scripts/step3-unit10-browser.mjs --blocks 16 --repetitions 2
+node scripts/step3-unit10-browser.mjs --history 16 --repetitions 2
+node scripts/step3-unit10-browser.mjs --history 64 --repetitions 2
+node scripts/step3-unit10-browser.mjs --history 64 --repetitions 10
+node scripts/step3-unit10-browser.mjs --history 1024 --repetitions 2
+```
 
 ## Ordered writer results
 

@@ -45,9 +45,10 @@ experiments and final qualification obligations remain open; failures and inconc
    The [checkpoint result](UNIT10_SCENARIOS.md#checkpoint-and-native-work-follow-up) answers the bounded
    recovery cases. Retain the trie peer-load and registration failures as historical controls.
    The [ordered writer results](UNIT10_SCENARIOS.md#ordered-writer-results) cover the change-message lifecycle
-   and separate registration from recurring work. Ordinary inbound admission still delays local input.
-   Exercise [live projection](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#live-delivery-from-native-changes)
-   with native sync messages and separate full-replay controls.
+   and separate registration from recurring work. The [live projection results](UNIT10_SCENARIOS.md#live-projection-results)
+   show lower ordinary remote latency during typing in the matched small cases. Account for the native
+   copies and per-join actors before qualifying recurring work. Count any ordinary reconciliation against
+   that workload, including the first edit after idle multi-peer sync.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.

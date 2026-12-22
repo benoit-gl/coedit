@@ -40,6 +40,8 @@ The [writable split follow-up](UNIT10_SCENARIOS.md#writable-split-follow-up) rec
 and the two mounted editors.
 The [checkpoint follow-up](UNIT10_SCENARIOS.md#checkpoint-and-native-work-follow-up) records bounded
 replay equivalence, the 5,000-edit peer-load failure and the native actor rewrite during ordinary typing.
+The [live projection results](UNIT10_SCENARIOS.md#live-projection-results) compare ordinary remote
+delivery during typing with the earlier admission path and identify the remaining native costs.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

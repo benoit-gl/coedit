@@ -53,9 +53,11 @@ a failure on both devices. Keep its journals as the baseline. Exercise the
 the same real ordinary-edit entry points. Run the trie and writable-open change-message layouts with each of the
 two native actor ID orderings. Keep the four concurrent cases separate from the serialized positive controls.
 
-1. Alice joins the paragraphs while Bob inserts `!` offline in the right paragraph. Freeze both packets, then
-   exchange them in both directions. Both writable snapshots and ordinary text reads must expose one left
-   paragraph, `blue gr!een`. Check that the right Block is retired and its InlineContent cannot be edited.
+1. Alice joins the paragraphs while Bob inserts `!` offline in the right paragraph. Freeze both packets.
+   For the versioned concurrent case, let Alice capture a private Version before delivery. This preserves
+   distinct native histories when settlement is deterministic. Exchange the original frozen packets.
+   Both writable snapshots and ordinary text reads must expose one left paragraph, `blue gr!een`.
+   Check that the right Block is retired and its InlineContent cannot be edited.
 2. Record Alice's exact post-exchange base V and the revision from her ordinary read. Use that read to locate
    the gap after Bob's `!` and insert `?` there. Inspect the saved command for V, the left destination, Bob's
    exact original run and source-end offset 1. Check that Alice's two liveness contributions target the surviving
