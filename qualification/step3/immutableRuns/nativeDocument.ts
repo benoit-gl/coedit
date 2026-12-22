@@ -323,6 +323,10 @@ export class AutomergeImmutableRunDocument {
   #verified: VerifiedFrontier | undefined;
   private canonicalByUuid = new Map<string, string>();
   private activation: ImmutableRunNativeActivationV1 | undefined;
+  // The last received, pre-settlement native frontier. Only held when
+  // acknowledging redundant peer joins would otherwise produce another join
+  // to advertise. Never consulted for reads, user edits, saves or validation.
+  #relay: A.Doc<NativeState> | undefined;
   private activeRunSourceUnits = RUN_SOURCE_UNITS;
 
   private constructor(private document: A.Doc<NativeState>) {}
@@ -514,6 +518,7 @@ export class AutomergeImmutableRunDocument {
         },
       );
       this.document = next;
+      this.#relay = undefined;
       this.activation = undefined;
       for (const [id, canonical] of pending)
         this.canonicalByUuid.set(id, canonical);
@@ -546,6 +551,7 @@ export class AutomergeImmutableRunDocument {
           draft.captures[token] = cell(observation);
         },
       );
+      this.#relay = undefined;
       this.activation = undefined;
     } catch (error) {
       this.activation = undefined;
@@ -570,6 +576,13 @@ export class AutomergeImmutableRunDocument {
     });
   }
 
+  /** Generate the next native packet without echoing idle join acknowledgements. */
+  public generateSyncMessage(
+    state: ReturnType<typeof A.initSyncState>,
+  ): ReturnType<typeof A.generateSyncMessage> {
+    return A.generateSyncMessage(this.#relay ?? this.document, state);
+  }
+
   /**
    * Stage one real peer packet on an isolated native fork. Never publish a
    * queued dependency or infer the delivered records from sender-supplied IDs.
@@ -580,19 +593,36 @@ export class AutomergeImmutableRunDocument {
     message: A.SyncMessage,
   ): NativeReceipt {
     const before = this.document;
+    const base = this.#relay ?? before;
     const [received, next] = A.receiveSyncMessage(
-      A.clone(before, { actor: A.getActorId(before) }),
+      A.clone(base, { actor: A.getActorId(before) }),
       state,
       message,
     );
     requireCompleteHistory(received);
     const receipt = { state: next, nativeReceivedAt: performance.now() };
-    const delta = A.getChangesMetaSince(received, A.getHeads(before));
+    const delta = A.getChangesMetaSince(received, A.getHeads(base));
     if (!delta.length) return { ...receipt, kind: "unchanged" as const };
-    const reconcile = () => this.mergeEncoded(A.save(received));
+    const reconcile = () => {
+      if (this.document !== before) throw new Error("Stale native delivery.");
+      this.mergeEncoded(A.save(received));
+      // Only after cold verification can these be treated as pure readiness
+      // records. Advertise the received frontier to all links, retaining the
+      // local one-head join in saved history. The next real publication will
+      // carry it as a dependency. No input packet may opt into suppression.
+      const joinsOnly = delta.every(({ hash }) => {
+        const root = writtenRoot(received, hash);
+        if (!root) return A.inspectChange(received, hash)!.ops.length === 0;
+        const canonical = this.canonicalByUuid.get(root.root[0]);
+        return canonical !== undefined && JSON.parse(canonical)[3] === "join";
+      });
+      if (joinsOnly && !A.hasHeads(received, A.getHeads(this.document)))
+        this.#relay = received;
+    };
     const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
     const incoming = delta[0]!;
     if (
+      base !== before ||
       delta.length !== 1 ||
       !incoming.deps.length ||
       !A.hasHeads(before, incoming.deps)
@@ -667,6 +697,7 @@ export class AutomergeImmutableRunDocument {
           throw new TypeError("Delivery did not settle at its projected root.");
         // Adopt the immutable namespace only after all fallible preparation.
         this.document = settled;
+        this.#relay = undefined;
         this.activation = undefined;
         for (const entry of added)
           this.canonicalByUuid.set(entry.record[2], entry.canonical);
@@ -701,6 +732,7 @@ export class AutomergeImmutableRunDocument {
     const accepted = candidate.#validate(undefined, this.#verified);
     candidate.rebuildUuidIndex(accepted.entries);
     this.document = candidate.document;
+    this.#relay = undefined;
     this.canonicalByUuid = candidate.canonicalByUuid;
     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
     this.activation = candidate.activation;

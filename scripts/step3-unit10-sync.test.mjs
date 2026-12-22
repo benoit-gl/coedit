@@ -168,10 +168,7 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
   function tick() {
     // Freeze both messages before either side can observe the other's packet.
     const messages = live.map((p, src) => {
-      const [next, message] = A.generateSyncMessage(
-        p.native.document,
-        states[src],
-      );
+      const [next, message] = p.native.generateSyncMessage(states[src]);
       states[src] = next;
       return message;
     });
@@ -225,3 +222,45 @@ it("reconciles a legal shorter source partition from the same lineage", () => {
   expect(send(receiver, packet(f.seed.bytes, author))).toBe("reconcile");
   expect(material(receiver)).toEqual(material(expected));
 });
+it("drains a three-peer ring when simultaneous packets create different intermediate joins", () => {
+  const peers = [peer(), peer(), peer()];
+  const channels = peers.map(() => peers.map(() => A.initSyncState()));
+  function tick() {
+    const routes = [];
+    const inbox = [];
+    for (const offset of [1, 2])
+      for (const [src, p] of peers.entries()) {
+        const dst = (src + offset) % peers.length;
+        const [next, message] = p.native.generateSyncMessage(
+          channels[src][dst],
+        );
+        channels[src][dst] = next;
+        if (message) inbox.push({ src, dst, message });
+      }
+    for (const { src, dst, message } of inbox) {
+      const r = peers[dst].receiveSyncMessage(channels[dst][src], message);
+      channels[dst][src] = r.state;
+      routes.push(r.route);
+    }
+    return routes;
+  }
+  function drain() {
+    for (let round = 0; round < 7; round++) if (!tick().length) return;
+    throw Error("Idle ring did not quiesce");
+  }
+  drain();
+  for (const [n, p] of peers.entries())
+    edit(p, "ring" + n, insert(0, String(n)));
+  drain();
+  expect(tick()).toEqual([]);
+  for (const p of peers) {
+    expect(material(p)).toEqual(material(peers[0]));
+    matchesCold(p);
+  }
+  edit(peers[2], "resume", insert(1, "!"));
+  drain();
+  for (const p of peers) {
+    expect(material(p)).toEqual(material(peers[2]));
+    matchesCold(p);
+  }
+}, 30000);
