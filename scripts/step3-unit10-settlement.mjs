@@ -57,6 +57,7 @@ function observe(p, run, inject = false) {
       "receiveSyncMessage",
       "generateSyncMessage",
       "getChangesMeta",
+      "getDecodedChangeByHash",
       "getChanges",
       "save",
       "applyChanges",
@@ -69,6 +70,15 @@ function observe(p, run, inject = false) {
         value: function (...args) {
           work[name] = (work[name] ?? 0) + 1;
           const result = d.value.apply(this, args);
+          if (name === "getChanges") {
+            work.returnedChanges = (work.returnedChanges ?? 0) + result.length;
+            work.returnedBytes =
+              (work.returnedBytes ?? 0) +
+              result.reduce((n, b) => n + b.length, 0);
+          }
+          if (name === "generateSyncMessage") {
+            (work.advertisedDocumentSizes ??= []).push(this.stats().numChanges);
+          }
           if (inject && name === "receiveSyncMessage")
             throw Error("injected after native receipt");
           return result;
@@ -176,6 +186,75 @@ function exercise(factory, seed) {
   }
 }
 
+// Repeated edits from just one side can leave a growing chain of
+// unadvertised joins on the other. Finally make that side edit again.
+function asymmetric(factory, seed) {
+  const peers = [factory().load(seed), factory().load(seed)];
+  const states = peers.map(() => A.initSyncState());
+  exchange(peers, states, "asymmetric-open");
+  insert(peers[0], "left", "first", 0, "L");
+  insert(peers[1], "right", "first", 10, "R");
+  exchange(peers, states, "diverge");
+  const expected = ["alice/seed", "left/first", "right/first"];
+  for (let i = 1; i <= 16; i++) {
+    insert(peers[0], "left", String(i), 0, "x");
+    expected.push("left/" + i);
+    exchange(peers, states, "left-" + i);
+    for (const p of peers) {
+      const actual = material(p);
+      assert.equal(actual.ordinary, "x".repeat(i) + "Lblue greenR");
+      assert.deepEqual(actual.effects, [...expected].sort());
+      assert.deepEqual(actual, material(factory().load(p.encode())));
+    }
+  }
+  insert(peers[1], "right", "return", 0, "!");
+  exchange(peers, states, "right-return");
+  expected.push("right/return");
+  for (const p of peers) {
+    assert.equal(material(p).ordinary, "!" + "x".repeat(16) + "Lblue greenR");
+    assert.deepEqual(material(p).effects, [...expected].sort());
+    assert.deepEqual(material(p), material(factory().load(p.encode())));
+  }
+  assert.deepEqual(material(peers[0]), material(peers[1]));
+}
+
+// A reused actor scoped to a pair of writers can still race. One side
+// sees the first edit while the other has already written the second.
+function sharedActor() {
+  const seed = A.from({ a: 0, b: 0 }, { actor: "11" });
+  const a1 = A.change(A.clone(seed, { actor: "aa" }), (d) => {
+    d.a = 1;
+  });
+  const first = A.clone(a1);
+  const a2 = A.change(a1, (d) => {
+    d.a = 2;
+  });
+  const b1 = A.change(A.clone(seed, { actor: "bb" }), (d) => {
+    d.b = 1;
+  });
+  function settle(a, actor) {
+    const merged = A.merge(A.clone(a), A.clone(b1));
+    assert.equal(A.getHeads(merged).length, 2);
+    return A.emptyChange(A.clone(merged, { actor }), { time: 0 });
+  }
+  const early = settle(first, "ff"),
+    late = settle(a2, "ff");
+  const control = settle(a2, "ee");
+  const heads = [...A.getHeads(early), ...A.getHeads(control)];
+  assert.ok(A.hasHeads(A.merge(A.clone(early), A.clone(control)), heads));
+  assert.throws(
+    () => A.merge(A.clone(early), A.clone(late)),
+    (error) => {
+      emit({
+        kind: "shared-actor",
+        distinctActorsMerged: true,
+        error: error.message,
+      });
+      return /duplicate seq 1 found for actor ff/.test(error.message);
+    },
+  );
+}
+
 function failures(factory, f) {
   const mismatches = [];
   for (const kind of ["invalid-message", "invalid-command", "after-native"]) {
@@ -216,6 +295,8 @@ function failures(factory, f) {
       kind === "after-native",
     );
     assert.ok(error, "accepted invalid receipt");
+    if (kind === "invalid-command")
+      assert.match(error.message, /Authored run differs/);
     if (kind === "after-native")
       assert.match(error.message, /injected after native receipt/);
     const sameBytes = isDeepStrictEqual(p.encode(), bytes);
@@ -271,8 +352,10 @@ try {
     ),
   });
   for (const [probe, run] of [
+    ["shared-actor", sharedActor],
     ["rollback", () => failures(factory, f)],
     ["bilateral", () => exercise(factory, f.seed.bytes)],
+    ["asymmetric", () => asymmetric(factory, f.seed.bytes)],
   ]) {
     try {
       run();

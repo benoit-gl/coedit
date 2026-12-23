@@ -1,0 +1,118 @@
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -539,7 +539,6 @@
+         writeMetadata,
+       );
+       this.document = next;
+-      this.#relay = this.document;
+       this.messageIndex.adopt(A.getHeads(next)[0]!, packs);
+       this.activation = undefined;
+       for (const [id, canonical] of pending)
+@@ -569,7 +568,6 @@
+       this.document = A.change(this.document, { message: "[]" }, (draft) => {
+         draft.captures[token] = cell(observation);
+       });
+-      this.#relay = this.document;
+       this.activation = undefined;
+     } catch (error) {
+       this.activation = undefined;
+@@ -607,14 +605,10 @@
+       : undefined;
+   }
+
+-  // Derive the same advertisement frontier after live delivery, full
+-  // reconciliation and reopen. Otherwise one peer can advertise a join
+-  // that its counterpart keeps requesting despite identical saved heads.
+-  // Local commands and captures cache the full document directly.
+-  // Only peel a join of joins. Keep the first settlement over an edit or
+-  // capture, including every causal ancestor needed by a later real edit.
++  // Retain one disposable copy for outbound sync, created lazily when
++  // the first private join must be withheld. Never edit or save this copy.
++  // Only a subsequent real command makes its join dependencies public.
+   private syncSource(): A.Doc<NativeState> {
+-    if (this.#relay) return this.#relay;
+     const heads = A.getHeads(this.document);
+     const pending = [...heads];
+     const seen = new Set<string>();
+@@ -624,20 +618,44 @@
+       if (seen.has(hash)) continue;
+       seen.add(hash);
+       const parents = this.settlementParents(this.document, hash);
+-      if (
+-        parents &&
+-        parents.length > 1 &&
+-        parents.every((h) => this.settlementParents(this.document, h))
+-      )
+-        pending.push(...parents);
++      if (parents && parents.length > 1) pending.push(...parents);
+       else frontier.push(hash);
+     }
+-    this.#relay =
+-      frontier.length === heads.length && frontier[0] === heads[0]
+-        ? this.document
+-        : A.clone(A.view(this.document, frontier), {
+-            actor: A.getActorId(this.document),
+-          });
++    if (frontier.length === heads.length && frontier[0] === heads[0])
++      return this.document;
++    if (!this.#relay) {
++      this.#relay = A.clone(A.view(this.document, frontier));
++      return this.#relay;
++    }
++    // Derive the reachable suffix from the authoritative log. Keep a join
++    // if another exposed change transitively depends on it.
++    const suffix = A.getChangesSince(this.document, A.getHeads(this.#relay));
++    const graph = new Map(
++      suffix.map((bytes) => {
++        const { hash, deps } = A.decodeChange(bytes);
++        return [hash, { bytes, deps }] as const;
++      }),
++    );
++    const needed = new Set<string>();
++    const stack = [...frontier];
++    while (stack.length) {
++      const hash = stack.pop()!;
++      const entry = graph.get(hash);
++      if (!entry || needed.has(hash)) continue;
++      needed.add(hash);
++      stack.push(...entry.deps);
++    }
++    if (needed.size) {
++      const changes = [...graph]
++        .filter(([hash]) => needed.has(hash))
++        .map(([, entry]) => entry.bytes);
++      this.#relay = A.applyChanges(this.#relay, changes)[0];
++    }
++    if (
++      !A.hasHeads(this.#relay, frontier) ||
++      A.getMissingDeps(this.#relay, []).length
++    )
++      throw Error("Incomplete advertisement cache");
+     return this.#relay;
+   }
+
+@@ -695,7 +713,6 @@
+       )
+         throw new Error("Rollback missed accepted changes");
+       this.document = restored;
+-      if (this.#relay === accepted) this.#relay = this.document;
+     };
+     try {
+       return consume(restore);
+@@ -732,7 +749,6 @@
+     const delta = A.getChangesMetaSince(received, A.getHeads(before));
+     if (!delta.length) {
+       this.document = received;
+-      if (this.#relay === before) this.#relay = received;
+       return { ...receipt, kind: "unchanged" as const };
+     }
+     const reconcile = () => {
+@@ -779,7 +795,6 @@
+         for (const entry of packs)
+           this.messageIndex.adopt(entry.hash, entry.packs);
+         this.document = settled;
+-        this.#relay = joins.length ? undefined : settled;
+         this.activation = undefined;
+         for (const entry of added)
+           this.canonicalByUuid.set(entry.record[2], entry.canonical);
