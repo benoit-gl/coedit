@@ -1,0 +1,53 @@
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -721,7 +721,7 @@
+       root,
+       commit: () => {
+         if (before !== this.document) throw new Error("Stale native delivery.");
+-        const settled = join ? publishJoin(received, join) : received;
++        const settled = join ? publishJoin(received, join, true) : received;
+         if (
+           A.getHeads(settled).length !== 1 ||
+           readCell(settled.semanticRoot, "Projected root") !== encodeRef(root)
+@@ -833,7 +833,11 @@
+       if (!cell) return;
+       tips.push(cell.root);
+     }
+-    const join = tips.length > 1 ? joinRecord(received, tips) : undefined;
++    // Distinguish independent local acknowledgements of the same inputs.
++    const join =
++      tips.length > 1
++        ? joinRecord(received, tips, crypto.randomUUID())
++        : undefined;
+     if (join) {
+       joins.push(join);
+       added.push(join);
+@@ -2221,12 +2225,13 @@
+ function publishJoin(
+   document: A.Doc<NativeState>,
+   join: CanonicalRecordEntry,
++  useWriter = false,
+ ): A.Doc<NativeState> {
+-  return settle(document, (fork) =>
+-    A.change(fork, { time: 0, message: recordMessage([join]) }, (draft) => {
++  const write = (doc: A.Doc<NativeState>) =>
++    A.change(doc, { time: 0, message: recordMessage([join]) }, (draft) => {
+       draft.semanticRoot = cell(encodeRef(join.ref));
+-    }),
+-  );
++    });
++  return useWriter ? write(document) : settle(document, write);
+ }
+
+ function reconcileSemanticRoots(
+@@ -2249,8 +2254,8 @@
+ function joinRecord(
+   document: A.Doc<NativeState>,
+   inputs: readonly RecordRef[],
++  uuid = settlementIdentity(document).uuid,
+ ): CanonicalRecordEntry {
+-  const { uuid } = settlementIdentity(document);
+   const sorted = [...inputs].sort((left, right) =>
+     encodeRef(left).localeCompare(encodeRef(right)),
+   );
