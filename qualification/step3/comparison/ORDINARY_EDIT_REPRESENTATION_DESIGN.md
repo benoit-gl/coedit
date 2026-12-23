@@ -125,6 +125,12 @@ exports of the change-message experiment using the pinned public Automerge API.
    A candidate must still provide one native head before ordinary editing, bounded local publication,
    private failure and exact replay. Do not relax the current checks to admit an experiment.
 
+If restoration changes the encoding, compare replay in original native order. If independent
+joins create more acknowledgements, test retaining the disposable advertisement copy between
+sends. Count the initial fork, incremental replay, any repeated scanning of hidden joins, lag
+behind local publication and extra retained state. Keep a single authoritative document.
+Test divergent third-party input and cold reconnect before recommending either approach.
+
 The investigation does not change the selected behavior of the qualification adapter or the carrier.
 Record any proposal to change the readiness or History contract separately before adoption.
 
