@@ -106,6 +106,28 @@ keep the active binding current. An inactive editor refreshes on focus. Reject t
 created for an earlier binding even when its visible string is identical. Check saved state with
 detached cold replay after the timed burst. These are qualification changes to Coedit only.
 
+### Settlement investigation
+
+The [paired probes](UNIT10_SCENARIOS.md#native-work-during-delivery) found two native forks and
+one additional actor on every repeat concurrent receipt. Isolate the two mechanisms in separate
+exports of the change-message experiment using the pinned public Automerge API.
+
+1. Record the accepted heads and writer before native receipt. Try integrating directly during
+   a synchronous, private operation. Restore the accepted document from its prior heads on error,
+   an incomplete exchange or a transition to full reconciliation. Check the bytes, the next edit,
+   pending dependencies, retained Versions and the independently reopened result. Include a native
+   failure and a later semantic failure. An inexpensive successful path alone is insufficient.
+2. Separately try writing a concurrent join with the retained writer. Give independent joins
+   distinct identities. Check following commands, equal material, native heads, saved history and
+   reconnects. Measure both one-way delivery and simultaneous sends, including all acknowledgements
+   until idle. Account for work moved to another packet or the next local edit.
+3. Combine only compatible changes. Keep incomplete, rejected and divergent runs as evidence.
+   A candidate must still provide one native head before ordinary editing, bounded local publication,
+   private failure and exact replay. Do not relax the current checks to admit an experiment.
+
+The investigation does not change the selected behavior of the qualification adapter or the carrier.
+Record any proposal to change the readiness or History contract separately before adoption.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
