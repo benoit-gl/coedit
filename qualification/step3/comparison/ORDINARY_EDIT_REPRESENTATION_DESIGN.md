@@ -131,7 +131,9 @@ sends. Count the initial fork, incremental replay, any repeated scanning of hidd
 behind local publication and extra retained state. Keep a single authoritative document.
 Test divergent third-party input and cold reconnect before recommending either approach.
 
-The investigation does not change the selected behavior of the qualification adapter or the carrier.
+The [settlement results](UNIT10_SCENARIOS.md#settlement-results) leave the adapter and carrier unchanged.
+Ordered replay saved a fork in the sample but retained a new actor per common join. Independent
+joins on the existing writer triggered full reconciliation or hid history expected by native peers.
 Record any proposal to change the readiness or History contract separately before adoption.
 
 ## Writer registration and delivery

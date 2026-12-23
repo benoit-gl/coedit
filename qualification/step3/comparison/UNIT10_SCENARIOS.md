@@ -3,9 +3,143 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
-The [ordinary edit batch results](#ordinary-edit-batch-results) extend the
+The [settlement results](#settlement-results) follow the [ordinary edit batch results](#ordinary-edit-batch-results),
 [live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
 [earlier trie measurements](#checkpoint-and-native-work-follow-up).
+
+## Settlement results
+
+**Keep the existing adapter for now.** No tested variant removed both recurring costs while
+preserving the current checks. Ordered replay removed one of the two native forks per concurrent
+receipt and passed the sampled failures. It still created a new actor for each common join. The
+[experiments](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#settlement-investigation) use isolated
+exports of the change-message candidate with Automerge 3.4.1. Scenario 6 remains open.
+
+### From first receipt to idle
+
+The [paired trace](#native-work-during-delivery) ran 12 cases per variant with two seven-edit
+receipts each. All 24 used live projection. The first two numeric columns below measure the
+**second receipt** from the same writer. The next columns use a separate
+[two-peer probe](../../../scripts/step3-unit10-settlement.mjs). Both peers insert one character,
+freeze their outgoing messages before either receives and continue until idle. Forks and full
+reconciliations cover both peers and all acknowledgements over eight rounds. The last column
+counts native actors and changes **per peer** at the end of round eight, including the seed.
+
+| Variant                  | Forks per receipt | Actors added per receipt | Forks over 8 rounds | Full reconciliations | Actors / changes |
+| ------------------------ | ----------------: | -----------------------: | ------------------: | -------------------: | ---------------: |
+| Base                     |                 2 |                        1 |                  48 |                    0 |          11 / 26 |
+| Rollback at old heads    |                 1 |                        1 |                  15 |                    0 |          11 / 26 |
+| Retained writer          |                 1 |                        0 |                  96 |                   16 |          11 / 42 |
+| Both                     |                 0 |                        0 |                  64 |                   16 |          11 / 42 |
+| Ordered replay           |                 1 |                        1 |                  16 |                    0 |          11 / 26 |
+| Private joins with relay |                 0 |                        0 |                   4 |                    0 |           3 / 33 |
+
+Message schedules can vary. The old-head run needed just one fork in round seven. The relay
+forked twice in each of rounds one and two. Both rounds with unusual delivery order appear
+in the raw routes. For each variant the paired trace hit the pinned actor rewrite in six first
+receipts and zero repeat receipts. None of the 48 local edits in that trace hit it or forked.
+The two-peer counters cover message generation and receipt only. They exclude authoring, cold
+checks and the separate reconnect and Version probes. These are binding calls. They quantify
+neither memory copied nor duration. Advertised sizes count changes in the sending document.
+
+### What failed
+
+- **Restoring the old heads.** Direct receipt can mutate the shared native handle. Forking at
+  the saved heads after failure preserved the writer, change set, revision and material but
+  reordered concurrent changes and changed the saved bytes in all three probes. The same
+  failure occurred with both optimizations enabled. We tried a truncated message, an invalid
+  authored operation and a throw injected immediately after native receipt.
+- **Replaying in order.** Starting from an empty document with the old writer and applying
+  the seven accepted changes individually restored the exact order and bytes in those samples.
+  Retry, independent reopen and the earlier Version also passed. This reads the full log and
+  relies on its original prefix remaining readable on the mutated handle. An abort, pending
+  exchange or move to reconciliation can require replay. Failure of restoration itself could
+  leave the mutated handle installed. The sample establishes neither general byte stability
+  nor isolation under reentrancy, fatal native errors or resource exhaustion.
+- **Writing joins on each retained writer.** Independent joins carry different identities.
+  Both sides advertise them, reconcile again and still add a common join actor. In each round
+  we saw two full reconciliations on ordinary input. These count against ordinary delivery.
+  Reusing a synthetic actor for a pair of writers also fails. Peers joining A1 with B1 and
+  A2 with B1 independently issued sequence 1 for the same actor. Automerge rejected the merge.
+  Distinct actors merged successfully.
+- **Keeping those joins private.** The relay combines ordered replay and retained writers
+  with a disposable native copy for outbound sync. It hides tip joins until an advertised
+  change needs them. Simultaneous edits yielded equal material but different native heads.
+  A native peer missed an expected join on reconnect. The copy also lags behind local writes.
+  In a separate run after initial divergence, 16 consecutive edits came from just one side.
+  From the first to the last exchange, decoded-change calls rose from 30 to 177 and changes
+  returned by the binding from 7 to 51. When the other writer resumed, the exchange made 37
+  metadata calls. Reopening both peers also recreated the two outbound copies.
+
+All variants reached idle and passed the bilateral material, Origin, effects and cold replay
+checks. Reconnect without edits added no changes. A subsequent Version and edit required
+reconciliation in every variant and restored the captured state on cold replay. The probe
+reports head equality separately. The unchanged checkpoint and sync tests passed 32/32 on
+base, old-head rollback and ordered replay. Writer and both failed three tests each, covering
+the redundant dependency after capture, simultaneous delivery count and common join identity.
+Relay failed four, including the simultaneous head comparison and native reconnect. An extra
+relay run continued past the first failed assertion and found the missing join for divergent
+native history too, in both send orders. The unchanged tests remain authoritative.
+
+### Mounted comparison
+
+The two runs used 64 prior edits and the [seven-edit workload](#ordinary-edit-batch-results).
+All 40 measured bursts per run passed, with live projection in both directions. Alice received
+during typing and Bob after typing stopped. Times pool the two cadences and two delivery delays
+from receipt to the first matching pre-paint callback.
+
+| Run            | Alice median (range), ms | Bob median (range), ms | Slowest local keydown to frame, ms |
+| -------------- | -----------------------: | ---------------------: | ---------------------------------: |
+| Base           |        15.80 (11.4–26.2) |      14.70 (11.4–20.2) |                               41.3 |
+| Ordered replay |        15.55 (11.1–21.4) |      14.35 (10.9–32.4) |                               17.4 |
+
+Each run had at most one pending keydown and no missing or coalesced local frames. The largest
+deadline-to-keydown waits were 49.32 and 19.92 ms respectively, outside the local feedback
+interval. All 24 local groups per run met the experimental p90 target in the sample. Every p99
+was inconclusive. These sequential runs do not establish a speedup or representative-scale
+performance. The next design question is whether receipt can leave multiple native heads
+until the next real mutation. That would change readiness, saved History and the work charged
+to the following edit. It needs a separate decision and qualification.
+
+### Reproduce settlement probes
+
+Use a clean export of the [measured revision](https://github.com/benoit-gl/coedit/commit/4d6dd87419223cfcf619d68fc4d8514216ef9724)
+per variant with pinned dependencies and Chromium. Match the Git tree and the applied source
+hashes in the [journal index](evidence/immutable-runs/settlement/observations.json).
+Run from the export root. Use `set --` for base. For rollback, writer, both, ordered and relay,
+use `set -- rollback`, `set -- writer`, `set -- rollback writer`, `set -- rollback ordered` and
+`set -- rollback ordered writer relay` respectively. Keep the diagnostics separate so a nonzero
+exit does not skip a later command.
+
+```sh
+d=qualification/step3/comparison/evidence/immutable-runs
+git apply "$d/checkpoint-message.patch"
+for patch in "$@"
+do
+  git apply "$d/settlement/$patch.patch"
+done
+node scripts/step3-unit10-settlement.mjs
+node_modules/.bin/vitest run scripts/step3-unit10-sync.test.mjs scripts/step3-unit10-checkpoint.test.mjs
+node scripts/step3-unit10-lifecycle-work.mjs paired.jsonl scripts/step3-unit10-checkpoint.mjs --paired-batch-trace
+```
+
+After the six runs, execute the browser command first on base and then on ordered replay,
+with no other campaign or suite running. For the additional relay diagnostic only, copy
+`scripts/step3-unit10-sync.test.mjs` to `scripts/step3-unit10-relay-soft.test.mjs` in its export.
+Use `expect.soft` for each `expect` in the last test to collect all failures in that test.
+
+```sh
+node scripts/step3-unit10-browser.mjs --batch --history 64 --repetitions 10
+# Separate relay export only
+node_modules/.bin/vitest run scripts/step3-unit10-relay-soft.test.mjs -t 'acknowledges a native peer'
+```
+
+The pin-specific wrappers and failure injection are diagnostics. All proposed document
+mutations use public APIs. Each indexed file contains base64-encoded gzip data. Decompress
+to JSON Lines, then check the byte count and SHA-256 of each original UTF-8 file. Journals
+include nonempty output, failure logs and exit codes. The paired command writes its data to
+`paired.jsonl` and its status under `paired.log`. The mounted journals retain warm-ups and
+structural controls separately from measured bursts.
 
 ## Ordinary edit batch results
 

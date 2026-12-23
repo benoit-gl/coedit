@@ -44,6 +44,8 @@ The [live projection results](UNIT10_SCENARIOS.md#live-projection-results) compa
 delivery during typing with the earlier admission path and identify the remaining native costs.
 The [batch results](UNIT10_SCENARIOS.md#ordinary-edit-batch-results) cover seven edits in each direction,
 the first encounter between concurrent writers and a repeat exchange.
+The [settlement results](UNIT10_SCENARIOS.md#settlement-results) compare native copies, failed
+receipts and join actors across complete exchanges.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

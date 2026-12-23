@@ -53,8 +53,9 @@ experiments and final qualification obligations remain open; failures and inconc
    against the seven-edit return packet and check rollback, concurrent edits and independent cold replay.
    The [batch results](UNIT10_SCENARIOS.md#ordinary-edit-batch-results) show both directions using live
    projection. Account for two native forks and a new join actor even on repeat concurrent delivery.
-   Run the [settlement investigation](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#settlement-investigation)
-   on isolated exports. Compare recovery on failure and writer reuse against the full sync exchange.
+   The [settlement investigation](UNIT10_SCENARIOS.md#settlement-results) found that ordered replay saved
+   a fork but retained the join actor. Writer reuse moved work to later packets or lost expected joins.
+   Resolve failure isolation and the readiness contract before changing the adapter.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.
