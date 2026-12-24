@@ -55,6 +55,8 @@ experiments and final qualification obligations remain open; failures and inconc
    projection. Account for two native forks and a new join actor even on repeat concurrent delivery.
    The [settlement investigation](UNIT10_SCENARIOS.md#settlement-results) found that ordered replay saved
    a fork but retained the join actor. Writer reuse moved work to later packets or lost expected joins.
+   Run the [deferred join investigation](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#deferred-join-investigation)
+   in isolation. Check first-edit work and exact History after receipt and reopen.
    Resolve failure isolation and the readiness contract before changing the adapter.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw

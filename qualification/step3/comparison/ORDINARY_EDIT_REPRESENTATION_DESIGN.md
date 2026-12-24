@@ -136,6 +136,27 @@ Ordered replay saved a fork in the sample but retained a new actor per common jo
 joins on the existing writer triggered full reconciliation or hid history expected by native peers.
 Record any proposal to change the readiness or History contract separately before adoption.
 
+### Deferred join investigation
+
+Test one exception to [single-head readiness](#causal-readiness-roots-and-bounded-ordinary-metadata)
+on a separate change-message layout. Keep private staged receipt. When two concurrent ordinary
+edit heads remain, project both immediately and cache their exact semantic union. Save and
+reopen those two heads without writing a native change. Reconstruct the same union from them.
+Keep the existing reconciliation path for wider or unsupported inputs and count its work.
+
+Carry the two-input join record in the next real edit or Version capture. Check the inputs
+against the actual native dependencies and the command against that union. Verify that the
+mutation creates just one native change, preserves the author and leaves one head. Exercise
+two simultaneous successors, a redundant writer dependency, a third concurrent writer, rollback,
+independent replay, exact Version material and reconnect. A saved checkpoint still requires a
+settled frontier. Distinguish capturing a Version from issuing a validation checkpoint.
+
+Compare complete exchanges through idle and paired seven-edit receipts against the original
+layout. Inspect the first local edit after receipt for copies, actor growth, native rewrites,
+history traversal and bounded record counts. Time mounted delivery during local typing. Keep
+incompatible results and untested cases explicit. The two-head case is an experimental scope,
+not a limit on valid documents. This investigation does not adopt a new readiness contract.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
