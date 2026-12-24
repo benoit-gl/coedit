@@ -52,9 +52,10 @@ The [continuation results](UNIT10_SCENARIOS.md#resuming-a-deferred-pair) compare
 after reopening and capture, checkpoint reuse and replay of overlapping settlements.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
-The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,
-its reproducible headless runner, source-bound JavaScript work observations and lifecycle intervals.
-The [current results](IMMUTABLE_RUN_RESULTS.md) distinguish completed observations from remaining qualification.
+The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the guarded deferred pair and its headless runner.
+The [guarded report](evidence/immutable-runs/guarded/REPORT.md) records the current local publication failure.
+For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
+[pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
 Run `npm run step3:immutable-runs -- --small --out PATH.jsonl` for a bounded smoke run.
 These records preserve the old failures and do not select a carrier or close unit 11's final comparison.
 
