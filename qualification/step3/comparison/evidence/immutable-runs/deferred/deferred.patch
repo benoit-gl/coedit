@@ -1,0 +1,611 @@
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -1,6 +1,7 @@
+ import * as A from "@automerge/automerge";
+ import { digest } from "lib0/hash/sha256";
+
++import { isOrdinaryTextChange } from "../integrated/ordinaryEdit.js";
+ import { freshWriterActor } from "./writerActor.js";
+
+ import {
+@@ -33,6 +34,7 @@
+ } from "./commands.js";
+ import { ImmutableRunProtocolV1 } from "./protocol.js";
+ import {
++  decodeImmutableRunPayloadOperationsV1,
+   commitRecordV1,
+   decodeRecordKeyV1,
+   type CanonicalRecordEntry,
+@@ -44,7 +46,6 @@
+ } from "./record.js";
+
+ import {
+-  CHANGE_MESSAGE_LAYOUT_V1 as LAYOUT,
+   ChangeMessageRecordIndexV1,
+   encodeChangeMessageV1,
+   decodeChangeMessageV1,
+@@ -54,6 +55,8 @@
+ function recordMessage(entries: readonly CanonicalRecordEntry[]) {
+   return encodeChangeMessageV1(prepareRecordPacksV1(entries));
+ }
++// A folded join is not a valid command in the original message layout.
++const LAYOUT = "step3-immutable-runs-deferred-pair-v1";
+ const RUN_SOURCE_UNITS = 512;
+ const STRING_POSITION_CODEC: StructuralPositionCodec<string> = Object.freeze({
+   encode(position: string): string {
+@@ -335,6 +338,9 @@
+  * native history and the complete record graph.
+  */
+ export class AutomergeImmutableRunDocument {
++  // Derived from the two current native tips. Never a physical record until
++  // a command or a capture actually observes that pair.
++  #deferred: CanonicalRecordEntry | undefined;
+   private messageIndex = new ChangeMessageRecordIndexV1();
+   // Only a completed activation advances this frontier. Warm local changes
+   // remain in the same untrusted suffix as incoming changes until admission.
+@@ -464,7 +470,7 @@
+     requireCompleteHistory(document);
+     const result = new AutomergeImmutableRunDocument(document);
+     const inputHeads = A.getHeads(document);
+-    if (inputHeads.length > 1) {
++    if (inputHeads.length > 1 && !deferredPair(document)) {
+       assertHeader(document);
+       const entries = collectRecords(document);
+       const protocol = ImmutableRunProtocolV1.validate([...entries.values()]);
+@@ -521,7 +527,10 @@
+   public publish(command: PreparedImmutableRunCommandV1): void {
+     command.cacheReplay.assertCurrent();
+     const pending = new Map<string, string>();
+-    for (const entry of command.entries) {
++    const entries = this.#deferred
++      ? [...command.entries, this.#deferred]
++      : command.entries;
++    for (const entry of entries) {
+       const id = entry.record[2];
+       const prior = pending.get(id) ?? this.canonicalByUuid.get(id);
+       if (prior !== undefined && prior !== entry.canonical)
+@@ -531,7 +540,7 @@
+       pending.set(id, entry.canonical);
+     }
+     const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
+-    const packs = this.messageIndex.prepare(command.entries);
++    const packs = this.messageIndex.prepare(entries);
+     try {
+       const next = A.change(
+         this.document,
+@@ -539,6 +548,7 @@
+         writeMetadata,
+       );
+       this.document = next;
++      this.#deferred = undefined;
+       this.#relay = this.document;
+       this.messageIndex.adopt(A.getHeads(next)[0]!, packs);
+       this.activation = undefined;
+@@ -560,15 +570,28 @@
+       throw new TypeError("Capture token is invalid.");
+     if (this.readCapture(token) !== undefined)
+       throw new TypeError("Capture token is already used.");
++    const join = this.#deferred;
++    const packs = this.messageIndex.prepare(join ? [join] : []);
+     const observation = JSON.stringify([
+-      decodeRef(readCell(this.document.semanticRoot, "Semantic root")),
++      join?.ref ??
++        decodeRef(readCell(this.document.semanticRoot, "Semantic root")),
+       material,
+       [...A.getHeads(this.document)].sort(),
+     ]);
+     try {
+-      this.document = A.change(this.document, { message: "[]" }, (draft) => {
+-        draft.captures[token] = cell(observation);
+-      });
++      this.document = A.change(
++        this.document,
++        { message: encodeChangeMessageV1(packs) },
++        (draft) => {
++          if (join) draft.semanticRoot = cell(encodeRef(join.ref));
++          draft.captures[token] = cell(observation);
++        },
++      );
++      if (join) {
++        this.messageIndex.adopt(A.getHeads(this.document)[0]!, packs);
++        this.canonicalByUuid.set(join.record[2], join.canonical);
++        this.#deferred = undefined;
++      }
+       this.#relay = this.document;
+       this.activation = undefined;
+     } catch (error) {
+@@ -597,7 +620,8 @@
+   private settlementParents(document: A.Doc<NativeState>, hash: string) {
+     const change = A.inspectChange(document, hash)!;
+     if (!change.ops.length) return change.deps;
+-    if (change.deps.length < 2) return;
++    // Never suppress a capture that also commits the observed pair.
++    if (change.deps.length < 2 || change.ops.length !== 2) return;
+     const root = writtenRoot(document, hash);
+     if (!root) return;
+     const canonical = this.canonicalByUuid.get(root.root[0]);
+@@ -614,6 +638,7 @@
+   // Only peel a join of joins. Keep the first settlement over an edit or
+   // capture, including every causal ancestor needed by a later real edit.
+   private syncSource(): A.Doc<NativeState> {
++    if (this.#deferred) return this.document;
+     if (this.#relay) return this.#relay;
+     const heads = A.getHeads(this.document);
+     const pending = [...heads];
+@@ -868,13 +893,15 @@
+         throw new TypeError("Merge removed or changed a committed record.");
+     }
+     const protocol = ImmutableRunProtocolV1.validate([...merged.values()]);
++    const deferred = deferredPair(staged);
+     const candidate = new AutomergeImmutableRunDocument(
+-      reconcileSemanticRoots(staged, protocol.maximalRoots),
++      deferred ? staged : reconcileSemanticRoots(staged, protocol.maximalRoots),
+     );
+-    candidate.ensureOneNativeHead();
++    if (!deferred) candidate.ensureOneNativeHead();
+     const accepted = candidate.#validate(undefined, this.#verified);
+     candidate.rebuildUuidIndex(accepted.entries);
+     this.document = candidate.document;
++    this.#deferred = candidate.#deferred;
+     this.#relay = undefined;
+     this.canonicalByUuid = candidate.canonicalByUuid;
+     this.messageIndex = candidate.messageIndex;
+@@ -901,15 +928,19 @@
+     assertHeader(this.document);
+     const namespace = collectRecordNamespace(this.document);
+     this.messageIndex = namespace.index;
+-    const entries = Object.freeze([...namespace.records.values()]);
++    const deferred = deferredPair(this.document);
++    const entries = Object.freeze([
++      ...namespace.records.values(),
++      ...(deferred ? [deferred] : []),
++    ]);
+     const protocol = ImmutableRunProtocolV1.validate(entries);
+     validateIdentityFacts(
+       entries,
+       readCell(this.document.rootBlock, "Root Block"),
+     );
+-    const root = decodeRef(
+-      readCell(this.document.semanticRoot, "Semantic root"),
+-    );
++    const root =
++      deferred?.ref ??
++      decodeRef(readCell(this.document.semanticRoot, "Semantic root"));
+     if (
+       protocol.maximalRoots.length !== 1 ||
+       !sameRef(protocol.maximalRoots[0]!, root)
+@@ -936,6 +967,7 @@
+       protocol,
+       new Map(),
+       namespace.byChange,
++      deferred,
+       prefix,
+       recovery,
+     );
+@@ -950,6 +982,7 @@
+     else validateImmutableRunCommandsV1(protocol, provider);
+     provider.finishRecovery();
+     this.#verified = staged;
++    this.#deferred = deferred;
+     this.activation = Object.freeze({ root, entries, protocol, provider });
+     this.activeRunSourceUnits = protocol.runSourceUnits;
+     return this.activation;
+@@ -1041,6 +1074,7 @@
+     private readonly protocol: ImmutableRunProtocolV1,
+     recordDepths: ReadonlyMap<string, number>,
+     byChange: ReadonlyMap<string, readonly CanonicalRecordEntry[]>,
++    deferred: CanonicalRecordEntry | undefined,
+     prefix?: VerifiedFrontier,
+     private recovery?: ImmutableRunRecovery,
+   ) {
+@@ -1063,8 +1097,13 @@
+       }
+       for (const [hash, versions] of prefix.rootVersions)
+         rootVersions.set(hash, versions);
+-      for (const [ref, evidence] of prefix.provenance)
++      for (const [ref, evidence] of prefix.provenance) {
+         this.#commandProvenance.set(ref, evidence);
++        this.#rootMetadata.set(
++          encodeRef(evidence.semanticRoot),
++          evidence.dependencyMetadata,
++        );
++      }
+       recovery?.trace.reused.push({
+         heads: [...prefix.heads],
+         validatorVersion: recovery.validatorVersion,
+@@ -1084,12 +1123,12 @@
+           deps: [...change.deps],
+         });
+       rejectHeaderMutation(change, labels.size === 0);
+-      const { metadata, dependencyMetadata } = this.projectMetadata(
++      let { metadata, dependencyMetadata } = this.projectMetadata(
+         change,
+         recordDepths,
+         rootVersions,
+       );
+-      const dependencyLabels = maximalLabels(
++      let dependencyLabels = maximalLabels(
+         change.deps.flatMap((dependency) => {
+           const values = labels.get(dependency);
+           if (values === undefined)
+@@ -1098,8 +1137,28 @@
+         }),
+         protocol,
+       );
+-      const manifests = byChange.get(change.hash);
++      let manifests = byChange.get(change.hash);
+       if (!manifests) throw new TypeError("Unaudited message");
++      const folded =
++        manifests.length > 1
++          ? manifests.find((e) => e.record[3] === "join")
++          : undefined;
++      if (folded) {
++        if (
++          !manifests.some((e) => e.record[3] === "manifest") ||
++          !sameRefSets(dependencyLabels, joinInputs(folded)) ||
++          !pairParents(document, change, folded)
++        )
++          throw new TypeError("Folded join differs from the observed pair.");
++        manifests = manifests.filter((entry) => entry !== folded);
++        dependencyLabels = [folded.ref];
++        dependencyMetadata = Object.freeze({
++          ...dependencyMetadata,
++          semanticRoot: encodeRef(folded.ref),
++        });
++        this.#rootMetadata.set(encodeRef(folded.ref), dependencyMetadata);
++      }
++      let tokens: readonly string[] = [];
+       const roots = manifests.filter(
+         (entry) => entry.record[3] === "manifest" || entry.record[3] === "join",
+       );
+@@ -1175,36 +1234,40 @@
+             throw new TypeError(
+               "Join inputs differ from maximal native dependency labels.",
+             );
+-          validateCommandOps(change, document, [root], recordDepths, false);
++          if (change.ops.length === 2)
++            validateCommandOps(change, document, [root], recordDepths, false);
++          else {
++            if (!pairParents(document, change, root))
++              throw new TypeError(
++                "Capture join differs from the observed pair.",
++              );
++            tokens = validateRootlessChange(change, document, [root.ref], true);
++          }
+         }
+         nextLabels = Object.freeze([root.ref]);
+       } else {
+         if (manifests.length)
+           throw new TypeError("Unexpected rootless records");
+-        const tokens = validateRootlessChange(
+-          change,
+-          document,
+-          dependencyLabels,
++        tokens = validateRootlessChange(change, document, dependencyLabels);
++      }
++      for (const token of tokens) {
++        if (captureTokens.has(token))
++          throw new TypeError(
++            "Native capture token was written more than once.",
++          );
++        captureTokens.add(token);
++        const encoded = metadata.captures.get(token);
++        if (encoded === undefined)
++          throw new TypeError("Native capture metadata is missing.");
++        const parsed: unknown = JSON.parse(encoded);
++        if (!Array.isArray(parsed) || parsed.length !== 3)
++          throw new TypeError("Capture metadata is invalid.");
++        this.validateCaptureMaterial(
++          parsed[1],
++          decodeRefValue(parsed[0]),
++          dependencyMetadata,
++          captureExpectedByRoot,
+         );
+-        for (const token of tokens) {
+-          if (captureTokens.has(token))
+-            throw new TypeError(
+-              "Native capture token was written more than once.",
+-            );
+-          captureTokens.add(token);
+-          const encoded = metadata.captures.get(token);
+-          if (encoded === undefined)
+-            throw new TypeError("Native capture metadata is missing.");
+-          const parsed: unknown = JSON.parse(encoded);
+-          if (!Array.isArray(parsed) || parsed.length !== 3)
+-            throw new TypeError("Capture metadata is invalid.");
+-          this.validateCaptureMaterial(
+-            parsed[1],
+-            decodeRefValue(parsed[0]),
+-            dependencyMetadata,
+-            captureExpectedByRoot,
+-          );
+-        }
+       }
+       labels.set(change.hash, nextLabels);
+       if (nextLabels.length !== 1)
+@@ -1217,6 +1280,21 @@
+           "Native semantic-root cell differs from its causal label.",
+         );
+       this.#rootMetadata.set(encodeRef(nextLabels[0]!), metadata);
++    }
++    if (deferred) {
++      const heads = A.getHeads(document);
++      const first = this.#metadataByChange.get(heads[0]!)!;
++      const union = applyMetadataPatches(
++        first,
++        A.diff(document, [heads[0]!], heads),
++      );
++      this.#rootMetadata.set(
++        encodeRef(deferred.ref),
++        Object.freeze({
++          ...union,
++          semanticRoot: encodeRef(deferred.ref),
++        }),
++      );
+     }
+     const authored = new Set([
+       ...this.#commandProvenance.keys(),
+@@ -1232,7 +1310,7 @@
+         throw new TypeError("Semantic root record lacks native provenance.");
+     stage({
+       heads: A.getHeads(document).sort(),
+-      records: entries.map((entry) => entry.ref),
++      records: entries.filter((e) => e !== deferred).map((entry) => entry.ref),
+       metadata: this.#metadataByChange,
+       provenance: this.#commandProvenance,
+       rootVersions: this.#versions,
+@@ -1291,9 +1369,9 @@
+   }
+
+   public captureRoot(token: string): RecordRef | undefined {
+-    const value = this.#metadataByChange
+-      .get(A.getHeads(this.document)[0] ?? "")
+-      ?.captures.get(token);
++    const value = A.getHeads(this.document)
++      .map((h) => this.#metadataByChange.get(h)?.captures.get(token))
++      .find((v) => v !== undefined);
+     if (value === undefined) return undefined;
+     const parsed: unknown = JSON.parse(value);
+     if (!Array.isArray(parsed)) throw new TypeError("Capture is invalid.");
+@@ -1674,10 +1752,14 @@
+   change: A.DecodedChange,
+   document: A.Doc<NativeState>,
+   dependencyLabels: readonly RecordRef[],
++  folded = false,
+ ): readonly string[] {
+   if (change.ops.length === 0) return [];
+   const writes = extractCellWrites(change, document.captures, "capture");
+-  if (change.ops.length !== writes.size * 2)
++  if (
++    change.ops.length !== writes.size * 2 + (folded ? 2 : 0) ||
++    (folded && writes.size !== 1)
++  )
+     throw new TypeError("Rootless native change contains non-capture writes.");
+   if (dependencyLabels.length !== 1)
+     throw new TypeError(
+@@ -2153,6 +2235,62 @@
+   return { manifest, entries };
+ }
+
++// Only two directly authored typing/correction tips are eligible. A capture,
++// structural command or wider union keeps the original recovery path.
++function deferredPair(doc: A.Doc<NativeState>, heads = A.getHeads(doc)) {
++  if (heads.length !== 2) return;
++  const tips: RecordRef[] = [];
++  for (const hash of heads) {
++    const change = A.inspectChange(doc, hash)!;
++    const records = decodeChangeMessageV1(change.message).flatMap(
++      (p) => p.entries,
++    );
++    const manifest = records.find((e) => e.record[3] === "manifest");
++    const body = manifest?.record[10];
++    if (
++      !manifest ||
++      !body ||
++      !isCommandBody(body) ||
++      body[0] !== "apply" ||
++      !body[4] ||
++      body[6].length ||
++      body[7].length ||
++      body[5].some((row) => row[0] !== "payload")
++    )
++      return;
++    const effect = records.find((e) => sameRef(e.ref, body[4]!));
++    if (!effect || effect.record[3] !== "payload-effect-v2") return;
++    const payloads = decodeImmutableRunPayloadOperationsV1(
++      effect.record[10][2] as string,
++    ).map((r) => r.operation);
++    if (!isOrdinaryTextChange({ payloads })) return;
++    requireRootWrite(change, doc, encodeRef(manifest.ref));
++    tips.push(manifest.ref);
++  }
++  if (sameRef(tips[0]!, tips[1]!)) return;
++  return joinRecord(doc, tips, heads);
++}
++
++// A retained writer can add a redundant dependency. Select the two overwritten
++// native root cells, then check the observed labels and the exact pair ID.
++function pairParents(
++  doc: A.Doc<NativeState>,
++  change: A.DecodedChange,
++  join: CanonicalRecordEntry,
++) {
++  const pred = change.ops.find(
++    (op) => op.obj === "_root" && op.key === "semanticRoot",
++  )?.pred;
++  if (pred?.length !== 2) return;
++  const parents = change.deps.filter((h) => {
++    const cell = writtenRoot(doc, h);
++    return cell && pred.includes(cell.id);
++  });
++  return deferredPair(doc, parents)?.canonical === join.canonical
++    ? parents
++    : undefined;
++}
++
+ function matchesIncomingJoin(
+   received: A.Doc<NativeState>,
+   change: A.DecodedChange,
+@@ -2179,11 +2317,14 @@
+ // each peer answers the other's join with another join indefinitely. Derive
+ // a private, one-change actor and a v4-shaped record ID from the exact native
+ // frontier. Neither one represents a user. Version the encoding with the layout.
+-function settlementIdentity(document: A.Doc<NativeState>) {
++function settlementIdentity(
++  document: A.Doc<NativeState>,
++  heads = A.getHeads(document),
++) {
+   const seed = JSON.stringify([
+     "coedit-settlement-1",
+     LAYOUT,
+-    A.getHeads(document).sort(),
++    [...heads].sort(),
+   ]);
+   const bytes = digest(new TextEncoder().encode(seed));
+   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+@@ -2249,8 +2390,9 @@
+ function joinRecord(
+   document: A.Doc<NativeState>,
+   inputs: readonly RecordRef[],
++  heads = A.getHeads(document),
+ ): CanonicalRecordEntry {
+-  const { uuid } = settlementIdentity(document);
++  const { uuid } = settlementIdentity(document, heads);
+   const sorted = [...inputs].sort((left, right) =>
+     encodeRef(left).localeCompare(encodeRef(right)),
+   );
+diff --git a/scripts/step3-unit10-deferred.test.mjs b/scripts/step3-unit10-deferred.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/step3-unit10-deferred.test.mjs
+@@ -0,0 +1,129 @@
++import { beforeAll, expect, it } from "vitest";
++import * as A from "@automerge/automerge";
++import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
++import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
++import { commitRecordV1 as commitRecord } from "../qualification/step3/immutableRuns/record.ts";
++import { decodeChangeMessageV1 } from "../qualification/step3/immutableRuns/changeMessageRecords.ts";
++import {
++  checkpoint,
++  recover,
++  validatorVersion,
++} from "./step3-unit10-checkpoint.mjs";
++import {
++  heads,
++  inline,
++  makeFixture,
++  material,
++} from "./step3-unit10-recovery-fixture.mjs";
++
++const compare = (a, b) => a.localeCompare(b);
++const factory = (openActor) =>
++  createAutomergeImmutableRunCarrierFactory(
++    { encode: (x) => x, decode: (x) => x },
++    { compare, comparePrimary: compare },
++    { openActor, purePositionDecoder: true, paragraphRoutingVersion: 3 },
++  );
++let f;
++beforeAll(() => {
++  f = makeFixture({ factory, Native, commitRecord });
++});
++const doc = (p) => p.native.document;
++const load = (bytes) => factory().load(bytes);
++function edit(p, id, offset = 0) {
++  p.applyOrdinaryChange(
++    {
++      context: { actorId: id, effectId: id },
++      payloads: [
++        {
++          kind: "insert-text",
++          inlineContentId: inline,
++          offset,
++          text: "x",
++          origin: { kind: "human", id },
++        },
++      ],
++    },
++    p.readOrdinaryTextRange(inline, 0, 0).revision,
++  );
++}
++function checkNext(p, mutate) {
++  const prior = p.native.heads();
++  expect(prior).toHaveLength(2);
++  const count = A.stats(doc(p)).numChanges;
++  const writer = A.getActorId(doc(p));
++  const value = mutate();
++  expect(A.stats(doc(p)).numChanges).toBe(count + 1);
++  expect(p.native.heads()).toHaveLength(1);
++  const next = A.inspectChange(doc(p), p.native.heads()[0]);
++  expect(next.actor).toBe(writer);
++  expect(next.deps).toEqual(expect.arrayContaining(prior));
++  const records = decodeChangeMessageV1(next.message).flatMap(
++    (pack) => pack.entries,
++  );
++  expect(records.filter((e) => e.record[3] === "join")).toHaveLength(1);
++  expect(material(load(p.encode()))).toEqual(material(p));
++  return value;
++}
++function resume(bytes, prefix) {
++  let state;
++  const result = recover({
++    nativeBytes: bytes,
++    source: "local",
++    checkpoint: {
++      bytes: checkpoint({ Native, nativeBytes: prefix }),
++      heads: heads(prefix),
++      validatorVersion,
++    },
++    factory,
++    publish: (s) => {
++      state = s;
++    },
++  });
++  expect(result.status, result.detail).toBe("editable");
++  expect(result.trace.generated).toEqual([]);
++  expect(result.trace.reused).toHaveLength(1);
++  return state;
++}
++it("reconstructs two tips without authoring a change and folds only on real publication", () => {
++  const bytes = f.merged.bytes;
++  expect(heads(bytes).sort()).toEqual(
++    [...f.prefix.heads, ...f.bob.heads].sort(),
++  );
++  const { carrier, materialize } = resume(bytes, f.prefix.bytes);
++  expect(carrier.native.heads()).toEqual(heads(bytes));
++  expect(material(carrier)).toEqual(f.merged.expected);
++  expect(() => checkpoint({ Native, nativeBytes: carrier.encode() })).toThrow(
++    /settled/,
++  );
++  const saved = carrier.encode();
++  expect(() => edit(carrier, "bad", 300)).toThrow();
++  expect(carrier.encode()).toEqual(saved);
++  checkNext(carrier, () => edit(carrier, "next"));
++  const read = materialize(heads(bytes));
++  expect(heads(read.encode())).toEqual(heads(bytes));
++  expect(material(read)).toEqual(f.merged.expected);
++  const after = carrier.encode();
++  expect(material(resume(after, after).carrier)).toEqual(material(carrier));
++  expect(material(resume(after, f.prefix.bytes).carrier)).toEqual(
++    material(carrier),
++  );
++  expect(() => load(f.malformed)).toThrow(/Authored run differs/);
++});
++it("captures both native heads and restores their exact text and Origins across a cold checkpoint", () => {
++  const p = load(f.merged.bytes);
++  const saved = p.snapshot();
++  const token = checkNext(p, () => p.captureHistoricalState());
++  expect(p.native.readCapture(token).heads).toEqual(heads(f.merged.bytes));
++  const prefix = p.encode();
++  edit(p, "after");
++  const live = resume(p.encode(), prefix).carrier;
++  expect(live.materializeHistoricalState(token)).toEqual(saved);
++  live.restoreHistoricalState(token, {
++    actorId: "restorer",
++    effectId: "restore",
++  });
++  expect(load(live.encode()).materializeHistoricalState(token)).toEqual(saved);
++  expect(material(load(live.encode())).payloads).toEqual(
++    f.merged.expected.payloads,
++  );
++});
