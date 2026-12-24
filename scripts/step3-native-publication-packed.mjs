@@ -1,4 +1,4 @@
-/** Diagnostic adapter for the packed storage gate, driven by genuine prepared trie commands. */
+/** Diagnostic adapter for the packed storage gate, driven by genuine prepared deferred-pair commands. */
 import { withinNativeTrace } from "./step3-native-trace-interval.mjs";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
@@ -329,6 +329,6 @@ export async function verifyPacked(server, fixture, afterPath, layout) {
     checkedRecords: entries.length,
     target: fixture.expectedTarget,
     validation:
-      "physical-audit-exact-records-and-metadata-against-trie-plus-shared-text-origin-projection",
+      "physical-audit-exact-records-and-metadata-against-deferred-pair-plus-shared-text-origin-projection",
   };
 }
