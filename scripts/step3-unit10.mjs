@@ -19,7 +19,7 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
-    "message-checkout": { type: "string" },
+    "trie-checkout": { type: "string" },
     adapter: { type: "string" },
     "full-history": { type: "boolean" },
     h500: { type: "boolean" },
@@ -84,15 +84,24 @@ function incomplete(name, error) {
   };
 }
 
+// PR 70 before promotion of the guarded layout (d1802941). Match every other source to the candidate.
+const trieSources = {
+  "qualification/step3/immutableRuns/automergeCarrier.ts":
+    "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78",
+  "qualification/step3/immutableRuns/nativeDocument.ts":
+    "ca4bed2fd7caedd4b2f80c86aa7f21bcfb44741e896300ee2e73864afe08d9ba",
+  "qualification/step3/immutableRuns/sourceIndex.ts":
+    "24dbbbee9ff278872d9eca95c2855e34d2a788f586598f50e87ce7f84bbbe16e",
+};
 function paragraphs() {
   const checks = [];
   const layouts = [
-    ["trie", root, "step3-immutable-runs-v1"],
     [
-      "message",
-      values["message-checkout"] && resolve(values["message-checkout"]),
-      "step3-immutable-runs-change-message-v1",
+      "trie",
+      values["trie-checkout"] && resolve(values["trie-checkout"]),
+      "step3-immutable-runs-v1",
     ],
+    ["message", root, "step3-immutable-runs-deferred-pair-v1"],
   ];
   for (const [layout, cwd, layoutId] of layouts) {
     for (const operation of ["split", "join"]) {
@@ -102,7 +111,7 @@ function paragraphs() {
           layout,
           operation,
           status: "blocked",
-          detail: "Provide the reconstructed change-message checkout.",
+          detail: "Provide the trie checkout.",
         });
         continue;
       }
@@ -121,8 +130,14 @@ function paragraphs() {
         );
         const profile = data.find((row) => row.kind === "profile");
         for (const [file, hash] of Object.entries(profile.sourceSha256)) {
-          if (file === "qualification/step3/immutableRuns/nativeDocument.ts")
+          if (layout === "trie" && Object.hasOwn(trieSources, file)) {
+            assert.equal(
+              hash,
+              trieSources[file],
+              "unexpected trie control: " + file,
+            );
             continue;
+          }
           assert.equal(
             createHash("sha256")
               .update(readFileSync(join(root, file)))

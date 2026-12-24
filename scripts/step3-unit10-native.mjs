@@ -1,5 +1,5 @@
 // Diagnostic only. Attach to this process without opening a debugging port.
-// The four offsets are function-body starts in the exact Node WASM binary
+// The five offsets are function-body starts in the exact Node WASM binary
 // below, from Debugger.disassembleWasmModule.functionBodyOffsets (80 imports).
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
@@ -10,6 +10,7 @@ import { sha256 } from "./step3-unit10-lifecycle-recovery.mjs";
 const pin = "304ea6e230898ed66af3c29ac554a36c15bbe03f5c8816b5310fddb88f7f5d78";
 const probes = [
   [106, 417020, "::commit_impl"],
+  [111, 465701, "::receive_sync_message_inner"],
   [117, 521860, "::Columns>::splice"],
   [119, 539622, "::insert_actor"],
   [749, 1878753, "::Columns>::rewrite_with_new_actor"],
@@ -87,14 +88,17 @@ export async function observeNativeEntries(emit) {
     }
   });
   return {
-    record(action) {
+    record(action, receipt = false) {
       active = new Map();
       try {
         const result = action();
         if (failure) throw failure;
         assert.ok(
-          active.has(106) && active.has(117),
-          "Missing native transaction or column splice",
+          receipt
+            ? active.has(111) && !active.has(106)
+            : active.has(106) && active.has(117),
+          "Unexpected native receipt or publication entries " +
+            [...active.keys()],
         );
         return { result, entries: Object.fromEntries(active) };
       } finally {

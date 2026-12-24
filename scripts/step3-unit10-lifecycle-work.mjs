@@ -155,6 +155,9 @@ try {
       purePositionDecoder: true,
       paragraphRoutingVersion: 3,
     });
+  const { decodeChangeMessageV1 } = await at(
+    "immutableRuns/changeMessageRecords",
+  );
   const lower = "00".repeat(16);
   const { freshWriterActor } = await at("immutableRuns/writerActor");
   function actors(registration, original) {
@@ -332,10 +335,9 @@ try {
         const inbound = phase.endsWith("peer-merge");
         let nativeEntries;
         const action =
-          nativeTrace &&
-          (/^(first|following)-/.test(phase) || (batch && inbound))
+          nativeTrace && (/^(first|following)-/.test(phase) || inbound)
             ? () => {
-                const measured = nativeTrace.record(run);
+                const measured = nativeTrace.record(run, inbound);
                 nativeEntries = measured.entries;
                 return measured.result;
               }
@@ -448,6 +450,33 @@ try {
       } else {
         await edit("first-after-merge", "3");
         await edit("following-after-merge", "4");
+      }
+      // Outside all measured intervals, count the physical entries too.
+      // The command counter alone excludes a join in its change message.
+      if (paired) {
+        for (const bytes of A.getAllChanges(live.native.document)) {
+          const change = A.decodeChange(bytes);
+          if (change.actor !== opened) continue;
+          const entries = decodeChangeMessageV1(change.message).flatMap(
+            (p) => p.entries,
+          );
+          const phase = entries.find((e) => e.record[3] === "manifest")
+            .record[7][1];
+          const joins = entries.filter((e) => e.record[3] === "join").length;
+          assert.equal(
+            joins,
+            Number(["first-after-merge", "first-after-repeat"].includes(phase)),
+          );
+          emit({
+            kind: "physical",
+            ...coord,
+            phase,
+            joins,
+            records: entries.length,
+            deps: change.deps.length,
+            bytes: bytes.length,
+          });
+        }
       }
       const check = (carrier) => {
         const material = carrier.snapshot();

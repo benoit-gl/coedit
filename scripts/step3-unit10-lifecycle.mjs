@@ -78,8 +78,8 @@ const revalidation = matches ? freshRecovery() : undefined;
 const gated = revalidation?.status === "pass";
 const useRecovery = gated ? [adapterFile] : [];
 const candidate = gated
-  ? "versioned trie with supplied checkpoint recovery"
-  : "versioned trie with full replay";
+  ? "versioned change-message with supplied checkpoint recovery"
+  : "versioned change-message with full replay";
 writeFileSync(
   join(out, "profile.json"),
   JSON.stringify(
@@ -181,7 +181,7 @@ function lifecycle(history) {
   if (complete) {
     assert.equal(
       data.find((r) => r.kind === "setup").nativeLayout,
-      "step3-immutable-runs-v1",
+      "step3-immutable-runs-deferred-pair-v1",
     );
     assert.equal(
       data.find((r) => r.kind === "header").configuration

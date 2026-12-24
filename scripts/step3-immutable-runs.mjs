@@ -23,7 +23,9 @@ const av = process.argv.slice(2),
 const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(opt("--root", resolve(here, ".."))),
   out = opt("--out");
-const layout = readImmutableRunLayout(av);
+const layout = av.includes("--layout")
+  ? readImmutableRunLayout(av)
+  : "change-message";
 const versioned = has("--unit10-versioned");
 const recoveryModule = opt("--unit10-recovery")
   ? await import("./step3-unit10-lifecycle-recovery.mjs")
@@ -32,7 +34,7 @@ const adapter =
   recoveryModule && (await recoveryModule.recoveryAt(opt("--unit10-recovery")));
 if (adapter && !versioned)
   throw Error("Recovery qualification requires --unit10-versioned");
-if (layout !== "trie")
+if (layout !== "change-message")
   throw Error(
     `Lifecycle unavailable for ${layout}: this layout has no integrated carrier factory.`,
   );
