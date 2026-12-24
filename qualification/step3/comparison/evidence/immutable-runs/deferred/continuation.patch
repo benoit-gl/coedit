@@ -106,7 +106,29 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      const remaining = new Set(delta.map(({ hash }) => hash));
      const commands: NativeProjectionStep[] = [];
      const joins: CanonicalRecordEntry[] = [];
-@@ -844,6 +858,22 @@
+@@ -796,8 +810,19 @@
+     let previous:
+       { hash: string; concurrent: readonly RecordRef[] } | undefined;
+     const rootAt = (hash: string) => {
+-      const versions = this.#verified?.rootVersions.get(hash);
+-      const metadata = this.#verified?.metadata.get(hash);
++      // A validated capture over one head did not write semanticRoot.
++      // Its unique native cell is still the parent's exact cell, even
++      // when that parent itself captured a Version after a folded join.
++      if (
++        observed?.heads.length === 1 &&
++        observed.heads[0] === hash &&
++        !A.getConflicts(this.document, "semanticRoot")
++      ) {
++        const id = A.getObjectId(this.document.semanticRoot);
++        if (id) return { id, root: observed.root };
++      }
++      const versions = baseline.rootVersions.get(hash);
++      const metadata = baseline.metadata.get(hash);
+       return metadata && versions?.length === 1
+         ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
+         : writtenRoot(received, hash);
+@@ -844,6 +869,22 @@
              return;
            parents = [prior];
          }
@@ -129,7 +151,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
          let concurrent: readonly RecordRef[];
          if (previous && previous.hash === parents[0] && deps.length === 1) {
            // Consecutive edits on the same branch inherit the same
-@@ -855,10 +885,14 @@
+@@ -855,10 +896,21 @@
              commands.length || joins.length ? received : this.document;
            for (const meta of A.getChangesMetaSince(doc, parents)) {
              if (remaining.has(meta.hash)) continue;
@@ -140,7 +162,14 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 +            // Roll back across activation only for an ordinary suffix
 +            // with reconstructed counts. No structural or routed history.
 +            if (deps.includes(meta.hash)) return;
-+            if (besideCapture && meta.hash === observed?.hash) continue;
++            // After the first settlement this same validated capture is
++            // an ancestor of our tip. It contributes no text facts. Keep
++            // checking every missing change on both sides of it.
++            if (
++              (!observed || besideCapture) &&
++              meta.hash === this.#observed?.hash
++            )
++              continue;
 +            if (besideCapture) return;
 +            if (baseline.metadata.has(meta.hash)) {
 +              if (!reversiblePair || !ordinaryTip(received, meta.hash)) return;
@@ -148,7 +177,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
              const other = writtenRoot(received, meta.hash);
              if (!other) return;
              missing.push(other.root);
-@@ -874,7 +908,19 @@
+@@ -874,7 +926,19 @@
      // Join-only acknowledgements need the idle-link suppression in reconcile.
      if (!commands.length) return;
      const tips: RecordRef[] = [];
@@ -169,7 +198,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        const cell = writtenRoot(received, hash);
        if (!cell) return;
        tips.push(cell.root);
-@@ -882,9 +928,13 @@
+@@ -882,9 +946,13 @@
      // A capture may have committed the same pair as an incoming edit.
      // Its label is then an ancestor of the edit. Settle only maximal labels.
      if (tips.length > 1 && hasCaptureTip(received)) return;
@@ -185,7 +214,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      if (join) {
        joins.push(join);
        added.push(join);
-@@ -935,6 +985,7 @@
+@@ -935,6 +1003,7 @@
      this.activeRunSourceUnits = candidate.activeRunSourceUnits;
      this.activation = candidate.activation;
      this.#verified = candidate.#verified;
@@ -193,7 +222,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    }
 
    /** Performs complete layout, record, command, and native-provenance validation. */
-@@ -1008,9 +1059,35 @@
+@@ -1008,9 +1077,35 @@
        );
      else validateImmutableRunCommandsV1(protocol, provider);
      provider.finishRecovery();
@@ -230,7 +259,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      this.activeRunSourceUnits = protocol.runSourceUnits;
      return this.activation;
    }
-@@ -2275,34 +2352,40 @@
+@@ -2275,34 +2370,40 @@
    if (heads.length !== 2) return;
    const tips: RecordRef[] = [];
    for (const hash of heads) {
@@ -391,7 +420,7 @@ diff --git a/scripts/step3-unit10-continuation.test.mjs b/scripts/step3-unit10-c
 new file mode 100644
 --- /dev/null
 +++ b/scripts/step3-unit10-continuation.test.mjs
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,387 @@
 +import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 +import { beforeAll, expect, it } from "vitest";
 +import * as A from "@automerge/automerge";
@@ -686,3 +715,96 @@ new file mode 100644
 +  expect(material(p)).toEqual(material(expected));
 +  expect(p.materializeHistoricalState(token)).toEqual(snapshot);
 +});
++it("uses the unchanged native root when the observed head is another Version", () => {
++  const p = load(f.merged.bytes);
++  const saved = p.snapshot();
++  const tokens = [p.captureHistoricalState(), p.captureHistoricalState()];
++  const base = p.encode();
++  const c = load(base),
++    e = load(base);
++  tokens.push(c.captureHistoricalState());
++  const captured = c.encode();
++  edit(e, "sibling");
++  const expected = load(union(captured, e.encode()));
++  for (const receiver of [c, load(captured), resume(captured).carrier]) {
++    expect(send(receiver, base, e)).toBe("project");
++    expect(receiver.native.heads()).toEqual(expected.native.heads());
++    expect(material(receiver)).toEqual(material(expected));
++    edit(receiver, "continued");
++    const cold = load(receiver.encode());
++    expect(material(cold)).toEqual(material(receiver));
++    for (const token of tokens)
++      expect(cold.materializeHistoricalState(token)).toEqual(saved);
++  }
++});
++function reconnect(p, q) {
++  const peers = [p, q],
++    states = [A.initSyncState(), A.initSyncState()];
++  for (let round = 0; round < 12; round++) {
++    let count = 0;
++    for (const i of [0, 1]) {
++      const [next, message] = peers[i].native.generateSyncMessage(states[i]);
++      states[i] = next;
++      if (!message) continue;
++      count++;
++      const j = 1 - i;
++      states[j] = peers[j].receiveSyncMessage(states[j], message).state;
++    }
++    if (!count) {
++      expect(p.native.heads()).toEqual(q.native.heads());
++      expect(material(p)).toEqual(material(q));
++      return;
++    }
++  }
++  throw Error("Peers failed to idle");
++}
++it.each(["third", "capture"])(
++  "reconnects a %s race after the first key and resumes editing",
++  (scenario) => {
++    const p = resume(f.merged.bytes).carrier,
++      saved = p.snapshot();
++    const base = scenario === "third" ? f.seed.bytes : f.merged.bytes;
++    const token =
++      scenario === "capture" ? p.captureHistoricalState() : undefined;
++    const e = load(base);
++    edit(e, "remote", 2);
++    expect(send(p, base, e)).toBe("project");
++    edit(p, "local");
++    reconnect(p, e);
++    if (token) expect(e.materializeHistoricalState(token)).toEqual(saved);
++    edit(e, "returning");
++    reconnect(p, e);
++    const cold = load(p.encode());
++    expect(material(cold)).toEqual(material(p));
++    if (token) expect(cold.materializeHistoricalState(token)).toEqual(saved);
++  },
++);
++for (const folded of [false, true]) {
++  it(
++    "projects later packets on the same writer branch beside a " +
++      (folded ? "folded" : "single") +
++      " Version",
++    () => {
++      const base = folded ? f.merged.bytes : f.seed.bytes;
++      const c = load(base),
++        e = load(base),
++        saved = c.snapshot(),
++        token = c.captureHistoricalState();
++      const captured = c.encode();
++      const readers = [c, load(captured), resume(captured).carrier];
++      for (let j = 0; j < 3; j++) {
++        const prefix = e.encode();
++        edit(e, "edit-" + j, j);
++        for (const p of readers) {
++          const expected = load(union(p.encode(), e.encode()));
++          expect(send(p, prefix, e)).toBe("project");
++          expect(p.native.heads()).toEqual(expected.native.heads());
++          expect(material(p)).toEqual(material(expected));
++          const cold = load(p.encode());
++          expect(material(cold)).toEqual(material(expected));
++          expect(cold.materializeHistoricalState(token)).toEqual(saved);
++        }
++      }
++    },
++  );
++}
