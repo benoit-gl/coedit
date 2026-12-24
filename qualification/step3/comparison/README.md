@@ -46,6 +46,8 @@ The [batch results](UNIT10_SCENARIOS.md#ordinary-edit-batch-results) cover seven
 the first encounter between concurrent writers and a repeat exchange.
 The [settlement results](UNIT10_SCENARIOS.md#settlement-results) compare native copies, failed
 receipts and join actors across complete exchanges.
+The [deferred join results](UNIT10_SCENARIOS.md#deferred-join-results) cover two concurrent heads,
+the next local edit, Version capture and the return of a third writer.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

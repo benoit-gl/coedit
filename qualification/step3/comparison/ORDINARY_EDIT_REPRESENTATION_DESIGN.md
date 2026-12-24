@@ -157,6 +157,11 @@ history traversal and bounded record counts. Time mounted delivery during local 
 incompatible results and untested cases explicit. The two-head case is an experimental scope,
 not a limit on valid documents. This investigation does not adopt a new readiness contract.
 
+The [deferred join results](UNIT10_SCENARIOS.md#deferred-join-results) show the pair surviving
+reopen without a new actor. One native staging fork remains per receipt. A third concurrent
+edit after reopen or an ordinary edit concurrent with a Version can still require reconciliation.
+The experiment keeps the original adapter and checkpoint requirements in force.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID

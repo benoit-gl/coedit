@@ -3,9 +3,137 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
-The [settlement results](#settlement-results) follow the [ordinary edit batch results](#ordinary-edit-batch-results),
+The [deferred join results](#deferred-join-results) follow the [settlement results](#settlement-results),
+[ordinary edit batch results](#ordinary-edit-batch-results),
 [live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
 [earlier trie measurements](#checkpoint-and-native-work-follow-up).
+
+## Deferred join results
+
+**Two concurrent edits can share a visible document without a new Automerge actor.**
+In the [isolated layout](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#deferred-join-investigation),
+both peers reached idle with identical pairs of native heads. Saving and reopening the pair
+preserved both heads. The next edit or Version capture stored the two-input semantic join
+and the requested operation in one native change. No preparation action was needed.
+The default qualification adapter still uses immediate settlement.
+
+### Work through idle and on the next edit
+
+Both peers edited once per round for eight rounds. The [settlement probe](#from-first-receipt-to-idle)
+counted both directions and all acknowledgements. Each run projected 16 edits and received 16
+unchanged packets with no full reconciliation. Counts of actors and changes include the seed.
+
+| Layout         | Total native forks | Actors per peer | Changes per peer | Final heads per peer |
+| -------------- | -----------------: | --------------: | ---------------: | -------------------: |
+| Immediate join |                 48 |              11 |               26 |                    1 |
+| Deferred pair  |                 32 |               3 |               18 |                    2 |
+
+Both runs also projected 16 successive edits from one writer and the other writer's return.
+The staged receive fork remains, including for acknowledgements. These are binding calls,
+so the observations cannot establish the number of bytes copied or general locality.
+
+The [paired probe](#native-work-during-delivery) exercised 12 cases per layout. All 24
+seven-edit receipts per layout used live projection. Deferral reduced the fork count per
+receipt from two to one. Actors went from two to three on first contact and stayed at three
+on repeat delivery. Immediate settlement went from two to four to five. Both runs hit the
+pinned actor-column rewrite on six first encounters and zero repeat receipts.
+
+In the deferred export, all 24 first edits after delivery published once with eight physical
+records, including one join, and two native dependencies. Their changes occupied 4,944–4,963
+bytes each. The 24 edits before delivery had seven records and one dependency. The logical
+command counter excludes the physical join. No first edit after receipt in either run entered
+a measured fork, actor rewrite, full snapshot, activation or change enumeration. Replaying
+the change messages outside the interval verified the physical counts. The sample covers
+unrelated state and target history at sizes 0, 4 and 16 with one-character insertions.
+
+### History and compatibility limits
+
+The 11 focused cases passed. They cover simultaneous successors sharing an identical join,
+raw native exchange, duplicate ancestry, retained material, restore, cold replay and rollback.
+Two failures found during investigation now have regression cases.
+
+- A Version and an edit can independently commit the same pair. The Version's root is then
+  already covered by the edit. Joining both labels again produced a saved document that cold
+  replay rejected. The experiment now reconciles the maximal semantic roots, including a
+  singleton when necessary, in both actor orders and delivery directions. Receiving an
+  ordinary edit across that capture incurs full reconciliation.
+- Two overwritten root cells alone cannot establish the exact frontier. A third independent
+  capture can leave both cells intact. The experiment rejects that extra dependency while
+  preserving a prior writer change already covered by the pair. This ancestry check can
+  require additional work during receipt or replay.
+
+A third concurrent edit still added a synthetic actor and a separate native change. The warm
+case projected it. The same edit after reopening the pair triggered full reconciliation because
+the live index lacked overlap counters for the earlier branches. This cost counts against
+ordinary editing even though the final material, subsequent edit and native exchange passed.
+
+The unchanged sync and checkpoint suites passed 32/32 for the control and **26/32 for the
+experiment**. Three checks expect immediate recovery settlement or checkpoint issuance after
+saving that settlement. An unsettled pair remains ineligible for a reusable checkpoint even
+after save. Three others assume a redundant dependency after joining, three changes per round,
+or suppression of a private join. With deferral, the real three-way settlement in the native
+peer case is advertised. Checks after each failed assertion did not run. The focused tests
+exercise the alternative behavior separately. They do not confer compatibility with the original
+layout or readiness contract.
+
+### First local input after a remote batch
+
+At 64 prior edits each layout passed all 40 measured bursts. Both seven-edit packets used live
+projection in every burst. The incoming interval ends at the first matching pre-paint callback.
+Take the first editing key with keydown at or after Alice's admission of Bob's packet. This
+selected key 2 in 20 bursts and keys 4 and 5 in ten each, per run. All timings below are medians
+with observed ranges, pooled over the two cadences and two delivery delays.
+
+| Layout         | Remote receipt to frame, ms | First key to publication, ms | First key to frame, ms |
+| -------------- | --------------------------: | ---------------------------: | ---------------------: |
+| Immediate join |           15.75 (11.2–27.7) |               2.30 (1.4–4.2) |        6.85 (1.9–16.1) |
+| Deferred pair  |           15.70 (10.8–38.4) |               2.40 (1.7–5.0) |        6.55 (2.4–16.5) |
+
+Each run had at most one pending keydown, no missing or coalesced local frames and 24 of 24
+local p90 groups within the experimental target in the sample. Every p99 was inconclusive.
+Keydown excludes driver and event scheduling delays. Maximum deadline-to-keydown waits were
+27.46 and 48.06 ms respectively. The slowest local feedback across all keys was 56.4 and
+23.5 ms respectively. These sequential runs cannot establish a speedup or rule out a regression.
+
+**Scenario 6 remains open.** Keep private staging. Address repeated copies, checkpoint reuse
+on two heads and ordinary reconciliation after reopen or concurrent Version capture before
+considering adoption. A wider frontier and representative-scale feedback remain unqualified.
+
+### Reproduce deferred delivery
+
+Use two clean exports of the [measured revision](https://github.com/benoit-gl/coedit/commit/c7667f1ff24f4159e0d2e49c64b4b06f9f3a36e3)
+with pinned dependencies and Chromium. Match the Git tree and applied source hashes in the
+[journal index](evidence/immutable-runs/deferred/observations.json). Run from each export root,
+first the control, then the pair. Set `variant` to `base` or `pair`. Run the diagnostics
+independently to retain the six original failures and continue with the other probes.
+
+```sh
+d=qualification/step3/comparison/evidence/immutable-runs
+git apply "$d/checkpoint-message.patch"
+if [ "$variant" = pair ]; then git apply "$d/deferred/deferred.patch"; fi
+node scripts/step3-unit10-settlement.mjs
+node_modules/.bin/vitest run scripts/step3-unit10-checkpoint.test.mjs scripts/step3-unit10-sync.test.mjs
+node scripts/step3-unit10-lifecycle-work.mjs paired.jsonl scripts/step3-unit10-checkpoint.mjs --paired-batch-trace
+if [ "$variant" = pair ]; then
+  node_modules/.bin/vitest run scripts/step3-unit10-deferred.test.mjs --reporter=verbose
+  node_modules/.bin/tsc --noEmit
+fi
+```
+
+The pair overlay uses a separate layout and validator ID. Its trace requires native receipt
+entry 111 without local transaction 106 on paired arrivals. Local edits still require transaction
+106 and column splice 117. The original trace expects a local join transaction on arrival.
+The bilateral assertion checks two tips per round in the overlay. Original control tests remain
+unchanged. Run the browser command sequentially on base then pair after both native probes.
+
+```sh
+node scripts/step3-unit10-browser.mjs --batch --history 64 --repetitions 10
+```
+
+Decode each indexed journal from base64 and gunzip to JSON Lines. Check the size and SHA-256 of
+each enclosed UTF-8 file. The journals retain nonempty outputs, exits, failed assertions,
+warm-ups and structural controls. The paired command writes `paired.jsonl` with its exit status
+recorded under `paired.log`.
 
 ## Settlement results
 
