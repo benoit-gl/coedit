@@ -62,8 +62,10 @@ experiments and final qualification obligations remain open; failures and inconc
    arrival after reopen and concurrent Version capture. Verify ordinary fallbacks, staging cost and the
    [readiness contract](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#continuing-from-a-deferred-pair) before adoption.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
-4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
-   evidence and a durable requirement-by-requirement record.
+   Qualify the guarded deferred pair directly, preserving the pinned experiments as historical controls.
+4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
+   evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
+   changes, rebase and repeat affected evidence before integration.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.
 
 The checklist below organizes evidence, not an authorization to combine or split the merge units. The scaffolding plan

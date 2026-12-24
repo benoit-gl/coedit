@@ -1026,6 +1026,20 @@ implementation cannot remain one coherent PR, revise the work order through the 
 splitting it. Units 11 and 12 retain final common-revision comparison and selection of exercised eligible
 combinations.
 
+## Unit 10 qualification path
+
+Exercise the guarded deferred pair as the qualification implementation. The exact native frontier may contain
+two concurrent ordinary tips while the adapter presents one deterministic semantic root. Bind receipts and
+historical views to the complete frontier. Reconstruct the same root on read, fold it into the next authored
+change and preserve the original capture dependencies. Opening and duplicate delivery must leave the saved
+frontier unchanged. Test interleaved local input and older incoming forks both before and after reopen.
+
+Account for staged native copies and wider settlement on the incoming path. Charge any fallback triggered by
+routine editing to ordinary delivery. Compare against independent cold replay, including overlap after deletion,
+and keep malformed-input and rollback controls. Preserve the previous layout measurements and experimental
+patches at their documented revisions. Eligibility still requires the verification plan’s ordinary work and
+feedback evidence. The implementation remains confined to qualification.
+
 ## Required evidence and costs
 
 The implementation profile must independently vary target source length, run/Origin boundaries, repeated
