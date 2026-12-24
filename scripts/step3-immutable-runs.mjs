@@ -23,9 +23,7 @@ const av = process.argv.slice(2),
 const here = dirname(fileURLToPath(import.meta.url)),
   root = resolve(opt("--root", resolve(here, ".."))),
   out = opt("--out");
-const layout = av.includes("--layout")
-  ? readImmutableRunLayout(av)
-  : "change-message";
+const layout = readImmutableRunLayout(av,"change-message");
 const versioned = has("--unit10-versioned");
 const recoveryModule = opt("--unit10-recovery")
   ? await import("./step3-unit10-lifecycle-recovery.mjs")
