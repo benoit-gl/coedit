@@ -1,0 +1,1331 @@
+{
+  "method": "Apply checkpoint-message.patch then deferred/deferred.patch in both exports. Both resume and final add deferred/continuation.patch from the corresponding revision. Run mounted trials on pair then resume, then native probes and controls in the same order. Repeat mounted and native probes on final. See UNIT10_SCENARIOS.md for reproduction and limitations.",
+  "profiles": {
+    "pair": {
+      "mounted": {
+        "kind": "source",
+        "browser": "156.0.8078.4",
+        "node": "v24.19.0",
+        "os": "6.18.64",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "repetitions": 10,
+        "sha256": {
+          "nativeDocument": "f03cbd3e60718f4d2d1bc9a3c471fc36e90df60f462dd56e86f24acece8b0f19",
+          "automergeCarrier": "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78",
+          "sourceIndex": "24dbbbee9ff278872d9eca95c2855e34d2a788f586598f50e87ce7f84bbbe16e",
+          "liveProjection": "33012f335aa0f38ab3db62b6113657d8ee91c33b5e1f33cdb4cd5b6645329543"
+        }
+      },
+      "groups": [
+        {
+          "history": 0,
+          "scenario": "third",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 11.8,
+            "range": [7.4, 15.7]
+          },
+          "receiptToNativeMs": {
+            "median": 0.95,
+            "range": [0.5, 1.4]
+          },
+          "adapterMs": {
+            "median": 23.6,
+            "range": [17.5, 58.7]
+          },
+          "refreshMs": {
+            "median": 1.0,
+            "range": [0.7, 1.6]
+          },
+          "remoteFrameMs": {
+            "median": 26.55,
+            "range": [19.8, 100.5]
+          },
+          "localPublicationMs": {
+            "median": 3.15,
+            "range": [2.2, 5.6]
+          },
+          "localFrameMs": {
+            "median": 18.85,
+            "range": [7.1, 20.7]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 26.0,
+              "range": [26, 26]
+            }
+          }
+        },
+        {
+          "history": 0,
+          "scenario": "version",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 8.15,
+            "range": [5.9, 15.8]
+          },
+          "receiptToNativeMs": {
+            "median": 0.7,
+            "range": [0.5, 1.0]
+          },
+          "adapterMs": {
+            "median": 22.85,
+            "range": [19.9, 36.5]
+          },
+          "refreshMs": {
+            "median": 0.7,
+            "range": [0.5, 1.6]
+          },
+          "remoteFrameMs": {
+            "median": 25.0,
+            "range": [22.3, 40.1]
+          },
+          "localPublicationMs": {
+            "median": 2.25,
+            "range": [1.9, 3.1]
+          },
+          "localFrameMs": {
+            "median": 8.25,
+            "range": [4.5, 19.8]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 4.0,
+              "range": [4, 4]
+            },
+            "getDecodedChangeByHash": {
+              "median": 19.0,
+              "range": [19, 22]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 32.0,
+              "range": [32, 32]
+            }
+          }
+        },
+        {
+          "history": 64,
+          "scenario": "third",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 106.15,
+            "range": [82.1, 124.4]
+          },
+          "receiptToNativeMs": {
+            "median": 0.95,
+            "range": [0.7, 1.3]
+          },
+          "adapterMs": {
+            "median": 201.15,
+            "range": [144.3, 259.2]
+          },
+          "refreshMs": {
+            "median": 0.95,
+            "range": [0.6, 1.7]
+          },
+          "remoteFrameMs": {
+            "median": 204.7,
+            "range": [146.8, 262.7]
+          },
+          "localPublicationMs": {
+            "median": 2.7,
+            "range": [1.9, 3.6]
+          },
+          "localFrameMs": {
+            "median": 13.7,
+            "range": [5.2, 26.2]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 346.0,
+              "range": [346, 346]
+            }
+          }
+        },
+        {
+          "history": 64,
+          "scenario": "version",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 91.15,
+            "range": [78.5, 129.1]
+          },
+          "receiptToNativeMs": {
+            "median": 1.1,
+            "range": [0.7, 2.2]
+          },
+          "adapterMs": {
+            "median": 206.0,
+            "range": [159.4, 254.4]
+          },
+          "refreshMs": {
+            "median": 0.9,
+            "range": [0.7, 1.3]
+          },
+          "remoteFrameMs": {
+            "median": 209.05,
+            "range": [161.9, 258.5]
+          },
+          "localPublicationMs": {
+            "median": 2.75,
+            "range": [2.1, 4.2]
+          },
+          "localFrameMs": {
+            "median": 13.4,
+            "range": [7.6, 25.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 4.0,
+              "range": [4, 4]
+            },
+            "getDecodedChangeByHash": {
+              "median": 20.5,
+              "range": [19, 22]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 352.0,
+              "range": [352, 352]
+            }
+          }
+        },
+        {
+          "history": 256,
+          "scenario": "third",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 537.3,
+            "range": [478.9, 607.3]
+          },
+          "receiptToNativeMs": {
+            "median": 1.2,
+            "range": [0.9, 7.3]
+          },
+          "adapterMs": {
+            "median": 703.4,
+            "range": [647.4, 768.2]
+          },
+          "refreshMs": {
+            "median": 1.05,
+            "range": [0.7, 2.0]
+          },
+          "remoteFrameMs": {
+            "median": 709.4,
+            "range": [650.6, 773.3]
+          },
+          "localPublicationMs": {
+            "median": 2.55,
+            "range": [2.2, 4.5]
+          },
+          "localFrameMs": {
+            "median": 16.85,
+            "range": [6.9, 21.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 1306.0,
+              "range": [1306, 1306]
+            }
+          }
+        },
+        {
+          "history": 256,
+          "scenario": "version",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 517.75,
+            "range": [466, 744.6]
+          },
+          "receiptToNativeMs": {
+            "median": 1.1,
+            "range": [0.9, 1.5]
+          },
+          "adapterMs": {
+            "median": 699.4,
+            "range": [608.1, 969.3]
+          },
+          "refreshMs": {
+            "median": 1.0,
+            "range": [0.7, 1.4]
+          },
+          "remoteFrameMs": {
+            "median": 702.95,
+            "range": [610.8, 980.1]
+          },
+          "localPublicationMs": {
+            "median": 2.8,
+            "range": [1.9, 4.4]
+          },
+          "localFrameMs": {
+            "median": 17.55,
+            "range": [4.8, 25.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 4.0,
+              "range": [4, 4]
+            },
+            "getDecodedChangeByHash": {
+              "median": 22.0,
+              "range": [19, 22]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 1312.0,
+              "range": [1312, 1312]
+            }
+          }
+        }
+      ],
+      "journal": "pair.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "paired.log": 0,
+        "controls.log": 1,
+        "deferred.log": 0
+      },
+      "localCommit": "8e821b4f3a4eff12cdf82d71c2ab60a522c340f0",
+      "sourceTree": "68ff3293025492931eb84b750ec759ef3d727579",
+      "publishedCommit": "e7075500b879f51e3cd0ebe16fcb040d08a30660"
+    },
+    "resume": {
+      "mounted": {
+        "kind": "source",
+        "browser": "156.0.8078.4",
+        "node": "v24.19.0",
+        "os": "6.18.64",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "repetitions": 10,
+        "sha256": {
+          "nativeDocument": "9052586ed01089832b639bd1510b4498dfbdbf8e87106c0ecff7734b652ae9b8",
+          "automergeCarrier": "dca43c93760797297891df8052894752f124bcf9112950d6d8d06e2f64bc406b",
+          "sourceIndex": "1da1c7ba1faa81730266b7eda72a51e66b6b91c943d129e81c4dc7e7b56e82ed",
+          "liveProjection": "33012f335aa0f38ab3db62b6113657d8ee91c33b5e1f33cdb4cd5b6645329543"
+        }
+      },
+      "groups": [
+        {
+          "history": 0,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 11.25,
+            "range": [7.6, 21.1]
+          },
+          "receiptToNativeMs": {
+            "median": 1.05,
+            "range": [0.8, 2.5]
+          },
+          "adapterMs": {
+            "median": 7.4,
+            "range": [4.5, 12]
+          },
+          "refreshMs": {
+            "median": 0.8,
+            "range": [0.5, 1.1]
+          },
+          "remoteFrameMs": {
+            "median": 11.9,
+            "range": [7.9, 16.1]
+          },
+          "localPublicationMs": {
+            "median": 3.1,
+            "range": [2.1, 4.4]
+          },
+          "localFrameMs": {
+            "median": 13.3,
+            "range": [5.0, 21.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 0,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 8.65,
+            "range": [6.4, 15.6]
+          },
+          "receiptToNativeMs": {
+            "median": 0.7,
+            "range": [0.5, 2.7]
+          },
+          "adapterMs": {
+            "median": 4.4,
+            "range": [3.4, 8.5]
+          },
+          "refreshMs": {
+            "median": 0.65,
+            "range": [0.4, 0.9]
+          },
+          "remoteFrameMs": {
+            "median": 10.95,
+            "range": [5.9, 16.7]
+          },
+          "localPublicationMs": {
+            "median": 2.4,
+            "range": [2.0, 3.8]
+          },
+          "localFrameMs": {
+            "median": 13.75,
+            "range": [9.8, 18.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 64,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 95.85,
+            "range": [78.4, 123.8]
+          },
+          "receiptToNativeMs": {
+            "median": 0.8,
+            "range": [0.8, 1.3]
+          },
+          "adapterMs": {
+            "median": 5.9,
+            "range": [4.1, 7.2]
+          },
+          "refreshMs": {
+            "median": 0.8,
+            "range": [0.5, 1.3]
+          },
+          "remoteFrameMs": {
+            "median": 9.5,
+            "range": [6.3, 17.9]
+          },
+          "localPublicationMs": {
+            "median": 3.3,
+            "range": [2.1, 4.2]
+          },
+          "localFrameMs": {
+            "median": 11.45,
+            "range": [5.4, 25.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 64,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 92.3,
+            "range": [77, 133.3]
+          },
+          "receiptToNativeMs": {
+            "median": 1.05,
+            "range": [0.7, 1.7]
+          },
+          "adapterMs": {
+            "median": 4.55,
+            "range": [3.8, 7.8]
+          },
+          "refreshMs": {
+            "median": 0.6,
+            "range": [0.4, 1.1]
+          },
+          "remoteFrameMs": {
+            "median": 14.5,
+            "range": [6.4, 59.9]
+          },
+          "localPublicationMs": {
+            "median": 2.5,
+            "range": [2, 6.9]
+          },
+          "localFrameMs": {
+            "median": 14.1,
+            "range": [7.3, 21.4]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 256,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 598.8,
+            "range": [513.6, 723]
+          },
+          "receiptToNativeMs": {
+            "median": 1.2,
+            "range": [0.9, 3.9]
+          },
+          "adapterMs": {
+            "median": 7.45,
+            "range": [4.1, 19.7]
+          },
+          "refreshMs": {
+            "median": 0.8,
+            "range": [0.4, 4.9]
+          },
+          "remoteFrameMs": {
+            "median": 15.25,
+            "range": [8.3, 95]
+          },
+          "localPublicationMs": {
+            "median": 3.55,
+            "range": [2.4, 5.6]
+          },
+          "localFrameMs": {
+            "median": 18.0,
+            "range": [7.5, 37.7]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 256,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 570.0,
+            "range": [500.7, 744.1]
+          },
+          "receiptToNativeMs": {
+            "median": 1.45,
+            "range": [1.0, 2.0]
+          },
+          "adapterMs": {
+            "median": 5.95,
+            "range": [4.5, 12.1]
+          },
+          "refreshMs": {
+            "median": 0.8,
+            "range": [0.5, 4.1]
+          },
+          "remoteFrameMs": {
+            "median": 14.55,
+            "range": [12.2, 26.8]
+          },
+          "localPublicationMs": {
+            "median": 2.85,
+            "range": [2.2, 4.9]
+          },
+          "localFrameMs": {
+            "median": 20.5,
+            "range": [13.3, 25.1]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        }
+      ],
+      "journal": "resume.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "paired.log": 0,
+        "controls.log": 1,
+        "deferred.log": 1,
+        "continuation.log": 0,
+        "types.log": 0
+      },
+      "localCommit": "96bbed08ce1b41bc325a78611de8a75ffb33a4b5",
+      "sourceTree": "a2acf5dd40ae0cdcee192432876ca6e7232440fc",
+      "publishedCommit": "9465a8679985549c1e7ef3e1687d01249dae9fad"
+    },
+    "final": {
+      "mounted": {
+        "kind": "source",
+        "browser": "156.0.8078.4",
+        "node": "v24.19.0",
+        "os": "6.18.64",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "repetitions": 10,
+        "sha256": {
+          "nativeDocument": "42a8212530b02045aa52e3d1ed77fc3bf9a8a5f56ecd2cedf168cac432fe75cc",
+          "automergeCarrier": "dca43c93760797297891df8052894752f124bcf9112950d6d8d06e2f64bc406b",
+          "sourceIndex": "1da1c7ba1faa81730266b7eda72a51e66b6b91c943d129e81c4dc7e7b56e82ed",
+          "liveProjection": "33012f335aa0f38ab3db62b6113657d8ee91c33b5e1f33cdb4cd5b6645329543"
+        }
+      },
+      "groups": [
+        {
+          "history": 0,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 8.2,
+            "range": [6.6, 16.5]
+          },
+          "receiptToNativeMs": {
+            "median": 0.65,
+            "range": [0.6, 0.8]
+          },
+          "adapterMs": {
+            "median": 5.55,
+            "range": [4.3, 11.4]
+          },
+          "refreshMs": {
+            "median": 0.5,
+            "range": [0.4, 1.1]
+          },
+          "remoteFrameMs": {
+            "median": 15.95,
+            "range": [6.9, 16.6]
+          },
+          "localPublicationMs": {
+            "median": 2.3,
+            "range": [2.0, 3.4]
+          },
+          "localFrameMs": {
+            "median": 14.85,
+            "range": [4.6, 15.2]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 0,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 8.65,
+            "range": [6.3, 18.1]
+          },
+          "receiptToNativeMs": {
+            "median": 0.65,
+            "range": [0.4, 1.0]
+          },
+          "adapterMs": {
+            "median": 4.7,
+            "range": [3.6, 7.9]
+          },
+          "refreshMs": {
+            "median": 0.55,
+            "range": [0.4, 1.6]
+          },
+          "remoteFrameMs": {
+            "median": 14.1,
+            "range": [5.4, 16.5]
+          },
+          "localPublicationMs": {
+            "median": 2.4,
+            "range": [2.1, 3.4]
+          },
+          "localFrameMs": {
+            "median": 15.15,
+            "range": [9.8, 15.5]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 64,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 80.95,
+            "range": [73, 137.4]
+          },
+          "receiptToNativeMs": {
+            "median": 0.9,
+            "range": [0.7, 1.3]
+          },
+          "adapterMs": {
+            "median": 5.75,
+            "range": [4.8, 9.4]
+          },
+          "refreshMs": {
+            "median": 0.7,
+            "range": [0.3, 1.0]
+          },
+          "remoteFrameMs": {
+            "median": 14.55,
+            "range": [6.5, 18.3]
+          },
+          "localPublicationMs": {
+            "median": 2.95,
+            "range": [2.4, 4.4]
+          },
+          "localFrameMs": {
+            "median": 15.05,
+            "range": [5, 30.4]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 64,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 85.75,
+            "range": [73, 180.4]
+          },
+          "receiptToNativeMs": {
+            "median": 1.0,
+            "range": [0.6, 1.5]
+          },
+          "adapterMs": {
+            "median": 5.95,
+            "range": [3.6, 9.2]
+          },
+          "refreshMs": {
+            "median": 0.65,
+            "range": [0.5, 0.9]
+          },
+          "remoteFrameMs": {
+            "median": 9.45,
+            "range": [5.2, 16.9]
+          },
+          "localPublicationMs": {
+            "median": 2.55,
+            "range": [1.9, 3.6]
+          },
+          "localFrameMs": {
+            "median": 18.7,
+            "range": [8.7, 22.1]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 256,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 524.9,
+            "range": [438.6, 679.3]
+          },
+          "receiptToNativeMs": {
+            "median": 1.25,
+            "range": [1.0, 1.8]
+          },
+          "adapterMs": {
+            "median": 6.1,
+            "range": [4.9, 7.3]
+          },
+          "refreshMs": {
+            "median": 0.7,
+            "range": [0.5, 0.8]
+          },
+          "remoteFrameMs": {
+            "median": 10.25,
+            "range": [7.5, 16]
+          },
+          "localPublicationMs": {
+            "median": 2.9,
+            "range": [2.1, 5.2]
+          },
+          "localFrameMs": {
+            "median": 19.65,
+            "range": [5.1, 37.7]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        },
+        {
+          "history": 256,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 521.45,
+            "range": [472.1, 620.2]
+          },
+          "receiptToNativeMs": {
+            "median": 1.15,
+            "range": [1.0, 2.3]
+          },
+          "adapterMs": {
+            "median": 5.15,
+            "range": [3.6, 6.4]
+          },
+          "refreshMs": {
+            "median": 0.7,
+            "range": [0.5, 3.0]
+          },
+          "remoteFrameMs": {
+            "median": 14.1,
+            "range": [5.7, 19.5]
+          },
+          "localPublicationMs": {
+            "median": 2.75,
+            "range": [1.8, 3.5]
+          },
+          "localFrameMs": {
+            "median": 14.4,
+            "range": [6.3, 31.1]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          }
+        }
+      ],
+      "journal": "final.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "paired.log": 0,
+        "controls.log": 1,
+        "deferred.log": 1,
+        "continuation.log": 0,
+        "types.log": 0
+      },
+      "localCommit": "870eced0b747043e313cd9bdf79c79ce8898f0d0",
+      "sourceTree": "394476c7197912a89b7d98030a4f8b09547b75e2",
+      "publishedCommit": "8ae5435e763c5228edb0b00b5a7ccca136e21b8b"
+    }
+  },
+  "regression": {
+    "localCommit": "caf6a7b9f26478728ded0d053872614db73f424d",
+    "sourceTree": "1f10c37ee2644f8af943a1beacde7d881acb2175",
+    "publishedCommit": "2898bc8df5ce3d46a2bfca93c06a1bbcbad86164",
+    "journal": "regression.jsonl.gz.b64",
+    "method": "Use the final continuation test file with the previous native implementation. Run the standalone pair join cases in isolation."
+  },
+  "profileNotes": "Warm-up excluded. Times in milliseconds. Calls count wrapped native binding entries during delivery and refresh. returnedChanges counts all changes returned by getChanges, including repeats.",
+  "packages": {
+    "@automerge/automerge": "3.4.1",
+    "playwright": "1.64.0",
+    "prosemirror-view": "1.42.6",
+    "vite": "7.3.6"
+  }
+}

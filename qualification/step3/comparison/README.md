@@ -48,6 +48,8 @@ The [settlement results](UNIT10_SCENARIOS.md#settlement-results) compare native 
 receipts and join actors across complete exchanges.
 The [deferred join results](UNIT10_SCENARIOS.md#deferred-join-results) cover two concurrent heads,
 the next local edit, Version capture and the return of a third writer.
+The [continuation results](UNIT10_SCENARIOS.md#resuming-a-deferred-pair) compare mounted receipt
+after reopening and capture, checkpoint reuse and replay of overlapping settlements.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,

@@ -3,10 +3,157 @@
 The seven scenarios exercise the ordinary-edit candidate at the carrier, recovery and mounted-editor boundaries.
 The [experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) defines the expected text, Block identities, Origins,
 effects and retained Versions. These qualification commands are opt-in.
-The [deferred join results](#deferred-join-results) follow the [settlement results](#settlement-results),
+The [continuation results](#resuming-a-deferred-pair) follow the
+[deferred join results](#deferred-join-results), [settlement results](#settlement-results),
 [ordinary edit batch results](#ordinary-edit-batch-results),
 [live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
 [earlier trie measurements](#checkpoint-and-native-work-follow-up).
+
+## Resuming a deferred pair
+
+**The two measured ordinary arrivals can avoid full reconciliation.** A third writer can
+deliver an edit after the receiver reopens a pair. A writer can also deliver an edit based
+on the same pair a local Version just captured. Both arrivals still stage a native copy and
+write a separate settlement. The [continuation experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#continuing-from-a-deferred-pair)
+changes an isolated overlay only. The default adapter and upstream Automerge are unchanged.
+
+### Recovery and ordinary projection
+
+A local receipt can now name both saved native heads. It contains only committed records.
+Open derives the temporary join again and checks the suffix against its actual dependencies.
+An unchanged checkpoint validated zero new changes. A local edit, Version capture or advance
+on one branch validated one new change. Partial, duplicate, altered and untrusted receipts
+failed before publication. Fresh import ignored the receipt. A wider input requiring a
+generated settlement still had to be saved first. The trusted digest registry lasts one
+qualification process. Opening still reads and indexes the complete document.
+
+On an unrouted pair, open counts concurrent contributions to each logical clock and erased
+source unit. The staged index can then hide one missing branch without revealing text that
+both writers deleted. This adds a pass over reachable runs and erasure intervals, with
+temporary sets at open and retained counts for overlaps. It also lets a third writer start
+from the earlier common base. The receiver still checks the incoming edit at its authored
+position, restores the prior view on failure and applies the prepared result once.
+
+A local Version and a linear edit packet can share an exact observed frontier. The capture
+adds no text. The edit already covers its semantic label, so settlement keeps the maximal
+edit and both native parents. When the previous head is itself a Version, its unchanged
+root cell can identify the shared parent even if the writer also cites its earlier change.
+Later packets can cross a validated capture or settlement on reopen. A command folded into
+the same change as a join still contributes text. Incoming Versions and captures on a
+different branch continue through reconciliation.
+
+### A saved join can also arrive inside an edit
+
+A valid native peer can write the pair join by itself. Another writer can independently
+include the same join in an edit. Treating both native tips as maximal semantic labels
+published a parent and its child together. In both actor orders the next cold open failed
+with `Join inputs differ from maximal native dependency labels.` The
+[intermediate revision](https://github.com/benoit-gl/coedit/commit/2898bc8df5ce3d46a2bfca93c06a1bbcbad86164)
+reproduces this failure with the two final standalone-join tests.
+
+The experiment now sends this overlap through full reconciliation before publication.
+Competing native root cells settle at the sole maximal label regardless of the native
+winner. Both delivery directions, full and checkpoint open and the subsequent saved edit
+passed. Charge this fallback to ordinary editing when the incoming packet is an edit.
+
+### Mounted receipt and next key
+
+The [mounted probe](unit10Continuation.mjs) opens two saved concurrent insertions around
+`blue green`. Bob inserts `!` from the common ancestor in the third-writer case or from
+the pair in the Version case. Alice's focused editor must show `Ablue gr!eenZ` at a frame
+with the caret still at offset two. Playwright then sends `x`. The next frame must show
+`Abxlue gr!eenZ`. Checks cover Origins, effects, ordinary reads, cold reopen, independently
+merged heads and retained material. No preparation action or input queue was added.
+
+Each cell used one excluded warm-up and ten measured trials in Chromium. Prior edits alternated
+insert and delete at one gap, keeping visible length fixed. Both exports used the same driver.
+The table gives median milliseconds from receipt to the first matching pre-paint callback,
+then from the next keydown to publication and to its matching callback.
+
+| Prior edits | Arrival      | Earlier remote | Final remote | Earlier next publish / frame | Final next publish / frame |
+| ----------: | ------------ | -------------: | -----------: | ---------------------------: | -------------------------: |
+|           0 | Third writer |          26.55 |        15.95 |                 3.15 / 18.85 |               2.30 / 14.85 |
+|           0 | Version      |          25.00 |        14.10 |                  2.25 / 8.25 |               2.40 / 15.15 |
+|          64 | Third writer |         204.70 |        14.55 |                 2.70 / 13.70 |               2.95 / 15.05 |
+|          64 | Version      |         209.05 |         9.45 |                 2.75 / 13.40 |               2.55 / 18.70 |
+|         256 | Third writer |         709.40 |        10.25 |                 2.55 / 16.85 |               2.90 / 19.65 |
+|         256 | Version      |         702.95 |        14.10 |                 2.80 / 17.55 |               2.75 / 14.40 |
+
+The earlier pair reconciled all 60 measured arrivals. The final experiment projected
+all 60. At 256 prior edits, median time from native receipt to admission fell from
+703.4 to 6.1 ms for the third writer and from 699.4 to 5.15 ms beside a Version.
+The earlier receiver entered three native forks, one save, one materialization and six
+change enumerations per arrival. At 256 prior edits those enumerations returned 1,306
+or 1,312 changes including repeats. The final receiver used two forks and none of those
+saves, materializations or enumerations. Both paths still read change metadata.
+
+At that size the final remote frames ranged from 7.5 to 16.0 ms and 5.7 to 19.5 ms,
+respectively. The slowest next local frame took 37.7 ms. Median full carrier open
+took 524.90 and 521.45 ms, excluding rendering and Version capture. The browser
+used full open throughout. Checkpoint reuse was tested separately. An intermediate
+continuation run also projected all 60 arrivals but recorded a 95 ms remote frame.
+The small samples support a change in the work performed. They cannot rule out pauses.
+
+### Compatibility and limits
+
+The final export passed all 29 continuation cases. The unchanged checkpoint and sync
+suites passed 26/32 on each export. They expect a generated settlement, a redundant writer
+dependency, immediate join counts or suppression of a private join. The original deferred
+suite passed 11/11 on its own layout and 7/11 on both continuation revisions. It expects
+two-head checkpoint refusal and full reconciliation for the reopened third writer and two
+capture actor orders. Assertions after each failure did not run. These results preclude
+claiming compatibility with either earlier readiness contract.
+
+All three exports passed the separate settlement and 12-case paired traces. In the new
+mounted workloads, every receipt still added two actors and two changes, one for the writer
+and one for settlement. The third-writer case registered Alice on the next key. In the
+Version case the capture had already registered her. No wrapped binding call appeared during
+that next key. The wrappers cover selected native entry points only. They cannot establish
+copy sizes, memory cost or general locality.
+
+**Scenario 6 remains open.** These tiny documents and sequential runs do not qualify tail
+latency, sustained input under load or representative History. Keydown excludes event
+scheduling and the driver waits for the remote frame before typing. Cold admission remains
+possible if a local text edit intervenes before reopening between remote packets. Routed
+history, broader concurrent branches, repeated staging copies and settlement actors remain
+unqualified. Keep the current adapter pending a readiness and History decision.
+
+### Reproduce continuation
+
+Use three clean exports with pinned dependencies and Chromium. Match the published commits,
+trees and applied source hashes for `pair`, `resume` and `final` in the
+[journal index](evidence/immutable-runs/deferred/continuation/observations.json).
+`pair` is the earlier deferred layout. `resume` is an intermediate experiment before the
+last dependency and replay fixes. `final` includes those fixes. Each export uses its own
+patches. Set `variant` to the corresponding name and run from the export root.
+
+```sh
+d=qualification/step3/comparison/evidence/immutable-runs
+git apply "$d/checkpoint-message.patch"
+git apply "$d/deferred/deferred.patch"
+if [ "$variant" != pair ]; then git apply "$d/deferred/continuation.patch"; fi
+node scripts/step3-unit10-continuation.mjs 10
+```
+
+Run the mounted command on `pair` and `resume` first, followed by the commands below in the
+same order. Repeat both stages on `final`. Run commands independently to retain failed controls.
+
+```sh
+node scripts/step3-unit10-settlement.mjs
+node scripts/step3-unit10-lifecycle-work.mjs paired.jsonl scripts/step3-unit10-checkpoint.mjs --paired-batch-trace
+node_modules/.bin/vitest run scripts/step3-unit10-checkpoint.test.mjs scripts/step3-unit10-sync.test.mjs --reporter=verbose
+node_modules/.bin/vitest run scripts/step3-unit10-deferred.test.mjs --reporter=verbose
+if [ "$variant" != pair ]; then
+  node_modules/.bin/vitest run scripts/step3-unit10-continuation.test.mjs --reporter=verbose
+  node_modules/.bin/tsc --noEmit
+fi
+```
+
+For the separate failure journal, apply all three patches from the indexed regression
+revision and copy only `scripts/step3-unit10-continuation.test.mjs` from the patched final
+export. Run that file with Vitest and `-t 'standalone pair join'`. Decode each journal
+from base64 and gunzip to JSON Lines. Check the size and SHA-256 of each embedded UTF-8
+file. The journals include nonempty outputs, warm-ups, per-trial work, failures and exits.
 
 ## Deferred join results
 

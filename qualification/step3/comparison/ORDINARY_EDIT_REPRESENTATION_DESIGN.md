@@ -182,6 +182,12 @@ document authoritative and preserve the prior experiment as a control.
    state or History, native forks, generated changes, projection and mounted feedback. Preserve
    failures and fallbacks on ordinary input. Keep the current adapter unchanged.
 
+The [continuation results](UNIT10_SCENARIOS.md#resuming-a-deferred-pair) retain the two native
+heads on checkpoint reuse and project both measured ordinary arrivals. Keep the experiment
+isolated. Duplicate settlement labels require special care because native concurrency alone
+does not establish semantic independence. Wider settlement, failure isolation and recurring
+native work remain open.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
