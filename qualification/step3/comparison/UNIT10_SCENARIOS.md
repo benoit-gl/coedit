@@ -49,12 +49,21 @@ include the same join in an edit. Treating both native tips as maximal semantic 
 published a parent and its child together. In both actor orders the next cold open failed
 with `Join inputs differ from maximal native dependency labels.` The
 [intermediate revision](https://github.com/benoit-gl/coedit/commit/2898bc8df5ce3d46a2bfca93c06a1bbcbad86164)
-reproduces this failure with the two final standalone-join tests.
+reproduces this failure with the two standalone-join tests.
 
 The experiment now sends this overlap through full reconciliation before publication.
 Competing native root cells settle at the sole maximal label regardless of the native
 winner. Both delivery directions, full and checkpoint open and the subsequent saved edit
 passed. Charge this fallback to ordinary editing when the incoming packet is an edit.
+
+A second case arrives as one packet that already contains the invalid settlement. The
+[earlier fix](https://github.com/benoit-gl/coedit/commit/8ae5435e763c5228edb0b00b5a7ccca136e21b8b)
+examined the final tips. A single tip could therefore hide a redundant parent further
+back in the packet. The updated prototype checks each incoming settlement. It projects
+one directly only when all its actual parents are ordinary commands and its inputs match.
+It sends the entire packet through staged reconciliation otherwise. Across four receiver
+states, the invalid packet left the saved bytes and revision unchanged. A corrected
+packet retaining only the maximal label and a subsequent edit both survived cold reopen.
 
 ### Mounted receipt and next key
 
@@ -66,45 +75,46 @@ with the caret still at offset two. Playwright then sends `x`. The next frame mu
 merged heads and retained material. No preparation action or input queue was added.
 
 Each cell used one excluded warm-up and ten measured trials in Chromium. Prior edits alternated
-insert and delete at one gap, keeping visible length fixed. Both exports used the same driver.
-The table gives median milliseconds from receipt to the first matching pre-paint callback,
+insert and delete at one gap, keeping visible length fixed. All exports used the same driver.
+The table compares the earlier pair with the guarded revision. It gives median
+milliseconds from receipt to the first matching pre-paint callback,
 then from the next keydown to publication and to its matching callback.
 
-| Prior edits | Arrival      | Earlier remote | Final remote | Earlier next publish / frame | Final next publish / frame |
-| ----------: | ------------ | -------------: | -----------: | ---------------------------: | -------------------------: |
-|           0 | Third writer |          26.55 |        15.95 |                 3.15 / 18.85 |               2.30 / 14.85 |
-|           0 | Version      |          25.00 |        14.10 |                  2.25 / 8.25 |               2.40 / 15.15 |
-|          64 | Third writer |         204.70 |        14.55 |                 2.70 / 13.70 |               2.95 / 15.05 |
-|          64 | Version      |         209.05 |         9.45 |                 2.75 / 13.40 |               2.55 / 18.70 |
-|         256 | Third writer |         709.40 |        10.25 |                 2.55 / 16.85 |               2.90 / 19.65 |
-|         256 | Version      |         702.95 |        14.10 |                 2.80 / 17.55 |               2.75 / 14.40 |
+| Prior edits | Arrival      | Earlier remote | Guarded remote | Earlier next publish / frame | Guarded next publish / frame |
+| ----------: | ------------ | -------------: | -------------: | ---------------------------: | ---------------------------: |
+|           0 | Third writer |          26.55 |          15.60 |                 3.15 / 18.85 |                 2.45 / 14.65 |
+|           0 | Version      |          25.00 |          13.25 |                  2.25 / 8.25 |                 2.80 / 14.70 |
+|          64 | Third writer |         204.70 |          15.05 |                 2.70 / 13.70 |                 3.05 / 11.35 |
+|          64 | Version      |         209.05 |          11.65 |                 2.75 / 13.40 |                 2.85 / 15.45 |
+|         256 | Third writer |         709.40 |          15.75 |                 2.55 / 16.85 |                 2.80 / 11.45 |
+|         256 | Version      |         702.95 |          15.20 |                 2.80 / 17.55 |                 3.40 / 20.35 |
 
-The earlier pair reconciled all 60 measured arrivals. The final experiment projected
+The earlier pair reconciled all 60 measured arrivals. The guarded experiment projected
 all 60. At 256 prior edits, median time from native receipt to admission fell from
-703.4 to 6.1 ms for the third writer and from 699.4 to 5.15 ms beside a Version.
+703.4 to 5.65 ms for the third writer and from 699.4 to 4.75 ms beside a Version.
 The earlier receiver entered three native forks, one save, one materialization and six
 change enumerations per arrival. At 256 prior edits those enumerations returned 1,306
-or 1,312 changes including repeats. The final receiver used two forks and none of those
+or 1,312 changes including repeats. The guarded receiver used two forks and none of those
 saves, materializations or enumerations. Both paths still read change metadata.
 
-At that size the final remote frames ranged from 7.5 to 16.0 ms and 5.7 to 19.5 ms,
-respectively. The slowest next local frame took 37.7 ms. Median full carrier open
-took 524.90 and 521.45 ms, excluding rendering and Version capture. The browser
+At that size the guarded remote frames ranged from 13.2 to 23.9 ms and 8.1 to 26.2 ms,
+respectively. The slowest next local frame at that size took 47.5 ms. Median full carrier open
+took 518.85 and 535.85 ms, excluding rendering and Version capture. The browser
 used full open throughout. Checkpoint reuse was tested separately. An intermediate
 continuation run also projected all 60 arrivals but recorded a 95 ms remote frame.
 The small samples support a change in the work performed. They cannot rule out pauses.
 
 ### Compatibility and limits
 
-The final export passed all 29 continuation cases. The unchanged checkpoint and sync
+The guarded export passed all 30 continuation cases. The unchanged checkpoint and sync
 suites passed 26/32 on each export. They expect a generated settlement, a redundant writer
 dependency, immediate join counts or suppression of a private join. The original deferred
-suite passed 11/11 on its own layout and 7/11 on both continuation revisions. It expects
+suite passed 11/11 on its own layout and 7/11 on all three continuation revisions. It expects
 two-head checkpoint refusal and full reconciliation for the reopened third writer and two
 capture actor orders. Assertions after each failure did not run. These results preclude
 claiming compatibility with either earlier readiness contract.
 
-All three exports passed the separate settlement and 12-case paired traces. In the new
+All four exports passed the separate settlement and 12-case paired traces. In the new
 mounted workloads, every receipt still added two actors and two changes, one for the writer
 and one for settlement. The third-writer case registered Alice on the next key. In the
 Version case the capture had already registered her. No wrapped binding call appeared during
@@ -120,12 +130,13 @@ unqualified. Keep the current adapter pending a readiness and History decision.
 
 ### Reproduce continuation
 
-Use three clean exports with pinned dependencies and Chromium. Match the published commits,
-trees and applied source hashes for `pair`, `resume` and `final` in the
+Use four clean exports with pinned dependencies and Chromium. Match the published commits,
+trees and applied source hashes for `pair`, `resume`, `final` and `guarded` in the
 [journal index](evidence/immutable-runs/deferred/continuation/observations.json).
 `pair` is the earlier deferred layout. `resume` is an intermediate experiment before the
-last dependency and replay fixes. `final` includes those fixes. Each export uses its own
-patches. Set `variant` to the corresponding name and run from the export root.
+dependency and replay fixes. The run labelled `final` covers the first standalone-join
+fix. The latest run, `guarded`, also checks settlements received inside a packet.
+Each export uses its own patches. Set `variant` to the corresponding name and run from the export root.
 
 ```sh
 d=qualification/step3/comparison/evidence/immutable-runs
@@ -136,7 +147,8 @@ node scripts/step3-unit10-continuation.mjs 10
 ```
 
 Run the mounted command on `pair` and `resume` first, followed by the commands below in the
-same order. Repeat both stages on `final`. Run commands independently to retain failed controls.
+same order. Repeat both stages on `final` and then `guarded`. Run commands independently
+to retain failed controls.
 
 ```sh
 node scripts/step3-unit10-settlement.mjs
@@ -149,9 +161,11 @@ if [ "$variant" != pair ]; then
 fi
 ```
 
-For the separate failure journal, apply all three patches from the indexed regression
-revision and copy only `scripts/step3-unit10-continuation.test.mjs` from the patched final
-export. Run that file with Vitest and `-t 'standalone pair join'`. Decode each journal
+For each failure journal apply all three patches from the indexed regression revision
+and copy only `scripts/step3-unit10-continuation.test.mjs` from the later patched export.
+For `regression` use the test file from `final` with Vitest and `-t 'standalone pair join'`.
+For `packetRegression` use the file from `guarded` with `-t 'redundant parent'`.
+Decode each journal
 from base64 and gunzip to JSON Lines. Check the size and SHA-256 of each embedded UTF-8
 file. The journals include nonempty outputs, warm-ups, per-trial work, failures and exits.
 
