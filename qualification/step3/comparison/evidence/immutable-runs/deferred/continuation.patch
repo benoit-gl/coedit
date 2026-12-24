@@ -204,7 +204,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
              const other = writtenRoot(received, meta.hash);
              if (!other) return;
              missing.push(other.root);
-@@ -874,7 +944,19 @@
+@@ -874,17 +944,41 @@
      // Join-only acknowledgements need the idle-link suppression in reconcile.
      if (!commands.length) return;
      const tips: RecordRef[] = [];
@@ -225,11 +225,20 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        const cell = writtenRoot(received, hash);
        if (!cell) return;
        tips.push(cell.root);
-@@ -882,9 +964,13 @@
+     }
      // A capture may have committed the same pair as an incoming edit.
      // Its label is then an ancestor of the edit. Settle only maximal labels.
-     if (tips.length > 1 && hasCaptureTip(received)) return;
+-    if (tips.length > 1 && hasCaptureTip(received)) return;
 -    const deferred = deferredPair(received);
++    // A valid peer may also have committed a standalone copy of the
++    // join folded into an incoming edit. Its native tip is not maximal
++    // in the semantic graph. Let cold replay compute the actual maxima.
++    if (
++      tips.length > 1 &&
++      (hasCaptureTip(received) ||
++        joins.some((join) => tips.some((tip) => sameRef(tip, join.ref))))
++    )
++      return;
 +    // The captured label is an ancestor of the last command. Keep just
 +    // that command as input, including when both wrote the same pair.
 +    const deferred = besideCapture ? undefined : deferredPair(received);
@@ -241,7 +250,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      if (join) {
        joins.push(join);
        added.push(join);
-@@ -935,6 +1021,7 @@
+@@ -935,6 +1029,7 @@
      this.activeRunSourceUnits = candidate.activeRunSourceUnits;
      this.activation = candidate.activation;
      this.#verified = candidate.#verified;
@@ -249,7 +258,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    }
 
    /** Performs complete layout, record, command, and native-provenance validation. */
-@@ -1008,9 +1095,35 @@
+@@ -1008,9 +1103,35 @@
        );
      else validateImmutableRunCommandsV1(protocol, provider);
      provider.finishRecovery();
@@ -286,7 +295,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      this.activeRunSourceUnits = protocol.runSourceUnits;
      return this.activation;
    }
-@@ -2275,34 +2388,40 @@
+@@ -2275,34 +2396,40 @@
    if (heads.length !== 2) return;
    const tips: RecordRef[] = [];
    for (const hash of heads) {
@@ -352,6 +361,25 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
  }
 
  // A retained writer can add a redundant dependency. Select the two overwritten
+@@ -2425,13 +2552,15 @@
+   document: A.Doc<NativeState>,
+   maximalRoots: readonly RecordRef[],
+ ): A.Doc<NativeState> {
+-  // Concurrent folded captures can share one logical base with a successor.
+-  // Even if the native winner is the capture, publish the sole maximal label.
++  // A capture or standalone settlement can share one logical base with
++  // a successor. Publish the sole maximal label in either actor order
++  // whenever distinct native root cells still compete.
+   if (
+     maximalRoots.length > 1 ||
+     (maximalRoots.length === 1 &&
+       A.getHeads(document).length > 1 &&
+-      hasCaptureTip(document))
++      (hasCaptureTip(document) ||
++        A.getConflicts(document, "semanticRoot") !== undefined))
+   ) {
+     const join = joinRecord(document, maximalRoots);
+     return publishJoin(document, join);
 diff --git a/qualification/step3/immutableRuns/sourceIndex.ts b/qualification/step3/immutableRuns/sourceIndex.ts
 --- a/qualification/step3/immutableRuns/sourceIndex.ts
 +++ b/qualification/step3/immutableRuns/sourceIndex.ts
@@ -447,7 +475,9 @@ diff --git a/scripts/step3-unit10-continuation.test.mjs b/scripts/step3-unit10-c
 new file mode 100644
 --- /dev/null
 +++ b/scripts/step3-unit10-continuation.test.mjs
-@@ -0,0 +1,438 @@
+@@ -0,0 +1,476 @@
++import { encodeChangeMessageV1 } from "../qualification/step3/immutableRuns/changeMessageRecords.ts";
++import { prepareRecordPacksV1 } from "../qualification/step3/immutableRuns/packedRecordStore.ts";
 +import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 +import { beforeAll, expect, it } from "vitest";
 +import * as A from "@automerge/automerge";
@@ -883,6 +913,42 @@ new file mode 100644
 +      const cold = load(peer.encode());
 +      expect(material(cold)).toEqual(material(peer));
 +      expect(cold.materializeHistoricalState(token)).toEqual(saved);
++    }
++  },
++);
++it.each(["01", "ff"])(
++  "keeps only maximal labels when a standalone pair join also arrives inside an edit (actor %s)",
++  (actor) => {
++    const base = f.merged.bytes;
++    const join = load(base)
++      .native.activate()
++      .entries.find((e) => e.record[3] === "join");
++    const message = encodeChangeMessageV1(prepareRecordPacksV1([join]));
++    const settled = A.save(
++      A.change(
++        A.load(base, { actor: actor.repeat(16) }),
++        { message, time: 0 },
++        (draft) => {
++          draft.semanticRoot = { [JSON.stringify(join.ref)]: true };
++        },
++      ),
++    );
++    const writer = factory("33".repeat(16)).load(base);
++    edit(writer, "sibling");
++    const authored = writer.encode(),
++      wanted = material(writer);
++    for (const p of [load(settled), resume(settled).carrier]) {
++      const route = send(p, base, writer);
++      expect(material(load(p.encode()))).toEqual(wanted);
++      expect(route).toBe("reconcile");
++      const expected = load(union(settled, authored));
++      expect(p.native.heads()).toEqual(expected.native.heads());
++      const reverse = load(authored);
++      expect(send(reverse, base, load(settled))).toBe("reconcile");
++      expect(reverse.native.heads()).toEqual(expected.native.heads());
++      edit(p, "after");
++      const reopened = resume(p.encode()).carrier;
++      expect(material(reopened)).toEqual(material(p));
 +    }
 +  },
 +);
