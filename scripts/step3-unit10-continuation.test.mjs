@@ -1,6 +1,9 @@
 import { TextDecoder } from "node:util";
-import { randomUUID } from "node:crypto";
-import { encodeChangeMessageV1 } from "../qualification/step3/immutableRuns/changeMessageRecords.ts";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  decodeChangeMessageV1,
+  encodeChangeMessageV1,
+} from "../qualification/step3/immutableRuns/changeMessageRecords.ts";
 import { prepareRecordPacksV1 } from "../qualification/step3/immutableRuns/packedRecordStore.ts";
 import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 import { beforeAll, expect, it } from "vitest";
@@ -561,3 +564,65 @@ for (const version of [false, true]) {
     }
   });
 }
+
+it("refuses a fold of an ancestor with its child before exposing the edit", () => {
+  const writer = load(f.middle.bytes);
+  const ancestor = load(f.prefix.bytes);
+  const parents = [...f.prefix.heads, ...f.middle.heads].sort();
+  const seed = JSON.stringify([
+    "coedit-settlement-1",
+    writer.native.layout,
+    parents,
+  ]);
+  const digest = createHash("sha256").update(seed).digest();
+  digest[6] = (digest[6] & 15) | 64;
+  digest[8] = (digest[8] & 63) | 128;
+  const id = digest
+    .subarray(0, 16)
+    .toString("hex")
+    .replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+  const inputs = [ancestor.view.root, writer.view.root].sort((a, b) =>
+    JSON.stringify(a).localeCompare(JSON.stringify(b)),
+  );
+  const join = commitRecord([
+    "coedit-step3-record",
+    1,
+    id,
+    "join",
+    ["document"],
+    null,
+    null,
+    null,
+    null,
+    null,
+    [inputs],
+  ]);
+  writer.view.root = join.ref;
+  edit(writer, "child");
+  const editChange = A.decodeChange(A.getLastLocalChange(doc(writer)));
+  const entries = decodeChangeMessageV1(editChange.message).flatMap(
+    (p) => p.entries,
+  );
+  const root = editChange.ops.find(
+    (op) => op.obj === "_root" && op.key === "semanticRoot",
+  );
+  root.pred.unshift(A.getObjectId(doc(ancestor).semanticRoot));
+  const bytes = A.encodeChange({
+    ...editChange,
+    deps: parents,
+    message: encodeChangeMessageV1(prepareRecordPacksV1([...entries, join])),
+  });
+  const [invalid] = A.applyChanges(A.load(f.middle.bytes), [bytes]);
+  expect(() => load(A.save(invalid))).toThrow(/Folded join differs/);
+  const receiver = load(f.middle.bytes);
+  const before = receiver.encode();
+  const rev = receiver.readOrdinaryTextRange(inline, 0, 0).revision;
+  const packet = frozenPacket(f.middle.bytes, invalid);
+  expect(() => receiver.receiveSyncMessage(packet.state, packet.bytes)).toThrow(
+    /Folded join differs/,
+  );
+  expect(receiver.encode()).toEqual(before);
+  expect(receiver.readOrdinaryTextRange(inline, 0, 0).revision).toBe(rev);
+  edit(receiver, "continued");
+  expect(material(load(receiver.encode()))).toEqual(material(receiver));
+});

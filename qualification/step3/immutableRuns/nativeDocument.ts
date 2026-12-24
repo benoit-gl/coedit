@@ -856,7 +856,14 @@ export class AutomergeImmutableRunDocument {
         let parents: string[];
         if (folded) {
           const pair = pairParents(received, change, folded);
-          if (!pair || !sameRef(body[1], folded.ref)) return;
+          // Two predecessor cells alone cannot prove that neither parent
+          // already includes the other. Cold replay checks maximal labels.
+          if (
+            !pair ||
+            !sameRef(body[1], folded.ref) ||
+            !concurrentParents(received, pair)
+          )
+            return;
           parents = pair;
         } else {
           // A retained writer can also list its own earlier change.
@@ -2472,14 +2479,24 @@ function matchesIncomingJoin(
     // name independently authored effects. Reconcile all other inputs.
     if (!cell || !predecessors.includes(cell.id) || !ordinaryTip(received, dep))
       return false;
-    const outside = new Set(
-      A.getChangesMetaSince(received, [dep]).map(({ hash }) => hash),
-    );
-    if (deps.some((other) => other !== dep && !outside.has(other)))
-      return false;
     roots.push(cell.root);
   }
-  return sameRefSets(roots, joinInputs(manifest));
+  return (
+    sameRefSets(roots, joinInputs(manifest)) &&
+    concurrentParents(received, deps)
+  );
+}
+
+function concurrentParents(
+  received: A.Doc<NativeState>,
+  parents: readonly string[],
+): boolean {
+  return parents.every((parent) => {
+    const outside = new Set(
+      A.getChangesMetaSince(received, [parent]).map(({ hash }) => hash),
+    );
+    return parents.every((other) => other === parent || outside.has(other));
+  });
 }
 
 // Simultaneous receivers must author byte-identical settlement. Otherwise
