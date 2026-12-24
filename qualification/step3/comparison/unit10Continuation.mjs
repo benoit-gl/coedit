@@ -143,6 +143,7 @@ export async function start({ history, scenario }) {
     },
     { capture: true, once: true },
   );
+  let localFrame;
   const apply = carrier.applyOrdinaryChange.bind(carrier);
   carrier.applyOrdinaryChange = (change, revision) => {
     check(
@@ -151,6 +152,12 @@ export async function start({ history, scenario }) {
     );
     const result = apply(change, revision);
     key.publishedAt = now();
+    // Arm in the page before returning to ProseMirror. The browser may
+    // paint before the driver finishes keyup or requests the results.
+    localFrame = frame().then(() => {
+      key.frameAt = now();
+      return visible(peer, localText);
+    });
     return result;
   };
   const probe = instrument(carrier);
@@ -171,8 +178,8 @@ export async function start({ history, scenario }) {
     probe.take();
     finishTrial = async () => {
       try {
-        await frame();
-        key.frameAt = now();
+        key.collectedAt = now();
+        check(localFrame && (await localFrame), "first local frame");
         const local = probe.take();
         probe.restore();
         check(
