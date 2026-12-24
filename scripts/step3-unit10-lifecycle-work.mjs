@@ -13,6 +13,19 @@ import {
 const [out, adapterFile, mode] = process.argv.slice(2);
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
+const memory =
+  mode === "--memory"
+    ? (await import("./step3-unit10-memory.mjs")).probe
+    : undefined;
+if (memory) {
+  const { sourceIdentity } =
+    await import("./step3-native-publication-worker.mjs");
+  emit({
+    kind: "memory-binding",
+    ...memory.profile,
+    manifest: sourceIdentity(),
+  });
+}
 const paired = mode === "--paired-batch-trace";
 const batch = paired || mode === "--batch-trace";
 const nativeTrace =
@@ -161,6 +174,10 @@ try {
   const lower = "00".repeat(16);
   const { freshWriterActor } = await at("immutableRuns/writerActor");
   function actors(registration, original) {
+    // Continue the sole author of this disposable seed to separate the
+    // cost of the previous command from registering a fresh writer.
+    if (registration === "existing")
+      return { actor: A.getActorId(original), peerActor: "ff".repeat(16) };
     if (!paired)
       return {
         actor: registration === "lower" ? lower : undefined,
@@ -197,23 +214,36 @@ try {
     : nativeTrace
       ? ["lower", "generated"]
       : ["lower"];
-  for (const dimension of ["unrelated-state", "target-history"]) {
-    const cases = [0, 4, 16].flatMap((size) =>
-      registrations.map((registration) => ({ size, registration })),
+  const dimensions = memory
+    ? {
+        "unrelated-state": [0, 16, 64],
+        "target-history": [0, 64, 512, 1024],
+        "target-length": [10000, 100000],
+      }
+    : { "unrelated-state": [0, 4, 16], "target-history": [0, 4, 16] };
+  for (const [dimension, sizes] of Object.entries(dimensions)) {
+    const cases = sizes.flatMap((size) =>
+      (memory ? ["existing", "generated"] : registrations).map(
+        (registration) => ({
+          size,
+          registration,
+        }),
+      ),
     );
     for (const { size, registration } of cases) {
       const coord = { dimension, size, registration };
       const seed = factory().create(root);
       const binding = recovery && bindQualificationCandidate(seed, factory);
       const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
+      const text = dimension === "target-length" ? "ab".repeat(size / 2) : "ab";
       seed.applyChange({
         context: { actorId: "seed", effectId: "target" },
         inlineContents: [{ inlineContentId: target, blockId: root }],
-        payloads: [payload(target, "ab")],
+        payloads: [payload(target, text)],
       });
       const unrelated = new Set();
       const effects = ["seed/target"];
-      for (let i = 0; i < size; i++) {
+      for (let i = 0; dimension !== "target-length" && i < size; i++) {
         const context = { actorId: "history", effectId: String(i) };
         if (dimension === "unrelated-state") {
           const blockId = id(100 + i * 2),
@@ -263,6 +293,8 @@ try {
         nativeLayout: Reflect.get(seed, "native").layout,
         paragraphRoutingVersion: 3,
         baselineBytes: baseline.length,
+        lastMessageUnits: A.inspectChange(original, A.getHeads(original)[0])
+          .message.length,
         sha256: sha256(baseline),
         heads: A.getHeads(original),
         seedActor,
@@ -317,7 +349,7 @@ try {
         });
         effects.push("peer/" + prefix + "suffix");
       }
-      appendSuffix(2, "");
+      appendSuffix(text.length, "");
       const incoming = frozenPacket(baseline, peer.native.document);
       // A separately imported recovery adapter can own a distinct module instance.
       // Observe its real implementation objects, including its pinned WASM binding.
@@ -333,15 +365,22 @@ try {
       };
       async function measured(phase, run) {
         const inbound = phase.endsWith("peer-merge");
-        let nativeEntries;
+        let nativeEntries, memoryWork;
+        const tracked = /^(first|following)-/.test(phase) || inbound;
         const action =
-          nativeTrace && (/^(first|following)-/.test(phase) || inbound)
+          memory && tracked
             ? () => {
-                const measured = nativeTrace.record(run, inbound);
-                nativeEntries = measured.entries;
-                return measured.result;
+                const { work, value } = memory.record(run);
+                memoryWork = work;
+                return value;
               }
-            : run;
+            : nativeTrace && tracked
+              ? () => {
+                  const measured = nativeTrace.record(run, inbound);
+                  nativeEntries = measured.entries;
+                  return measured.result;
+                }
+              : run;
         const { result, counters } = await observe(action, probes);
         // Missing instrumentation (for example a second WASM package instance) cannot certify an empty interval.
         if (
@@ -356,6 +395,12 @@ try {
           );
         if (phase.startsWith("first-") || phase.startsWith("following-"))
           assert.equal(counters.nativePublications, 1, "ordinary publication");
+        if (memoryWork && !inbound)
+          assert.equal(
+            Boolean(memoryWork.load_119),
+            registration === "generated" && phase === "first-after-reopen",
+            "unexpected writer registration",
+          );
         const route = inbound ? result.route : undefined;
         emit({
           kind: "interval",
@@ -363,6 +408,7 @@ try {
           phase,
           counters,
           nativeEntries,
+          memoryWork,
           route,
           packetEdits: route ? (batch ? 7 : 1) : undefined,
         });
@@ -378,10 +424,7 @@ try {
         "editor-activation-after-reopen",
         () => new Editor(live, target),
       );
-      const units = [
-        ["a", "seed"],
-        ["b", "seed"],
-      ];
+      const units = Array.from(text, (c) => [c, "seed"]);
       async function edit(phase, ch) {
         await measured(phase, () =>
           editor.apply(
@@ -524,7 +567,8 @@ try {
       emit({
         kind: "verified",
         ...coord,
-        text: units.map(([c]) => c).join(""),
+        text: memory ? undefined : units.map(([c]) => c).join(""),
+        length: units.length,
         expectedEffects: effects.length,
       });
     }
