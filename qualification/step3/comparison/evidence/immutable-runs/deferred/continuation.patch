@@ -1,0 +1,217 @@
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -410,7 +410,7 @@
+   }
+
+   /**
+-   * Cold-validate one settled local frontier before issuing a validation receipt.
++   * Cold-validate the exact saved local frontier before issuing a validation receipt.
+    * The returned bytes supplement the native History and cannot replace it.
+    */
+   public static checkpoint(
+@@ -419,11 +419,12 @@
+     validatorVersion: string,
+   ): Uint8Array {
+     const document = A.load<NativeState>(encoded);
+-    const settled = A.getHeads(document).length === 1;
++    const saved = A.getHeads(document).sort();
+     const native = AutomergeImmutableRunDocument.activateLoaded(document);
+-    // An open may stage a join. Its newly authored hash is absent from the
+-    // supplied bytes and cannot identify a reusable prefix of those bytes.
+-    if (!settled)
++    // A pair's virtual join is derived on every open. Only the two real
++    // heads and committed records belong to the reusable prefix. Reject any
++    // recovery that needed to author an as-yet unsaved native change.
++    if (JSON.stringify(saved) !== JSON.stringify(native.heads()))
+       throw new TypeError(
+         "Save the settled native frontier before checkpointing.",
+       );
+diff --git a/scripts/step3-unit10-checkpoint.mjs b/scripts/step3-unit10-checkpoint.mjs
+--- a/scripts/step3-unit10-checkpoint.mjs
++++ b/scripts/step3-unit10-checkpoint.mjs
+@@ -3,7 +3,7 @@
+ import * as A from "@automerge/automerge";
+ import { performance } from "node:perf_hooks";
+
+-export const validatorVersion = "unit10-deferred-routing3-v1";
++export const validatorVersion = "unit10-deferred-routing3-v2";
+ const repository = {};
+
+ export function checkpoint({ nativeBytes, Native }) {
+diff --git a/scripts/step3-unit10-continuation.test.mjs b/scripts/step3-unit10-continuation.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/step3-unit10-continuation.test.mjs
+@@ -0,0 +1,171 @@
++import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
++import { beforeAll, expect, it } from "vitest";
++import * as A from "@automerge/automerge";
++import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
++import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
++import { commitRecordV1 as commitRecord } from "../qualification/step3/immutableRuns/record.ts";
++import {
++  checkpoint,
++  recover,
++  validatorVersion,
++} from "./step3-unit10-checkpoint.mjs";
++import {
++  heads,
++  inline,
++  makeFixture,
++  material,
++} from "./step3-unit10-recovery-fixture.mjs";
++
++const compare = (a, b) => a.localeCompare(b);
++const factory = (openActor) =>
++  createAutomergeImmutableRunCarrierFactory(
++    { encode: (x) => x, decode: (x) => x },
++    { compare, comparePrimary: compare },
++    { openActor, purePositionDecoder: true, paragraphRoutingVersion: 3 },
++  );
++let f;
++beforeAll(() => {
++  f = makeFixture({ factory, Native, commitRecord });
++});
++const doc = (p) => p.native.document;
++const load = (bytes) => factory().load(bytes);
++function edit(p, id, offset = 0) {
++  p.applyOrdinaryChange(
++    {
++      context: { actorId: id, effectId: id },
++      payloads: [
++        {
++          kind: "insert-text",
++          inlineContentId: inline,
++          offset,
++          text: "x",
++          origin: { kind: "human", id },
++        },
++      ],
++    },
++    p.readOrdinaryTextRange(inline, 0, 0).revision,
++  );
++}
++
++const issue = (nativeBytes) => ({
++  bytes: checkpoint({ Native, nativeBytes }),
++  heads: heads(nativeBytes),
++  validatorVersion,
++});
++function open(nativeBytes, local, source = "local") {
++  const published = [];
++  const result = recover({
++    nativeBytes,
++    source,
++    checkpoint: local,
++    factory,
++    publish: (s) => published.push(s),
++  });
++  expect(published.length).toBe(result.status === "editable" ? 1 : 0);
++  return { ...result, ...published[0] };
++}
++function resume(bytes, local = issue(bytes)) {
++  const r = open(bytes, local);
++  expect(r.status, r.detail).toBe("editable");
++  expect(r.trace.reused).toEqual([
++    { heads: [...local.heads].sort(), validatorVersion },
++  ]);
++  expect(r.trace.generated).toEqual([]);
++  expect(material(r.carrier)).toEqual(material(load(bytes)));
++  expect(r.carrier.native.heads()).toEqual(heads(bytes));
++  return r;
++}
++function send(p, base, author) {
++  const packet = frozenPacket(base, doc(author));
++  return p.receiveSyncMessage(packet.state, packet.bytes).route;
++}
++
++it("reuses exactly two saved heads, with no join in the receipt or the saved history", () => {
++  const base = f.merged.bytes;
++  const local = issue(base);
++  expect(local.heads).toHaveLength(2);
++  const r = resume(base, { ...local, heads: [...local.heads].reverse() });
++  expect(r.trace.validated).toEqual([]);
++  const virtual = r.carrier.native.activate().root;
++  expect(
++    JSON.parse(new TextDecoder().decode(local.bytes)).records,
++  ).not.toContainEqual(virtual);
++  for (const capture of [false, true]) {
++    const p = load(base);
++    const saved = p.snapshot();
++    const token = capture ? p.captureHistoricalState() : edit(p, "first");
++    const next = resume(p.encode(), local);
++    expect(next.trace.validated).toHaveLength(1);
++    expect(next.trace.validated[0].deps.sort()).toEqual(local.heads);
++    expect(next.carrier.native.heads()).toHaveLength(1);
++    edit(next.carrier, "continue");
++    const cold = resume(next.carrier.encode(), local);
++    expect(cold.trace.validated).toHaveLength(2);
++    if (capture)
++      expect(cold.carrier.materializeHistoricalState(token)).toEqual(saved);
++    expect(material(cold.materialize(local.heads))).toEqual(f.merged.expected);
++  }
++});
++it("reconstructs a new pair if only one branch advances", () => {
++  const base = f.merged.bytes;
++  const local = issue(base);
++  const next = A.merge(A.load(base), A.load(f.middle.bytes));
++  const result = resume(A.save(next), local);
++  expect(result.trace.validated).toHaveLength(1);
++  expect(result.carrier.native.heads()).toEqual(
++    [...f.middle.heads, ...f.bob.heads].sort(),
++  );
++  expect(material(result.materialize(local.heads))).toEqual(f.merged.expected);
++  edit(result.carrier, "after");
++  expect(material(load(result.carrier.encode()))).toEqual(
++    material(result.carrier),
++  );
++});
++it("rejects incomplete, relabelled, corrupted and unrelated receipts without publishing", () => {
++  const base = f.merged.bytes;
++  const local = issue(base);
++  const altered = local.bytes.slice();
++  altered[altered.length - 1] ^= 1;
++  for (const invalid of [
++    { ...local, heads: local.heads.slice(0, 1) },
++    { ...local, heads: [local.heads[1], local.heads[1]] },
++    { ...local, validatorVersion: "previous" },
++    { ...local, bytes: altered },
++  ]) {
++    expect(open(base, invalid)).toMatchObject({
++      status: "recovery-error",
++      trace: { reused: [] },
++    });
++  }
++  // Identical bytes accepted locally already have a trusted digest. Use a
++  // distinct, valid pair issued only in another repository.
++  const foreign = A.save(A.merge(A.load(f.end.bytes), A.load(f.bob.bytes)));
++  const other = {
++    bytes: Native.checkpoint(foreign, {}, validatorVersion),
++    heads: heads(foreign),
++    validatorVersion,
++  };
++  expect(open(foreign, other)).toMatchObject({
++    status: "recovery-error",
++    trace: { reused: [] },
++  });
++  expect(open(f.prefix.bytes, local).status).toBe("recovery-error");
++  const imported = open(base, { ...local, bytes: altered }, "fresh-import");
++  expect(imported.status).toBe("editable");
++  expect(imported.trace.reused).toEqual([]);
++  expect(imported.trace.validated.length).toBe(
++    A.stats(A.load(base)).numChanges,
++  );
++  expect(() => issue(f.malformed)).toThrow(/Authored run differs/);
++});
++it("requires saving a generated wider join before issuing the checkpoint", () => {
++  const third = load(f.seed.bytes);
++  edit(third, "third");
++  const raw = A.save(A.merge(A.load(f.merged.bytes), A.load(third.encode())));
++  expect(heads(raw)).toHaveLength(3);
++  expect(() => issue(raw)).toThrow(/settled/);
++  const recovered = open(raw, issue(f.merged.bytes));
++  expect(recovered.status).toBe("editable");
++  expect(recovered.trace.generated).toHaveLength(1);
++  expect(resume(recovered.carrier.encode()).trace.validated).toEqual([]);
++});
