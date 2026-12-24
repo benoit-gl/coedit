@@ -58,7 +58,8 @@ experiments and final qualification obligations remain open; failures and inconc
    The [deferred join results](UNIT10_SCENARIOS.md#deferred-join-results) remove the extra actor for two
    ordinary tips. Account for staging copies, checkpoints on unsettled pairs, wider concurrent input and
    reconciliation across Version capture or reopen before considering the alternative layout.
-   Resolve failure isolation and the readiness contract before changing the adapter.
+   Investigate [continuation from a deferred pair](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#continuing-from-a-deferred-pair)
+   before changing the adapter. Resolve failure isolation and the readiness contract before adoption.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
 4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
    evidence and a durable requirement-by-requirement record.

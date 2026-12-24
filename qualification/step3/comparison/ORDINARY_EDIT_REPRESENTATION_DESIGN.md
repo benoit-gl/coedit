@@ -162,6 +162,26 @@ reopen without a new actor. One native staging fork remains per receipt. A third
 edit after reopen or an ordinary edit concurrent with a Version can still require reconciliation.
 The experiment keeps the original adapter and checkpoint requirements in force.
 
+### Continuing from a deferred pair
+
+Use a further isolated overlay to investigate the remaining cold paths. Keep the saved native
+document authoritative and preserve the prior experiment as a control.
+
+1. Issue a local validation checkpoint for a pair only when activation preserves the exact saved
+   heads. Rebuild its temporary semantic union from native evidence. Check empty and nonempty
+   suffixes, stale or partial frontiers, damaged receipts, fresh import and retained Versions.
+   A wider input requiring a generated change must still be saved before checkpoint issuance.
+2. During cold activation recover the counts of concurrent clocks and overlapping erasures needed
+   to project an ordinary edit from an earlier common base. Check both full open and checkpoint
+   reuse, duplicate delivery, anchored insertion, deletion, rollback and a third concurrent writer.
+   Keep the wider settlement visible in work accounting.
+3. When a local Version and an incoming ordinary edit observe the same frontier, test whether
+   staged projection can settle the maximal edit while preserving the Version. Cover both native
+   actor orders, reconnect and independent replay. Continue to cold-validate incoming captures.
+4. Compare complete receipt and first local publication on both layouts. Include growing unrelated
+   state or History, native forks, generated changes, projection and mounted feedback. Preserve
+   failures and fallbacks on ordinary input. Keep the current adapter unchanged.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
