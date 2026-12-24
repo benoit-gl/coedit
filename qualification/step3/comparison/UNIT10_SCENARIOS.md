@@ -9,6 +9,13 @@ The [continuation results](#resuming-a-deferred-pair) follow the
 [live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
 [earlier trie measurements](#checkpoint-and-native-work-follow-up).
 
+## Guarded qualification
+
+The [integrated candidate](evidence/immutable-runs/guarded/REPORT.md) fails scenario 6.
+The next ordinary local edit copied a preceding document-sized message with an already registered writer.
+Keep the following investigations at their original revisions, including each revision’s overlays and commands.
+The current qualification implementation includes the guarded pair directly.
+
 ## Resuming a deferred pair
 
 **The two measured ordinary arrivals can avoid full reconciliation.** A third writer can

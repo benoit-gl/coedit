@@ -339,7 +339,9 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     The [writer and delivery experiment](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery)
     permits one-time local registration during first mutation. Exercise count-ordered actors, ordinary remote
     feedback and bulk reconciliation separately under the revised verification plan. Retain prior failures.
-    Unit 10 remains open. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
+    The [guarded pair](qualification/step3/comparison/evidence/immutable-runs/guarded/REPORT.md) retains two
+    concurrent ordinary tips. Its native trace shows a document-sized message copy on the following local edit
+    even with a registered writer. Unit 10 remains open. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
@@ -371,9 +373,11 @@ Range lifecycle, replacement-policy feasibility, qualification-only attribution/
 application/editor behavior. The qualification-only context proves atomicity and attribution without implementing
 first-class History early. Those first seven units build and exercise the mandatory suites, but their development runs
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
-remaining browser/reference and eligibility work. Unit 11 may branch from the verified unit 10 tip during review. Target the unit 10 branch so the comparison
+remaining browser/reference and eligibility work. Unit 11 may branch from the verified unit 10 tip during review.
+Target the unit 10 branch so the comparison
 can be reviewed separately. Integrate unit 10 first by fast-forward. If it changes, rebase unit 11 and repeat
-affected measurements and checks before integration. Unit 12 records Gate B after unit 11 lands. Do not create a deep stack merely to keep candidate files adjacent.
+affected measurements and checks before integration. Unit 12 records Gate B after unit 11 lands.
+Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`
 owns their source placement, qualification-helper privacy, production dependency boundary, and source verification

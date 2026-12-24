@@ -2,7 +2,11 @@
 
 ## Status and ownership
 
-The default runner characterizes the qualification-private `step3-immutable-runs-v1` Automerge trie layout.
+The lifecycle and native publication runners default to the qualification-private
+`step3-immutable-runs-deferred-pair-v1` Automerge layout. Its
+[guarded results](evidence/immutable-runs/guarded/REPORT.md) include a local copying failure.
+Use [the earlier checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14)
+for the original `step3-immutable-runs-v1` trie and its historical diagnostics.
 The [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) owns the mechanism;
 [verification sections 6.5–6.6](../../../docs/MVP_VERIFICATION_PLAN.md#65-convergence-atomicity-range-feasibility-and-growth)
 own the experimental workloads and mandatory ordinary-edit criterion.
@@ -137,7 +141,7 @@ Existing negative diagnostics remain applicable.
 
 ## Packed qualification profile
 
-The native publication runner accepts `--layout packed`. Both runners default to the trie. The lifecycle
+The native publication runner accepts `--layout packed`. The lifecycle
 runner refuses a requested packed run before creating output because the
 [publication checkpoint](evidence/immutable-runs/packed-publication/README.md) recorded a failure at its entry gate.
 The native selector binds the run to the [packed layout ID and width](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#automerge-packed-records)
@@ -174,7 +178,7 @@ Preserve process exit, phase completion, memory and the final oracle status, inc
 ## Change-message qualification checkpoint
 
 The native runner also accepts `--layout change-message`. It uses the packed profile's ordinary command and
-independent trie oracle. The change-message interval includes preparing and encoding the command's packs, its full
+independent carrier oracle. The change-message interval includes preparing and encoding the command's packs, its full
 native metadata writer and advancing the Ref index. The flat-map control prepares its packs outside the interval.
 The native traces count WASM activity in both cases. The copy worker covers the interval's JavaScript map copies
 via the same binding observation. The checkpoint includes neither carrier activation nor source-index replay.
