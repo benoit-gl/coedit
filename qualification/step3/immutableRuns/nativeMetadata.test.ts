@@ -14,7 +14,7 @@ vi.mock("@automerge/automerge", async (importOriginal) => {
   return {
     ...actual,
     diff: vi.fn(actual.diff),
-    from: vi.fn(actual.from),
+    init: vi.fn(actual.init),
   };
 });
 
@@ -123,9 +123,7 @@ describe("immutable-run cold native metadata projection", () => {
       );
     const clock = vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
     try {
-      vi.mocked(A.from).mockImplementationOnce((value) =>
-        actual.from(value, "01"),
-      );
+      vi.mocked(A.init).mockImplementationOnce(() => actual.init("01"));
       const base = factory.create(root);
       base.applyChange({
         context: { actorId: "author", effectId: "seed" },
