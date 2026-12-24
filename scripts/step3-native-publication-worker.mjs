@@ -93,14 +93,14 @@ export function sourceIdentity() {
 function assertSources(fixture, layout, dimension, size) {
   if (
     fixture.schema !==
-      (layout !== "trie"
+      (layout !== "deferred-pair"
         ? packedFixtureSchema(layout)
         : "merge10-native-publication-fixture-v2") ||
     fixture.layout !==
-      (layout !== "trie"
+      (layout !== "deferred-pair"
         ? packedLayoutId(layout)
-        : "step3-immutable-runs-v1") ||
-    (layout !== "trie" &&
+        : "step3-immutable-runs-deferred-pair-v1") ||
+    (layout !== "deferred-pair" &&
       (fixture.dimension !== dimension ||
         fixture.size !== size ||
         fixture.priorTargetEdits !==
@@ -169,7 +169,7 @@ async function build(server, size, output, layout, dimension) {
   const native = Reflect.get(carrier, "native");
   const originalPublish = native.publish.bind(native);
   const packed =
-    layout !== "trie"
+    layout !== "deferred-pair"
       ? await createPackedBuilder(server, native, layout)
       : undefined;
   if (packed) {
@@ -418,7 +418,7 @@ async function main() {
     phase,
     fixturePath,
     value,
-    layout = "trie",
+    layout = "deferred-pair",
     dimension = "unrelated-packs",
     rawSize,
     actorMode = "existing",
@@ -427,9 +427,9 @@ async function main() {
     !fixturePath ||
     value === undefined ||
     !["build", "measure", "copies", "verify"].includes(phase) ||
-    !["trie", "packed", "change-message"].includes(layout) ||
+    !["deferred-pair", "packed", "change-message"].includes(layout) ||
     !["unrelated-packs", "target-history"].includes(dimension) ||
-    (layout === "trie" &&
+    (layout === "deferred-pair" &&
       (dimension !== "unrelated-packs" || phase === "copies"))
   )
     throw new Error("invalid native publication phase or fixture profile");
@@ -449,12 +449,12 @@ async function main() {
   } else {
     const fixture = JSON.parse(fs.readFileSync(fixturePath, "utf8"));
     const size =
-      rawSize === undefined && layout === "trie"
+      rawSize === undefined && layout === "deferred-pair"
         ? fixture.unrelatedCommands
         : Number(rawSize);
     assertSources(fixture, layout, dimension, size);
     await withServer(async (server) => {
-      if (layout !== "trie") {
+      if (layout !== "deferred-pair") {
         const result =
           phase === "verify"
             ? await verifyPacked(server, fixture, value, layout)
