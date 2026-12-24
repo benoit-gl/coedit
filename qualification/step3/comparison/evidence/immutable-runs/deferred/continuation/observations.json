@@ -1766,7 +1766,7 @@
     "journal": "packet-regression.jsonl.gz.b64",
     "method": "Use the guarded continuation test file with the earlier implementation labelled final. Run the redundant parent case in isolation."
   },
-  "profileNotes": "Warm-up excluded. Times in milliseconds. Calls count wrapped native binding entries during delivery and refresh. returnedChanges counts all changes returned by getChanges, including repeats.",
+  "profileNotes": "Warm-up excluded. Times in milliseconds. Calls count wrapped native binding entries during delivery and refresh. returnedChanges counts all changes returned by getChanges, including repeats. Earlier localFrameMs includes a possible wait for the driver to request results. These numbers are superseded as first-frame evidence by frame-observations.json. Remote and local publication timestamps were collected in the page.",
   "packages": {
     "@automerge/automerge": "3.4.1",
     "playwright": "1.64.0",

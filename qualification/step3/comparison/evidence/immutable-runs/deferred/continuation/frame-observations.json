@@ -1,0 +1,906 @@
+{
+  "localCommit": "28c302984ac77d9145630babbda0f92c94eb287e",
+  "sourceTree": "3c8e8e7d25097684e1a0ea298ce3aaef276107cb",
+  "publishedCommit": "13cd0cad680836ae051eb9da8cbf3f8f72ffe451",
+  "method": "Apply checkpoint-message.patch then deferred/deferred.patch to both exports. Only guarded adds deferred/continuation.patch. Run the mounted command on pair then guarded. See UNIT10_SCENARIOS.md for the keyboard probe and delay control.",
+  "profileNotes": "One excluded warm-up per group. Times in milliseconds. The page schedules its local frame callback in the publication wrapper. collectedAt is the entry time of the later results request. Calls count native bindings during receipt and refresh. returnedChanges includes repeated results of getChanges.",
+  "cpuQuota": 4,
+  "memoryLimitGiB": 16,
+  "packages": {
+    "@automerge/automerge": "3.4.1",
+    "playwright": "1.64.0",
+    "prosemirror-view": "1.42.6",
+    "vite": "7.3.6"
+  },
+  "harnessSha256": {
+    "scripts/step3-unit10-continuation.mjs": "f650a6ecc3775bcc7f55bd2f8252d14c956dbad5c85fa70f65858bd1e2298b9d",
+    "qualification/step3/comparison/unit10Continuation.mjs": "659f4e04e79296f8430888a07559dd02e9adfbc4a5f97727c273f95ad67ec6ee",
+    "qualification/step3/comparison/unit10Browser.mjs": "f9167be2b31ae749dcebdc6411b3346b8f4d5b598acb0396fc644db102463a04",
+    "qualification/step3/comparison/unit10Sync.mjs": "639fab400c3e461beee676f38785a26123ba44c23c8fbcedfff53f9094169f4e"
+  },
+  "profiles": {
+    "pair": {
+      "mounted": {
+        "kind": "source",
+        "browser": "156.0.8078.4",
+        "node": "v24.19.0",
+        "os": "6.18.64",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "repetitions": 10,
+        "sha256": {
+          "nativeDocument": "f03cbd3e60718f4d2d1bc9a3c471fc36e90df60f462dd56e86f24acece8b0f19",
+          "automergeCarrier": "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78",
+          "sourceIndex": "24dbbbee9ff278872d9eca95c2855e34d2a788f586598f50e87ce7f84bbbe16e",
+          "liveProjection": "33012f335aa0f38ab3db62b6113657d8ee91c33b5e1f33cdb4cd5b6645329543"
+        }
+      },
+      "groups": [
+        {
+          "history": 0,
+          "scenario": "third",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 9.7,
+            "range": [7.2, 15.4]
+          },
+          "receiptToNativeMs": {
+            "median": 0.85,
+            "range": [0.6, 2.0]
+          },
+          "adapterMs": {
+            "median": 17.3,
+            "range": [13.8, 33.4]
+          },
+          "refreshMs": {
+            "median": 0.9,
+            "range": [0.5, 2.1]
+          },
+          "remoteFrameMs": {
+            "median": 19.8,
+            "range": [16.7, 37.5]
+          },
+          "localPublicationMs": {
+            "median": 2.95,
+            "range": [2.1, 4.9]
+          },
+          "localFrameMs": {
+            "median": 7.1,
+            "range": [3.9, 14.5]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 26.0,
+              "range": [26, 26]
+            }
+          },
+          "framesBeforeDriverCollection": 4,
+          "sampleLocalFrameP90Ms": 12.5
+        },
+        {
+          "history": 0,
+          "scenario": "version",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 7.4,
+            "range": [5.8, 12.8]
+          },
+          "receiptToNativeMs": {
+            "median": 0.65,
+            "range": [0.5, 1.8]
+          },
+          "adapterMs": {
+            "median": 22.35,
+            "range": [19.3, 36.2]
+          },
+          "refreshMs": {
+            "median": 0.8,
+            "range": [0.5, 1.1]
+          },
+          "remoteFrameMs": {
+            "median": 24.75,
+            "range": [21.3, 39.9]
+          },
+          "localPublicationMs": {
+            "median": 2.35,
+            "range": [1.9, 3.4]
+          },
+          "localFrameMs": {
+            "median": 5.9,
+            "range": [3, 9.7]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 4.0,
+              "range": [4, 4]
+            },
+            "getDecodedChangeByHash": {
+              "median": 19.0,
+              "range": [19, 22]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 32.0,
+              "range": [32, 32]
+            }
+          },
+          "framesBeforeDriverCollection": 2,
+          "sampleLocalFrameP90Ms": 9.2
+        },
+        {
+          "history": 64,
+          "scenario": "third",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 87.25,
+            "range": [75.4, 162]
+          },
+          "receiptToNativeMs": {
+            "median": 1.0,
+            "range": [0.8, 1.7]
+          },
+          "adapterMs": {
+            "median": 174.6,
+            "range": [142.2, 238.9]
+          },
+          "refreshMs": {
+            "median": 0.95,
+            "range": [0.6, 1.8]
+          },
+          "remoteFrameMs": {
+            "median": 179.35,
+            "range": [145.5, 243.6]
+          },
+          "localPublicationMs": {
+            "median": 2.5,
+            "range": [1.8, 3.1]
+          },
+          "localFrameMs": {
+            "median": 4.15,
+            "range": [2.8, 13.5]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 346.0,
+              "range": [346, 346]
+            }
+          },
+          "framesBeforeDriverCollection": 7,
+          "sampleLocalFrameP90Ms": 10.8
+        },
+        {
+          "history": 64,
+          "scenario": "version",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 88.65,
+            "range": [72.6, 147.5]
+          },
+          "receiptToNativeMs": {
+            "median": 1.05,
+            "range": [0.7, 2.0]
+          },
+          "adapterMs": {
+            "median": 202.3,
+            "range": [166.2, 335.4]
+          },
+          "refreshMs": {
+            "median": 0.8,
+            "range": [0.6, 2.1]
+          },
+          "remoteFrameMs": {
+            "median": 205.3,
+            "range": [168.6, 340.6]
+          },
+          "localPublicationMs": {
+            "median": 2.95,
+            "range": [2.1, 6.2]
+          },
+          "localFrameMs": {
+            "median": 4.65,
+            "range": [2.9, 11.4]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 4.0,
+              "range": [4, 4]
+            },
+            "getDecodedChangeByHash": {
+              "median": 22.0,
+              "range": [19, 22]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 352.0,
+              "range": [352, 352]
+            }
+          },
+          "framesBeforeDriverCollection": 8,
+          "sampleLocalFrameP90Ms": 9.1
+        },
+        {
+          "history": 256,
+          "scenario": "third",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 538.4,
+            "range": [449.1, 590]
+          },
+          "receiptToNativeMs": {
+            "median": 1.2,
+            "range": [1.0, 1.4]
+          },
+          "adapterMs": {
+            "median": 644.25,
+            "range": [594.3, 923.2]
+          },
+          "refreshMs": {
+            "median": 1.2,
+            "range": [0.7, 2.2]
+          },
+          "remoteFrameMs": {
+            "median": 647.9,
+            "range": [604.5, 936.5]
+          },
+          "localPublicationMs": {
+            "median": 2.4,
+            "range": [2.3, 4.4]
+          },
+          "localFrameMs": {
+            "median": 3.2,
+            "range": [2.8, 9.8]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 1306.0,
+              "range": [1306, 1306]
+            }
+          },
+          "framesBeforeDriverCollection": 9,
+          "sampleLocalFrameP90Ms": 8.3
+        },
+        {
+          "history": 256,
+          "scenario": "version",
+          "count": 10,
+          "route": "reconcile",
+          "carrierOpenMs": {
+            "median": 502.2,
+            "range": [432, 631.2]
+          },
+          "receiptToNativeMs": {
+            "median": 1.15,
+            "range": [0.9, 1.6]
+          },
+          "adapterMs": {
+            "median": 641.8,
+            "range": [592.9, 732.5]
+          },
+          "refreshMs": {
+            "median": 1.0,
+            "range": [0.8, 1.2]
+          },
+          "remoteFrameMs": {
+            "median": 644.85,
+            "range": [596, 736.4]
+          },
+          "localPublicationMs": {
+            "median": 2.6,
+            "range": [2.2, 3.3]
+          },
+          "localFrameMs": {
+            "median": 6.0,
+            "range": [2.6, 11.8]
+          },
+          "calls": {
+            "fork": {
+              "median": 3.0,
+              "range": [3, 3]
+            },
+            "getChangesMeta": {
+              "median": 4.0,
+              "range": [4, 4]
+            },
+            "getDecodedChangeByHash": {
+              "median": 22.0,
+              "range": [19, 22]
+            },
+            "save": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "materialize": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "applyChanges": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChanges": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "returnedChanges": {
+              "median": 1312.0,
+              "range": [1312, 1312]
+            }
+          },
+          "framesBeforeDriverCollection": 9,
+          "sampleLocalFrameP90Ms": 10.2
+        }
+      ],
+      "journal": "pair-frames.jsonl.gz.b64"
+    },
+    "guarded": {
+      "mounted": {
+        "kind": "source",
+        "browser": "156.0.8078.4",
+        "node": "v24.19.0",
+        "os": "6.18.64",
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "repetitions": 10,
+        "sha256": {
+          "nativeDocument": "d59f72a732facd78d0a5efd136a1357441744df1f640f97895062acd0bd0f4cf",
+          "automergeCarrier": "dca43c93760797297891df8052894752f124bcf9112950d6d8d06e2f64bc406b",
+          "sourceIndex": "1da1c7ba1faa81730266b7eda72a51e66b6b91c943d129e81c4dc7e7b56e82ed",
+          "liveProjection": "33012f335aa0f38ab3db62b6113657d8ee91c33b5e1f33cdb4cd5b6645329543"
+        }
+      },
+      "groups": [
+        {
+          "history": 0,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 7.75,
+            "range": [6.5, 21.5]
+          },
+          "receiptToNativeMs": {
+            "median": 0.65,
+            "range": [0.4, 1.0]
+          },
+          "adapterMs": {
+            "median": 5.25,
+            "range": [4.3, 11.2]
+          },
+          "refreshMs": {
+            "median": 0.55,
+            "range": [0.4, 0.8]
+          },
+          "remoteFrameMs": {
+            "median": 14.2,
+            "range": [5.7, 16.5]
+          },
+          "localPublicationMs": {
+            "median": 2.4,
+            "range": [1.7, 4.0]
+          },
+          "localFrameMs": {
+            "median": 14.55,
+            "range": [4.9, 40.6]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          },
+          "framesBeforeDriverCollection": 1,
+          "sampleLocalFrameP90Ms": 15.1
+        },
+        {
+          "history": 0,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 8.5,
+            "range": [6.9, 13.4]
+          },
+          "receiptToNativeMs": {
+            "median": 0.9,
+            "range": [0.5, 1.0]
+          },
+          "adapterMs": {
+            "median": 5.0,
+            "range": [3.6, 11.7]
+          },
+          "refreshMs": {
+            "median": 0.65,
+            "range": [0.4, 0.9]
+          },
+          "remoteFrameMs": {
+            "median": 14.7,
+            "range": [6.4, 20.5]
+          },
+          "localPublicationMs": {
+            "median": 2.4,
+            "range": [2.1, 3.1]
+          },
+          "localFrameMs": {
+            "median": 14.5,
+            "range": [3, 17.5]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          },
+          "framesBeforeDriverCollection": 1,
+          "sampleLocalFrameP90Ms": 15.6
+        },
+        {
+          "history": 64,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 85.3,
+            "range": [75, 125.2]
+          },
+          "receiptToNativeMs": {
+            "median": 0.85,
+            "range": [0.7, 1.3]
+          },
+          "adapterMs": {
+            "median": 5.15,
+            "range": [4.4, 8.1]
+          },
+          "refreshMs": {
+            "median": 0.5,
+            "range": [0.4, 0.8]
+          },
+          "remoteFrameMs": {
+            "median": 12.05,
+            "range": [7.2, 26.3]
+          },
+          "localPublicationMs": {
+            "median": 2.65,
+            "range": [1.8, 4.5]
+          },
+          "localFrameMs": {
+            "median": 10.15,
+            "range": [3.6, 15.5]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          },
+          "framesBeforeDriverCollection": 2,
+          "sampleLocalFrameP90Ms": 15.1
+        },
+        {
+          "history": 64,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 87.0,
+            "range": [75.1, 102.1]
+          },
+          "receiptToNativeMs": {
+            "median": 0.95,
+            "range": [0.7, 2.6]
+          },
+          "adapterMs": {
+            "median": 4.8,
+            "range": [3.9, 7.6]
+          },
+          "refreshMs": {
+            "median": 0.65,
+            "range": [0.4, 1.6]
+          },
+          "remoteFrameMs": {
+            "median": 10.95,
+            "range": [6.4, 20.8]
+          },
+          "localPublicationMs": {
+            "median": 2.65,
+            "range": [2.0, 4.6]
+          },
+          "localFrameMs": {
+            "median": 5.3,
+            "range": [2.6, 15.0]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          },
+          "framesBeforeDriverCollection": 4,
+          "sampleLocalFrameP90Ms": 14.8
+        },
+        {
+          "history": 256,
+          "scenario": "third",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 516.3,
+            "range": [477.9, 626.4]
+          },
+          "receiptToNativeMs": {
+            "median": 1.0,
+            "range": [0.9, 1.3]
+          },
+          "adapterMs": {
+            "median": 6.85,
+            "range": [5.0, 14.8]
+          },
+          "refreshMs": {
+            "median": 0.6,
+            "range": [0.5, 0.8]
+          },
+          "remoteFrameMs": {
+            "median": 13.85,
+            "range": [7.6, 23.5]
+          },
+          "localPublicationMs": {
+            "median": 3.1,
+            "range": [2.4, 23.7]
+          },
+          "localFrameMs": {
+            "median": 4.25,
+            "range": [3.1, 27.9]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 11.0,
+              "range": [11, 11]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          },
+          "framesBeforeDriverCollection": 8,
+          "sampleLocalFrameP90Ms": 12.8
+        },
+        {
+          "history": 256,
+          "scenario": "version",
+          "count": 10,
+          "route": "project",
+          "carrierOpenMs": {
+            "median": 525.45,
+            "range": [466.9, 683.7]
+          },
+          "receiptToNativeMs": {
+            "median": 1.35,
+            "range": [1.0, 3.3]
+          },
+          "adapterMs": {
+            "median": 5.4,
+            "range": [4.2, 12.4]
+          },
+          "refreshMs": {
+            "median": 0.65,
+            "range": [0.4, 0.8]
+          },
+          "remoteFrameMs": {
+            "median": 15.8,
+            "range": [9.9, 20.9]
+          },
+          "localPublicationMs": {
+            "median": 2.7,
+            "range": [2.3, 3.9]
+          },
+          "localFrameMs": {
+            "median": 4.25,
+            "range": [3.1, 11.0]
+          },
+          "calls": {
+            "fork": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getChangesMeta": {
+              "median": 2.0,
+              "range": [2, 2]
+            },
+            "getDecodedChangeByHash": {
+              "median": 6.0,
+              "range": [6, 6]
+            },
+            "save": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "materialize": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "applyChanges": {
+              "median": 1.0,
+              "range": [1, 1]
+            },
+            "getChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            },
+            "returnedChanges": {
+              "median": 0.0,
+              "range": [0, 0]
+            }
+          },
+          "framesBeforeDriverCollection": 7,
+          "sampleLocalFrameP90Ms": 10.8
+        }
+      ],
+      "journal": "guarded-frames.jsonl.gz.b64"
+    }
+  },
+  "delayControl": {
+    "journal": "delay.jsonl.gz.b64",
+    "method": "Use guarded, history 0, one excluded warm-up and one measured trial in each scenario, waiting 150 ms after keyboard.press before requesting the result.",
+    "driverSha256": "e245beaf02cb6194d3bf719ed5062803e5241c88916b3e9b31e3543133d6de47"
+  }
+}
