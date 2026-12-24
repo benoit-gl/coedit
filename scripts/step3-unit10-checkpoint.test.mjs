@@ -247,6 +247,20 @@ describe("unit 10 local checkpoint", () => {
     expect(material(resumed.carrier)).toEqual(f.merged.expected);
   });
 
+  it("rejects duplicate or nonmaximal Version heads without changing the live carrier", () => {
+    const r = open(f.end.bytes);
+    const before = r.carrier.encode();
+    const [tip] = f.end.heads;
+    for (const heads of [
+      [tip, tip],
+      [tip, ...f.prefix.heads],
+    ]) {
+      expect(() => r.materialize(heads)).toThrow(/exact native frontier/);
+    }
+    expect(r.carrier.encode()).toEqual(before);
+    expect(material(r.materialize(f.end.heads))).toEqual(f.end.expected);
+  });
+
   it("advances a single ordinary view and keeps earlier Versions detached", () => {
     const input = f.end.bytes.slice();
     const r = open(input, { ...prefix, bytes: prefix.bytes.slice() });

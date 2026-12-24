@@ -57,8 +57,18 @@ export function recover({
     materialize(heads) {
       const doc = A.load(settled);
       const requested = [...heads].sort();
-      const bytes = A.save(A.clone(A.view(doc, requested)));
-      // Writable admission settles concurrent heads. Keep that projection
+      const historical = A.clone(A.view(doc, requested));
+      const actual = A.getHeads(historical).sort();
+      // A.view accepts lists containing duplicate or dominated heads.
+      // Only a maximal frontier can be returned as an exact Version.
+      if (
+        !requested.length ||
+        requested.length !== actual.length ||
+        requested.some((hash, i) => hash !== actual[i])
+      )
+        throw new TypeError("Version requires an exact native frontier.");
+      const bytes = A.save(historical);
+      // Writable admission can settle wider frontiers. Keep that projection
       // private so encoding a Version never substitutes a synthetic join.
       const original = joined.some(
         (deps) =>
