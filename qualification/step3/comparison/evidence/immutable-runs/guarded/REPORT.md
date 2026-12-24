@@ -94,3 +94,65 @@ behavior and exact counts vary. These are observations on a pinned runtime.
 
 Decode each archive with `base64 -d FILE | gzip -dc`. Each JSON line contains a journal path,
 its UTF-8 content, byte size and SHA-256. Verify size and digest before reading the inner rows.
+
+## Campaign and mounted results
+
+The [candidate run](candidate-run.jsonl.gz.b64) uses the qualification source above. The
+[initial run](initial-run.jsonl.gz.b64) used the [earlier guarded revision](https://github.com/benoit-gl/coedit/commit/a5d4ac78438f96d742bcf7f7aabb40daf1631afe)
+before the ancestor check. Both used the [trie control](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
+Match local and published revisions by Git tree. The local exports used Git metadata from the source checkout.
+The two results are distinct observations. The initial run cannot certify the later validation path.
+
+| Scenario | Result on the guarded layout                                                                                       |
+| -------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1        | Pass. Both actor orders and serial controls passed for split and join on both layouts.                             |
+| 2–4      | Pass. Checkpoint recovery matched the authored-base, visibility and independent replay checks.                     |
+| 5        | Pass. Both lifecycle cases finished under the original 2,048 MiB old-space setting.                                |
+| 6        | **Fail.** The entry-only campaign reports blocked. The separate memory probe establishes the local counterexample. |
+| 7        | Pass for semantics. Split, join and all 12 measured correction bursts passed on the candidate.                     |
+
+In the candidate run, the 500 and 5,000 prior edits yielded 523 and 5,023 verified effects,
+591,108 and 5,702,845 encoded bytes and peak process RSS of 465,020 and 1,957,516 KiB.
+All six forced lower-sorting writers rewrote native actor columns on first use. None of the six
+count-ordered writers did. No following local edit registered another writer. The earlier campaign
+also completed both lifecycles and all 40 measured correction bursts. Its 24 local p90 cells were
+within target in that sample. Do not carry those ranks forward.
+
+The [growth runs](growth.jsonl.gz.b64) used [the concurrency check revision](https://github.com/benoit-gl/coedit/commit/500c056e0e44a4e27633c6c89eb7c792fbfcb4df)
+with the same adapter and mounted workload as the candidate run. See the [growth summary](growth.json)
+and the raw per-operation ranks. Headless Chromium 156.0.8078.4 ran separate 60 and 80 ms cadence
+cells with normal and delayed persistence and delivery. Each cell had one excluded warm-up and two
+or three measured bursts. Alice edited while receiving Bob's first input, then sent a seven-edit
+correction back. The batch case sent seven edits in each direction. All checks for exact material,
+attribution, selection restoration, writer retention and reopen passed. Receipt used live projection.
+Frame times end at the first matching animation callback before paint.
+
+| Workload                 | Bursts | Remote median / max ms | Local frames seen / edits | Peak pending keydowns |
+| ------------------------ | -----: | ---------------------: | ------------------------: | --------------------: |
+| Candidate baseline       |     12 |           13.75 / 16.2 |                   83 / 84 |                     2 |
+| 64 retained edits        |     12 |            11.9 / 16.1 |                   84 / 84 |                     1 |
+| 64 unrelated Blocks      |     12 |            14.6 / 16.6 |                   84 / 84 |                     1 |
+| 1,024 retained edits     |      8 |           12.35 / 16.0 |                   55 / 56 |                     2 |
+| Seven edits, 64 retained |     12 |           17.45 / 26.5 |                   84 / 84 |                     1 |
+
+All measured local editing keys published. Two frames coalesced. In the baseline 80 ms normal
+cell, the first keydown was already 116 ms late before delivery. In the 1,024-edit 60 ms normal
+cell the remote frame appeared about 20 ms after the first keydown. A later Backspace and its
+successor arrived 117 and 184 ms late. The burst drained 275 ms after its last deadline.
+The timestamps separate both stalls from the measured receipt interval. They do not identify
+their causes. Other local work, including diagnostics, overlapped portions of the campaigns.
+Treat these runs as characterization. The growth and final baseline per-operation tail results
+remain inconclusive. The runs do not prove seamless behavior at larger sizes.
+
+Run the following from the corresponding revision. Use a second checkout at the trie control
+with the same pinned dependencies. Set `TRIE` to that path. For the initial campaign use ten
+repetitions. The campaign exits 3 for incomplete scenario 6 evidence. Its summary does not
+incorporate the separate memory findings.
+
+```sh
+node scripts/step3-unit10.mjs --trie-checkout "$TRIE" --adapter scripts/step3-unit10-checkpoint.mjs --native-trace --full-history --repetitions 3
+node scripts/step3-unit10-browser.mjs --history 64 --repetitions 3
+node scripts/step3-unit10-browser.mjs --blocks 64 --repetitions 3
+node scripts/step3-unit10-browser.mjs --history 1024 --repetitions 2
+node scripts/step3-unit10-browser.mjs --history 64 --batch --repetitions 3
+```
