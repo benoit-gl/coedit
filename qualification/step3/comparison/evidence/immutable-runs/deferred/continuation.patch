@@ -10,7 +10,17 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    /** Current single semantic readiness root. */
    readonly root: RecordRef;
    /** Validated immutable record entries. */
-@@ -410,7 +412,7 @@
+@@ -345,6 +347,9 @@
+   // Only a completed activation advances this frontier. Warm local changes
+   // remain in the same untrusted suffix as incoming changes until admission.
+   #verified: VerifiedFrontier | undefined;
++  // Keep only the observed frontier and root. Reading a capture's native
++  // change during delivery would also decode its full snapshot.
++  #observed: { hash: string; root: RecordRef; heads: string[] } | undefined;
+   private canonicalByUuid = new Map<string, string>();
+   private activation: ImmutableRunNativeActivationV1 | undefined;
+   // Cached sync frontier. May omit redundant acknowledgements of peer
+@@ -410,7 +415,7 @@
    }
 
    /**
@@ -19,7 +29,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
     * The returned bytes supplement the native History and cannot replace it.
     */
    public static checkpoint(
-@@ -419,11 +421,12 @@
+@@ -419,11 +424,12 @@
      validatorVersion: string,
    ): Uint8Array {
      const document = A.load<NativeState>(encoded);
@@ -36,7 +46,32 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
        throw new TypeError(
          "Save the settled native frontier before checkpointing.",
        );
-@@ -703,6 +706,7 @@
+@@ -572,12 +578,11 @@
+       throw new TypeError("Capture token is already used.");
+     const join = this.#deferred;
+     const packs = this.messageIndex.prepare(join ? [join] : []);
+-    const observation = JSON.stringify([
++    const root =
+       join?.ref ??
+-        decodeRef(readCell(this.document.semanticRoot, "Semantic root")),
+-      material,
+-      [...A.getHeads(this.document)].sort(),
+-    ]);
++      decodeRef(readCell(this.document.semanticRoot, "Semantic root"));
++    const heads = [...A.getHeads(this.document)].sort();
++    const observation = JSON.stringify([root, material, heads]);
+     try {
+       this.document = A.change(
+         this.document,
+@@ -587,6 +592,7 @@
+           draft.captures[token] = cell(observation);
+         },
+       );
++      this.#observed = { hash: A.getHeads(this.document)[0]!, root, heads };
+       if (join) {
+         this.messageIndex.adopt(A.getHeads(this.document)[0]!, packs);
+         this.canonicalByUuid.set(join.record[2], join.canonical);
+@@ -703,6 +709,7 @@
    public stageSync(
      state: ReturnType<typeof A.initSyncState>,
      message: A.SyncMessage,
@@ -44,7 +79,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
    ): NativeReceipt {
      const before = this.document;
      // Suppression is outbound only. A complete incoming edit can depend
-@@ -728,7 +732,7 @@
+@@ -728,7 +735,7 @@
        this.mergeEncoded(A.save(received));
      };
      const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
@@ -53,7 +88,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      if (!batch) return bulk;
      const { commands, joins, added, root, join } = batch;
      // Two concurrent successors of the same pair can carry the same
-@@ -784,8 +788,9 @@
+@@ -784,9 +791,16 @@
    private projectableChanges(
      received: A.Doc<NativeState>,
      delta: ReturnType<typeof A.getChangesMetaSince>,
@@ -62,9 +97,39 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 -    const baseline = this.#verified?.heads;
 +    const baseline = this.#verified;
      if (!baseline) return;
++    const current = A.getHeads(this.document);
++    const observed =
++      current.length === 1 && current[0] === this.#observed?.hash
++        ? this.#observed
++        : undefined;
++    let besideCapture = false;
      const remaining = new Set(delta.map(({ hash }) => hash));
      const commands: NativeProjectionStep[] = [];
-@@ -855,10 +860,12 @@
+     const joins: CanonicalRecordEntry[] = [];
+@@ -844,6 +858,22 @@
+             return;
+           parents = [prior];
+         }
++        // Only a single linear branch from the exact observed frontier
++        // can ignore the local Version for text projection. The capture
++        // itself remains a native parent of the eventual settlement.
++        if (
++          observed &&
++          remaining.size === delta.length &&
++          sameRef(body[1], observed.root) &&
++          JSON.stringify([...parents].sort()) === JSON.stringify(observed.heads)
++        )
++          besideCapture = true;
++        if (
++          besideCapture &&
++          commands.length &&
++          (deps.length !== 1 || deps[0] !== previous?.hash)
++        )
++          return;
+         let concurrent: readonly RecordRef[];
+         if (previous && previous.hash === parents[0] && deps.length === 1) {
+           // Consecutive edits on the same branch inherit the same
+@@ -855,10 +885,14 @@
              commands.length || joins.length ? received : this.document;
            for (const meta of A.getChangesMetaSince(doc, parents)) {
              if (remaining.has(meta.hash)) continue;
@@ -75,14 +140,82 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
 +            // Roll back across activation only for an ordinary suffix
 +            // with reconstructed counts. No structural or routed history.
 +            if (deps.includes(meta.hash)) return;
++            if (besideCapture && meta.hash === observed?.hash) continue;
++            if (besideCapture) return;
 +            if (baseline.metadata.has(meta.hash)) {
 +              if (!reversiblePair || !ordinaryTip(received, meta.hash)) return;
 +            }
              const other = writtenRoot(received, meta.hash);
              if (!other) return;
              missing.push(other.root);
-@@ -1010,7 +1017,14 @@
+@@ -874,7 +908,19 @@
+     // Join-only acknowledgements need the idle-link suppression in reconcile.
+     if (!commands.length) return;
+     const tips: RecordRef[] = [];
+-    for (const hash of A.getHeads(received)) {
++    const heads = A.getHeads(received);
++    if (
++      besideCapture &&
++      (!observed ||
++        commands.length !== delta.length ||
++        !previous ||
++        heads.length !== 2 ||
++        !heads.includes(observed.hash) ||
++        !heads.includes(previous.hash))
++    )
++      return;
++    for (const hash of heads) {
++      if (besideCapture && hash === observed?.hash) continue;
+       const cell = writtenRoot(received, hash);
+       if (!cell) return;
+       tips.push(cell.root);
+@@ -882,9 +928,13 @@
+     // A capture may have committed the same pair as an incoming edit.
+     // Its label is then an ancestor of the edit. Settle only maximal labels.
+     if (tips.length > 1 && hasCaptureTip(received)) return;
+-    const deferred = deferredPair(received);
++    // The captured label is an ancestor of the last command. Keep just
++    // that command as input, including when both wrote the same pair.
++    const deferred = besideCapture ? undefined : deferredPair(received);
+     const join =
+-      tips.length > 1 && !deferred ? joinRecord(received, tips) : undefined;
++      besideCapture || (tips.length > 1 && !deferred)
++        ? joinRecord(received, tips)
++        : undefined;
+     if (join) {
+       joins.push(join);
+       added.push(join);
+@@ -935,6 +985,7 @@
+     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
+     this.activation = candidate.activation;
+     this.#verified = candidate.#verified;
++    this.#observed = candidate.#observed;
+   }
+
+   /** Performs complete layout, record, command, and native-provenance validation. */
+@@ -1008,9 +1059,35 @@
+       );
+     else validateImmutableRunCommandsV1(protocol, provider);
      provider.finishRecovery();
++    const heads = A.getHeads(this.document);
++    this.#observed = undefined;
++    if (heads.length === 1) {
++      const hash = heads[0]!;
++      const writes = extractCellWrites(
++        A.inspectChange(this.document, hash)!,
++        this.document.captures,
++        "capture",
++      );
++      if (writes.size === 1) {
++        const token = writes.keys().next().value!;
++        const capture = this.readCapture(token)!;
++        this.#observed = {
++          hash,
++          root: capture.root,
++          heads: [...capture.heads].sort(),
++        };
++      }
++    }
      this.#verified = staged;
      this.#deferred = deferred;
 -    this.activation = Object.freeze({ root, entries, protocol, provider });
@@ -97,7 +230,7 @@ diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification
      this.activeRunSourceUnits = protocol.runSourceUnits;
      return this.activation;
    }
-@@ -2275,34 +2289,40 @@
+@@ -2275,34 +2352,40 @@
    if (heads.length !== 2) return;
    const tips: RecordRef[] = [];
    for (const hash of heads) {
@@ -258,7 +391,7 @@ diff --git a/scripts/step3-unit10-continuation.test.mjs b/scripts/step3-unit10-c
 new file mode 100644
 --- /dev/null
 +++ b/scripts/step3-unit10-continuation.test.mjs
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,294 @@
 +import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 +import { beforeAll, expect, it } from "vitest";
 +import * as A from "@automerge/automerge";
@@ -504,3 +637,52 @@ new file mode 100644
 +    },
 +  );
 +}
++for (const folded of [false, true]) {
++  for (const actor of ["11", "ff"]) {
++    for (const count of [1, 7]) {
++      it(
++        "settles a " +
++          (folded ? "pair" : "single") +
++          " Version beside " +
++          count +
++          " edits with capture actor " +
++          actor,
++        () => {
++          const base = folded ? f.merged.bytes : f.seed.bytes;
++          const c = factory(actor.repeat(16)).load(base);
++          const saved = c.snapshot(),
++            token = c.captureHistoricalState(),
++            captured = c.encode();
++          const e = factory("33".repeat(16)).load(base);
++          for (let i = 0; i < count; i++) edit(e, "remote-" + i, i);
++          const incoming = e.encode();
++          const oracle = load(union(captured, incoming));
++          for (const p of [c, load(captured), resume(captured).carrier]) {
++            expect(send(p, base, e)).toBe("project");
++            expect(p.native.heads()).toEqual(oracle.native.heads());
++            expect(p.native.heads()).toHaveLength(1);
++            expect(material(p)).toEqual(material(oracle));
++            expect(send(p, base, e)).toBe("unchanged");
++            expect(p.materializeHistoricalState(token)).toEqual(saved);
++            edit(p, "continue");
++            const reopened = resume(p.encode()).carrier;
++            expect(material(reopened)).toEqual(material(p));
++            expect(reopened.materializeHistoricalState(token)).toEqual(saved);
++          }
++          expect(send(e, base, load(captured))).toBe("reconcile");
++          expect(e.native.heads()).toEqual(oracle.native.heads());
++          expect(e.materializeHistoricalState(token)).toEqual(saved);
++        },
++      );
++    }
++  }
++}
++it("keeps full validation for a Version on a different branch", () => {
++  const p = load(f.prefix.bytes),
++    snapshot = p.snapshot(),
++    token = p.captureHistoricalState();
++  const expected = load(union(p.encode(), f.bob.bytes));
++  expect(send(p, f.seed.bytes, load(f.bob.bytes))).toBe("reconcile");
++  expect(material(p)).toEqual(material(expected));
++  expect(p.materializeHistoricalState(token)).toEqual(snapshot);
++});
