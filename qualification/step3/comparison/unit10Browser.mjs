@@ -794,3 +794,19 @@ async function finish() {
   };
 }
 window.unit10 = { start, prepare, finish };
+
+// Share the same mounted editor, stable selection and delivery instrumentation
+// with the opt-in continuation probe.
+export {
+  alignSelection,
+  check,
+  deliver,
+  equal,
+  factory,
+  frame,
+  left,
+  makeBase,
+  now,
+  readPeer,
+  render,
+};
