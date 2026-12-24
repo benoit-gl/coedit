@@ -3,7 +3,7 @@
 import * as A from "@automerge/automerge";
 import { performance } from "node:perf_hooks";
 
-export const validatorVersion = "unit10-trie-routing3-v1";
+export const validatorVersion = "unit10-deferred-routing3-v2";
 const repository = {};
 
 export function checkpoint({ nativeBytes, Native }) {

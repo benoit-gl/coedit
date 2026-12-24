@@ -120,7 +120,7 @@ export class ImmutableRunSourceIndex {
   readonly #generation: RecordRef;
   readonly #runs = new Map<string, Run>();
   readonly #work: ImmutableRunIndexWork | undefined;
-  // Only overlapping contributions since activation need multiplicity.
+  // Only overlapping contributions need multiplicity.
   readonly #extraClocks = new Map<bigint, number>();
   readonly #extraErases = new Map<Leaf, number>();
   #root: Node | undefined;
@@ -132,6 +132,7 @@ export class ImmutableRunSourceIndex {
   public constructor(
     projection: ImmutableRunGenerationProjectionV1,
     work?: ImmutableRunIndexWork,
+    recoverOverlaps = false,
   ) {
     this.#generation = refCopy(projection.generation);
     this.#maximum = projection.maximumCounter;
@@ -187,6 +188,24 @@ export class ImmutableRunSourceIndex {
     if (this.length !== projection.text.length)
       throw new TypeError("Source projection length differs.");
     if (this.#work) this.#work.rebuiltUnits += ordered.length;
+    if (recoverOverlaps) {
+      // A late writer can omit a branch even after a pair was folded. Reconstruct
+      // multiplicity once at open so the journal can hide just that branch.
+      const clocks = new Set<bigint>();
+      const erased = new Set<Leaf>();
+      function count<K>(seen: Set<K>, extra: Map<K, number>, key: K) {
+        if (seen.has(key)) extra.set(key, (extra.get(key) ?? 0) + 1);
+        else seen.add(key);
+      }
+      for (const run of projection.runs)
+        count(clocks, this.#extraClocks, run.counter);
+      for (const erase of projection.erasures) {
+        count(clocks, this.#extraClocks, erase.counter);
+        this.eachErased(erase, (leaf) =>
+          count(erased, this.#extraErases, leaf),
+        );
+      }
+    }
   }
 
   /** Visible UTF-16 length without materializing text. */

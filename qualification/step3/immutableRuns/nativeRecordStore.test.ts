@@ -28,7 +28,74 @@ function forkPair() {
   ] as const;
 }
 
+interface NativeFixture extends Record<string, unknown> {
+  records: Record<string, unknown>;
+}
+
+function bucketAt(
+  records: Record<string, unknown>,
+  path: string,
+): Record<string, unknown> {
+  let node = records;
+  for (const digit of path) {
+    const next = node[digit];
+    if (next === null || typeof next !== "object" || Array.isArray(next))
+      throw new TypeError("Fixture record path is not a map.");
+    node = next as Record<string, unknown>;
+  }
+  return node;
+}
+
 describe("Automerge immutable-record native entry primitive", () => {
+  it("rejects a non-true marker retained behind a winning true marker", () => {
+    const native = AutomergeRecordPrimitive.create();
+    const record = entry(123);
+    native.append([record]);
+    const path = record.record[2].replaceAll("-", "");
+    const base = A.load<NativeFixture>(native.encode());
+    let left = A.clone(base);
+    left = A.change(left, (draft) => {
+      bucketAt(draft.records, path)[record.key] = false;
+    });
+    left = A.change(left, (draft) => {
+      bucketAt(draft.records, path)[record.key] = true;
+    });
+    const right = A.change(A.clone(base), (draft) => {
+      bucketAt(draft.records, path)[record.key] = false;
+    });
+    const merged = A.merge(left, right);
+    const bucket = bucketAt(merged.records, path);
+    expect(bucket[record.key]).toBe(true);
+    expect(Object.values(A.getConflicts(bucket, record.key)!)).toContain(false);
+    expect(() => AutomergeRecordPrimitive.load(A.save(merged))).toThrow(
+      /marker/i,
+    );
+  });
+
+  it("rejects a malformed losing prefix even when the winning subtree is valid", () => {
+    const native = AutomergeRecordPrimitive.create();
+    const record = entry(123);
+    native.append([record]);
+    const digit = record.record[2][0]!;
+    const base = A.load<NativeFixture>(native.encode());
+    const validSubtree = A.toJS(base).records[digit];
+    let left = A.clone(base);
+    left = A.change(left, (draft) => {
+      draft.records[digit] = false;
+    });
+    left = A.change(left, (draft) => {
+      draft.records[digit] = validSubtree;
+    });
+    const right = A.change(A.clone(base), (draft) => {
+      draft.records[digit] = false;
+    });
+    const merged = A.merge(left, right);
+    expect(typeof merged.records[digit]).toBe("object");
+    expect(Object.values(A.getConflicts(merged.records, digit)!)).toContain(
+      false,
+    );
+    expect(() => AutomergeRecordPrimitive.load(A.save(merged))).toThrow(/map/i);
+  });
   it("retains records under losing root and nested native prefixes through merge/reopen", () => {
     const [left, right] = forkPair();
     left.append([entry(100)]);

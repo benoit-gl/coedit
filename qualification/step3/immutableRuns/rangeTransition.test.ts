@@ -1,3 +1,4 @@
+import { decodeChangeMessageV1 } from "./changeMessageRecords.js";
 import * as A from "@automerge/automerge";
 import { describe, expect, it } from "vitest";
 
@@ -21,7 +22,6 @@ import {
   type ImmutableRunGenerationProjectionV1,
 } from "./protocol.js";
 import {
-  decodeRecordKeyV1,
   type CanonicalRecordEntry,
   type RecordRef,
   type TransitionBody,
@@ -120,15 +120,8 @@ function persistedEdge(
 ): ProbeTransition {
   const entries = new Map<string, CanonicalRecordEntry>();
   for (const change of A.getAllChanges(A.load(carrier.encode())))
-    for (const op of A.decodeChange(change).ops)
-      if (
-        op.action === "set" &&
-        op.value === true &&
-        /^[0-9a-f]{64}:\[/.test(op.key)
-      ) {
-        const entry = decodeRecordKeyV1(op.key, true);
-        entries.set(entry.key, entry);
-      }
+    for (const pack of decodeChangeMessageV1(A.decodeChange(change).message))
+      for (const entry of pack.entries) entries.set(entry.key, entry);
   const records = [...entries.values()];
   const model = ImmutableRunProtocolV1.validate(records);
   const transitionEntry = records.find(

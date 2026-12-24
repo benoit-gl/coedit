@@ -236,11 +236,12 @@ describe("unit 10 local checkpoint", () => {
     ).not.toThrow();
   });
 
-  it("issues a reusable checkpoint only after a native join has been saved", () => {
+  it("issues a reusable checkpoint at exactly two ordinary tips", () => {
     const bytes = A.save(A.merge(A.load(f.prefix.bytes), A.load(f.bob.bytes)));
-    expect(() => issue({ bytes })).toThrow(/settled/);
+    expect(heads(bytes)).toHaveLength(2);
     const settled = open(bytes).carrier.encode();
-    const local = issue({ bytes: settled, heads: heads(settled) });
+    expect(heads(settled)).toEqual(heads(bytes));
+    const local = issue({ bytes, heads: heads(bytes) });
     const resumed = open(settled, local);
     expect(resumed.trace.validated).toEqual([]);
     expect(material(resumed.carrier)).toEqual(f.merged.expected);
@@ -277,14 +278,11 @@ describe("unit 10 local checkpoint", () => {
         heads(f.bad.bytes)[0],
       );
       expect(bad.trace.reconstructed).toContainEqual(f.seed.heads);
-      expect(bad.trace.generated).toHaveLength(1);
-      expect([...bad.trace.generated[0].deps].sort()).toEqual(
-        heads(f.malformed),
-      );
+      expect(bad.trace.generated).toEqual([]);
     }
     expect(() => issue({ bytes: f.malformed })).toThrow(/Authored run differs/);
   });
-  it("retains the generated semantic join when the writable carrier advances", () => {
+  it("retains the original two-tip frontier when the writable carrier advances", () => {
     const input = A.save(A.merge(A.load(f.prefix.bytes), A.load(f.bob.bytes)));
     const r = open(input);
     expect(r.status).toBe("editable");
@@ -294,7 +292,8 @@ describe("unit 10 local checkpoint", () => {
     expect(heads(before.encode())).toEqual(original);
     expect(before.applyChange).toBeUndefined();
     const settled = heads(r.carrier.encode());
-    expect(settled).toEqual([r.trace.generated[0].hash]);
+    expect(settled).toEqual(original);
+    expect(r.trace.generated).toEqual([]);
     r.carrier.applyChange({
       context: { actorId: "alice", effectId: "post-join" },
     });

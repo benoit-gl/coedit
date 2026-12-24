@@ -610,10 +610,15 @@ class AutomergeImmutableRunCarrier<
 
   /** Receive a native message without serializing an already synchronized peer. */
   public receiveSyncMessage(
-    ...args: Parameters<AutomergeImmutableRunDocument["stageSync"]>
+    state: Parameters<AutomergeImmutableRunDocument["stageSync"]>[0],
+    message: Parameters<AutomergeImmutableRunDocument["stageSync"]>[1],
   ) {
     this.assertDerivedState();
-    const packet = this.native.stageSync(...args);
+    const packet = this.native.stageSync(
+      state,
+      message,
+      this.activation.recoverOverlaps,
+    );
     const receipt = {
       state: packet.state,
       nativeReceivedAt: packet.nativeReceivedAt,
@@ -960,7 +965,11 @@ class AutomergeImmutableRunCarrier<
       );
       this.sourceIndexes.set(
         descriptor.generation[0],
-        new ImmutableRunSourceIndex(projection),
+        new ImmutableRunSourceIndex(
+          projection,
+          undefined,
+          this.activation.recoverOverlaps,
+        ),
       );
     }
   }

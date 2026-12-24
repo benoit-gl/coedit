@@ -152,7 +152,7 @@ function exercise(factory, seed) {
     exchange(peers, states, round);
     for (const [i, p] of peers.entries()) {
       assert.equal(A.getActorId(doc(p)), writers[i]);
-      assert.equal(A.getHeads(doc(p)).length, 1);
+      assert.equal(A.getHeads(doc(p)).length, 2);
       const actual = material(p);
       assert.equal(actual.ordinary, prefix + "blue green" + "y".repeat(round));
       assert.deepEqual(actual.effects, [...expected].sort());
@@ -339,7 +339,7 @@ try {
     );
   const f = makeFixture({ factory, Native, commitRecord });
   const layout = factory().load(f.seed.bytes).native.layout;
-  assert.equal(layout, "step3-immutable-runs-change-message-v1");
+  assert.equal(layout, "step3-immutable-runs-deferred-pair-v1");
   emit({
     kind: "source",
     layout,

@@ -306,7 +306,7 @@ describe("Unit 10 native sync", () => {
     matchesCold(a);
   });
 
-  it("reopens the exact capture after a concurrent join with a redundant writer dependency", () => {
+  it("reopens the exact capture at both concurrent native tips", () => {
     const a = peer(),
       b = peer();
     edit(a, "alice", insert(1, "A"));
@@ -323,20 +323,20 @@ describe("Unit 10 native sync", () => {
       a.native.document,
       a.native.heads()[0],
     );
-    expect([...deps].sort()).toEqual([...own, ...joined].sort());
+    expect([...deps].sort()).toEqual(joined);
     const reopened = factory().load(a.encode());
     expect(reopened.materializeHistoricalState(token)).toEqual(a.snapshot());
     edit(reopened, "next", insert(1, "!"));
     matchesCold(reopened);
 
-    // An ancestor alone or the full, non-maximal dependency list is not
-    // the frontier observed by the capture, even with the correct material.
-    for (const heads of [own, deps]) {
+    // Neither a single branch nor a redundant ancestor is the frontier.
+    for (const heads of [own, [...deps, ...f.seed.heads].sort()]) {
       const encoded = JSON.stringify([capture.root, capture.material, heads]);
       const bad = A.change(
         A.load(before, { actor: writer }),
         { message },
         (draft) => {
+          draft.semanticRoot = { [JSON.stringify(capture.root)]: true };
           draft.captures[token] = { [encoded]: true };
         },
       );
@@ -409,7 +409,8 @@ it("quiesces after simultaneous sync, including the next two-sided exchange", ()
     expect(tick()).toEqual([]);
     expect(material(live[0])).toEqual(material(live[1]));
     for (const [n, p] of live.entries()) {
-      expect(A.stats(p.native.document).numChanges).toBe(count + 3);
+      expect(p.native.heads()).toHaveLength(2);
+      expect(A.stats(p.native.document).numChanges).toBe(count + 2);
       expect(A.getActorId(p.native.document)).toBe(actors[n]);
       matchesCold(p);
     }
@@ -584,7 +585,7 @@ function drainNative(local, bytes, rawFirst = false) {
   throw Error("Native reconnect did not quiesce");
 }
 
-it("acknowledges a native peer's known join even when the saved heads differ", () => {
+it("acknowledges the same three-way settlement after different two-tip arrivals", () => {
   const a = peer(),
     b = peer(),
     c = peer();
@@ -603,7 +604,7 @@ it("acknowledges a native peer's known join even when the saved heads differ", (
   const cb = packet(f.seed.bytes, c);
   expect(send(a, cb)).toBe("project");
   const earlier = a.encode();
-  // A and the native peer know join(AB,CB). A then also learns AC.
+  // AC already belongs to the three-way settlement.
   const extra = packet(f.seed.bytes, ac);
   send(a, extra);
   const rev = revision(a),
@@ -612,19 +613,18 @@ it("acknowledges a native peer's known join even when the saved heads differ", (
     const { raw, routes } = drainNative(a, earlier, rawFirst);
     expect(routes.every((r) => r === "unchanged")).toBe(true);
     expect(A.hasHeads(raw, extra.heads)).toBe(true);
-    expect(A.hasHeads(raw, a.native.heads())).toBe(false);
+    expect(A.hasHeads(raw, a.native.heads())).toBe(true);
     expect(revision(a)).toBe(rev);
     expect(a.encode()).toEqual(bytes);
   }
-  // A different peer independently joined AC with CB. Each side can
-  // learn the missing ordinary branches without echoing private joins.
+  // A different peer independently settled the same three tips.
   expect(send(ac, cb)).toBe("project");
   for (const rawFirst of [false, true]) {
     const local = factory().load(earlier);
     const { raw } = drainNative(local, ac.encode(), rawFirst);
     expect(A.hasHeads(raw, ab)).toBe(true);
     expect(A.hasHeads(local.native.document, ac.native.heads())).toBe(true);
-    expect(A.hasHeads(raw, local.native.heads())).toBe(false);
+    expect(A.hasHeads(raw, local.native.heads())).toBe(true);
     expect(material(local)).toEqual(material(a));
     matchesCold(local);
   }
