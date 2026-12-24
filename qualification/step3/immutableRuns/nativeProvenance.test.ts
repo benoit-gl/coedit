@@ -546,28 +546,39 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
     });
   });
 
-  it("rejects a semantic command split across two native changes", () => {
-    const fixture = nativeCommand();
-    const entries = decodeChangeMessageV1(fixture.change.message).flatMap(
-      (p) => p.entries,
-    );
-    expect(entries.length).toBeGreaterThan(1);
-    const first = A.encodeChange({
-      ...fixture.change,
-      message: encodeChangeMessageV1(prepareRecordPacksV1(entries.slice(0, 1))),
-      ops: [],
-    });
-    const second = A.encodeChange({
-      ...fixture.change,
-      message: encodeChangeMessageV1(prepareRecordPacksV1(entries.slice(1))),
-      seq: fixture.change.seq + 1,
-      deps: [A.decodeChange(first).hash],
-    });
-    const [bad] = A.applyChanges(A.clone(fixture.previous), [first, second]);
-    expect(() => factory.load(A.save(bad))).toThrow(
-      /Unexpected rootless records|one native change/,
-    );
-  });
+  it.each([
+    ["member", /Unexpected rootless records/],
+    ["manifest", /Command did not advance the native root exactly once/],
+  ] as const)(
+    "rejects a split semantic command with the %s first",
+    (part, error) => {
+      const fixture = nativeCommand();
+      const entries = decodeChangeMessageV1(fixture.change.message).flatMap(
+        (p) => p.entries,
+      );
+      // Canonical pack ordering depends on generated UUIDs. Select the first
+      // change by role so both malformed histories have a stable oracle.
+      const selected = entries.find(
+        (entry) => (entry.record[3] === "manifest") === (part === "manifest"),
+      )!;
+      expect(selected).toBeDefined();
+      const first = A.encodeChange({
+        ...fixture.change,
+        message: encodeChangeMessageV1(prepareRecordPacksV1([selected])),
+        ops: [],
+      });
+      const second = A.encodeChange({
+        ...fixture.change,
+        message: encodeChangeMessageV1(
+          prepareRecordPacksV1(entries.filter((entry) => entry !== selected)),
+        ),
+        seq: fixture.change.seq + 1,
+        deps: [A.decodeChange(first).hash],
+      });
+      const [bad] = A.applyChanges(A.clone(fixture.previous), [first, second]);
+      expect(() => factory.load(A.save(bad))).toThrow(error);
+    },
+  );
 
   it("rejects a command whose actual native dependencies exceed its claimed accepted base", () => {
     const fixture = nativeCommand();
