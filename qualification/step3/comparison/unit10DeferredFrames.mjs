@@ -44,6 +44,10 @@ export function trial(shape, route) {
       (prior !== A.getActorId(carrier.native.document)) === (route === "fresh"),
       "writer identity",
     );
+    mount();
+    return now() - start;
+  }
+  function mount() {
     const apply = carrier.applyOrdinaryChange.bind(carrier);
     carrier.applyOrdinaryChange = (change, revision) => {
       check(
@@ -73,7 +77,6 @@ export function trial(shape, route) {
       origin: origin("writer"),
       nextContext: () => ({ actorId: "writer", effectId: pending.key }),
     });
-    return now() - start;
   }
   function verify(d) {
     check(
@@ -116,7 +119,10 @@ export function trial(shape, route) {
   }
   return {
     async prepare(key) {
-      const openMs = route === "once" && rows.length ? null : reopen();
+      let openMs = null;
+      if (route === "live") {
+        if (!rows.length) mount();
+      } else if (route !== "once" || !rows.length) openMs = reopen();
       alignSelection({ editors: new Map([[target, editor]]) }, target, 0);
       await frame();
       check(

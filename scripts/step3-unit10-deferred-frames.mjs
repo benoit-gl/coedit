@@ -45,13 +45,14 @@ try {
     manifest: sourceIdentity(),
   });
   for (const [targetUnits, otherUnits, history] of [
+    [100, 0, 0],
     [100, 1, 0],
     [100000, 0, 0],
     [100, 100000, 0],
     [100, 1, 128],
   ]) {
     const shape = { targetUnits, otherUnits, history };
-    for (const route of ["once", "reopen", "fresh"]) {
+    for (const route of ["live", "once", "reopen", "fresh"]) {
       const page = await browser.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
