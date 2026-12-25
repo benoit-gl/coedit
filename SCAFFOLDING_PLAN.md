@@ -341,7 +341,9 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     feedback and bulk reconciliation separately under the revised verification plan. Retain prior failures.
     The [guarded pair](qualification/step3/comparison/evidence/immutable-runs/guarded/REPORT.md) retains two
     concurrent ordinary tips. Its native trace shows a document-sized message copy on the following local edit
-    even with a registered writer. Unit 10 remains open. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
+    even with a registered writer. Apply the [deferred work criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
+    to this observation and subsequent edits, including after reopen. Unit 10 remains open.
+    The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.

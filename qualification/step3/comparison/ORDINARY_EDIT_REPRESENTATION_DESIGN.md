@@ -207,6 +207,9 @@ Apply [performance qualification](../../../docs/MVP_VERIFICATION_PLAN.md#66-perf
 to the trie and the change-message experiment. Attribute first-use native work with a pinned trace.
 Keep the original first-edit failures under their original criterion. Record registration separately
 without excusing other sweeps or treating absence of selected calls as proof of locality.
+Isolate deferred work from first-use registration with an existing writer. Apply the three conditions in
+verification §6.6 to the full cost, including native reallocations after reopen. Record new evidence against
+the guarded implementation and preserve the previous disposition under its original criterion.
 Measure ordinary inbound edits during local typing separately from catch-up or structural reconciliation.
 If the ordinary route uses cold admission, record its work and the affected input and frame intervals.
 Repeat the checkpoint and long-history controls on the change-message candidate without empty registration

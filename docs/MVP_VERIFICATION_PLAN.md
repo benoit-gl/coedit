@@ -365,12 +365,28 @@ in section 6.5 and multiple InlineContents. Detect accidental whole-document sca
 keystroke; whole-document work on routine typing is disqualifying even when one test runner is fast enough to hide the
 cost.
 
+A native implementation may finish work from the preceding edit during the next local edit. Charge the extra
+work to the preceding edit only when all three conditions hold.
+
+1. The extra work occurs at most once for that edit. Saving and reopening must not charge it again.
+2. Its cost is at most proportional to the preceding edit’s size, independently of the rest of the document
+   and retained History. Size means the actual change, including its authored payload and metadata. Copying
+   unrelated state into a change cannot make that state part of the edit for this purpose.
+3. Subsequent ordinary edits return to their normal local cost. A succession of small edits cannot keep
+   paying for an earlier large one.
+
+Measure the full interaction where the work occurs, including its effect on visible feedback. Vary the preceding
+edit at fixed background state, then hold it fixed while varying unrelated content and History independently.
+Compare several following edits with and without intervening save and reopen. Include native buffer growth,
+copies and repacking. Keep unattributed growth visible. An unexplained result cannot establish eligibility.
+
 Separate one-time registration of a fresh local native writer from recurring edits. Measure the entire
 first interaction, including registration, through publication and visible feedback. Only work attributable
-to that registration may incur an exceptional document-wide cost. Exercise favourable and unfavourable actor
-order. Ordinary work within that same edit and subsequent edits must remain local, including after delivery.
-A writer must not be repeatedly replaced to obtain this exception. Opening for reading preserves the saved
-frontier. An editor must accept the first input without a separate preparation action.
+to registration qualifies for the first-use exception. Exercise favourable and unfavourable actor order.
+Apply the preceding-edit conditions separately, including after delivery. All other ordinary work within
+the first and subsequent edits must remain local. A writer must not be repeatedly replaced to obtain this
+exception. Opening for reading preserves the saved frontier. An editor must accept the first input without
+a separate preparation action.
 
 Distinguish two incoming workloads by the changes delivered, independent of the transport or implementation.
 
