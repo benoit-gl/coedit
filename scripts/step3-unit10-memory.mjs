@@ -82,6 +82,9 @@ function leb(n) {
 }
 const sized = (buf) => Buffer.concat([leb(buf.length), buf]);
 const vec = (parts) => Buffer.concat([leb(parts.length), ...parts]);
+// Take two eight-byte samples directly from the source operand before a
+// large reallocation, so we can distinguish equal sizes from repeated data.
+const sampleOffsets = [65536, 262144];
 async function instrument(bytes) {
   assert.equal(digest(bytes), pin);
   const events = await memorySites(bytes);
@@ -114,11 +117,22 @@ async function instrument(bytes) {
   };
   const old = vector(globals),
     existing = vector(exports);
-  // One private i32 temporary saves the length while the i64 counter advances.
-  const tmp = old.count;
+  // Private i32 temporaries preserve the original memory.copy operands.
+  const tmp = old.count,
+    pointer = tmp + 1;
   const names = [],
     indices = new Map(),
     bodies = [];
+  // One maximum alongside the per-function sums distinguishes moving one
+  // large allocation from many small copies. 684 is __rdl_realloc in the pin.
+  const largest = "largestReallocation";
+  const samples = sampleOffsets.map((offset) => "sample_" + offset);
+  function allocate(key) {
+    names.push(key);
+    indices.set(key, leb(pointer + names.length));
+  }
+  allocate(largest);
+  samples.forEach(allocate);
   const sites = [...events];
   let site = 0;
   cursor = code.start;
@@ -131,20 +145,45 @@ async function instrument(bytes) {
       const [offset, kind] = sites[site++];
       assert.ok(cursor <= offset);
       const key = kind + "_" + index;
-      if (!indices.has(key)) {
-        names.push(key);
-        indices.set(key, leb(tmp + names.length));
-      }
+      if (!indices.has(key)) allocate(key);
       const slot = indices.get(key);
       const bulk = kind.endsWith("Bytes");
       parts.push(bytes.subarray(cursor, offset));
-      if (bulk)
+      if (bulk) parts.push(Buffer.from([0x24]), leb(tmp));
+      if (key === "copyBytes_684") {
+        // Save source. If the length establishes a new maximum, update it
+        // and sample only within that span. Restore source before length.
+        const get = (idx) => Buffer.concat([Buffer.from([0x23]), idx]);
+        const set = (idx) => Buffer.concat([Buffer.from([0x24]), idx]);
+        const size = Buffer.concat([get(leb(tmp)), Buffer.from([0xad])]);
+        const maximum = indices.get(largest);
+        const greaterUnsigned = Buffer.from([0x56, 0x04, 0x40]);
+        const endIf = Buffer.from([0x0b]);
         parts.push(
-          Buffer.from([0x24]),
-          leb(tmp),
-          Buffer.from([0x23]),
-          leb(tmp),
+          set(leb(pointer)),
+          size,
+          get(maximum),
+          greaterUnsigned,
+          size,
+          set(maximum),
         );
+        for (const [i, offset] of sampleOffsets.entries()) {
+          // i64.const (offset + 7) and unaligned i64.load at source + offset.
+          parts.push(
+            size,
+            Buffer.from([0x42]),
+            leb(offset + 7),
+            greaterUnsigned,
+            get(leb(pointer)),
+            Buffer.from([0x29, 0]),
+            leb(offset),
+            set(indices.get(samples[i])),
+            endIf,
+          );
+        }
+        parts.push(endIf, get(leb(pointer)));
+      }
+      if (bulk) parts.push(Buffer.from([0x23]), leb(tmp));
       parts.push(Buffer.from([0x23]), slot);
       // global.get tmp, i64.extend_i32_u or i64.const 1
       if (bulk) parts.push(Buffer.from([0x23]), leb(tmp), Buffer.from([0xad]));
@@ -162,8 +201,9 @@ async function instrument(bytes) {
     [
       globals,
       Buffer.concat([
-        leb(old.count + 1 + names.length),
+        leb(old.count + 2 + names.length),
         old.data,
+        Buffer.from([0x7f, 1, 0x41, 0, 11]),
         Buffer.from([0x7f, 1, 0x41, 0, 11]),
         ...names.map(() => Buffer.from([0x7e, 1, 0x42, 0, 11])),
       ]),
@@ -248,13 +288,27 @@ async function bindMemoryProbe() {
       for (const [, counter] of counters) counter.value = 0n;
       const value = action();
       const work = {};
-      for (const [key, counter] of counters)
-        if (counter.value) work[key] = Number(counter.value);
+      const samples = {};
+      for (const [key, counter] of counters) {
+        if (key.startsWith("sample_")) {
+          const offset = Number(key.slice(7));
+          if (work.largestReallocation >= offset + 8) {
+            const sample = Buffer.alloc(8);
+            sample.writeBigInt64LE(counter.value);
+            samples[offset] = sample.toString("hex");
+          }
+        } else if (counter.value) work[key] = Number(counter.value);
+      }
       assert.ok(
         work.load_106 || work.load_111,
         "Missing native commit or receipt",
       );
-      return { value, work };
+      assert.ok((work.largestReallocation ?? 0) <= (work.copyBytes_684 ?? 0));
+      assert.equal(
+        Boolean(work.largestReallocation),
+        Boolean(work.copyBytes_684),
+      );
+      return { value, work, samples };
     },
   };
 }
