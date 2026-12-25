@@ -99,8 +99,9 @@ Retain the same heap and peer lifetimes for comparable runs. Separate first and 
 reopen or merge. Trace publication and validation with unrelated state varied independently of target history.
 Separate one-time local writer registration under the
 [writer experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
-Any other document-wide work on routine typing still fails eligibility. Preserve the flat-map, trie and fresh-actor
-counterexamples when reporting which paths were exercised.
+Apply the [three deferred work conditions](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
+to any proposed charge to the preceding edit. Other document-wide work on routine typing still fails eligibility.
+Preserve the flat-map, trie and fresh-actor counterexamples when reporting which paths were exercised.
 
 ## 3. Measure delivery between two mounted editors
 

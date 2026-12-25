@@ -12,7 +12,9 @@ The [continuation results](#resuming-a-deferred-pair) follow the
 ## Guarded qualification
 
 The [integrated candidate](evidence/immutable-runs/guarded/REPORT.md) fails scenario 6.
-The next ordinary local edit copied a preceding document-sized message with an already registered writer.
+The [deferred work comparison](evidence/immutable-runs/guarded/deferred-work/README.md) applies the revised
+criterion. Repacking subsided after one key. Native allocations still copied older changes during later
+one-character edits after reopen, including data matching an untouched Block.
 Keep the following investigations at their original revisions, including each revision’s overlays and commands.
 The current qualification implementation includes the guarded pair directly.
 

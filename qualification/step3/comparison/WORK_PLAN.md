@@ -62,9 +62,10 @@ experiments and final qualification obligations remain open; failures and inconc
    arrival after reopen and concurrent Version capture. Verify ordinary fallbacks, staging cost and the
    [readiness contract](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#continuing-from-a-deferred-pair) before adoption.
    Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
-   The [guarded qualification](evidence/immutable-runs/guarded/REPORT.md) found that even an existing
-   writer copies the previous message when typing after a document-sized change. Preserve the historical
-   controls and keep the comparison gated on an exercised remedy.
+   The [guarded qualification](evidence/immutable-runs/guarded/REPORT.md) identified copying on the first key.
+   The [deferred work comparison](evidence/immutable-runs/guarded/deferred-work/README.md) separates one-time
+   repacking from repeated buffer moves. Older changes in unrelated content still affect later keystrokes
+   after reopen. Preserve the historical controls and keep the comparison gated on an exercised remedy.
 4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
    raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
    changes, rebase and repeat affected evidence before integration.

@@ -5,6 +5,8 @@
 The lifecycle and native publication runners default to the qualification-private
 `step3-immutable-runs-deferred-pair-v1` Automerge layout. Its
 [guarded results](evidence/immutable-runs/guarded/REPORT.md) include a local copying failure.
+The [deferred work measurements](evidence/immutable-runs/guarded/deferred-work/README.md) assess later keys
+with and without reopen against the current criterion.
 Use [the earlier checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14)
 for the original `step3-immutable-runs-v1` trie and its historical diagnostics.
 The [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) owns the mechanism;

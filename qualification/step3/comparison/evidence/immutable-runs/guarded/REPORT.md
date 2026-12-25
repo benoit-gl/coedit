@@ -1,7 +1,11 @@
 # Guarded pair qualification
 
-**Unit 10 remains open.** The current message layout fails the local ordinary-edit criterion in
+**Unit 10 remains open.** The [deferred work follow-up](deferred-work/README.md) applies the revised
 [verification §6.6](../../../../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+The one-time packing cost alone no longer decides the result. Repeated allocation copies of older data
+after reopen still fail the criterion.
+
+The following records the original qualification and its disposition under the earlier criterion.
 In a document with one 100,000-unit text, the first one-character edit after open copied the preceding
 large message inside the pinned native implementation. This also happened with an existing writer.
 The exception for first-use actor registration does not cover it. Short commands following other

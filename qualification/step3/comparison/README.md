@@ -53,7 +53,9 @@ after reopening and capture, checkpoint reuse and replay of overlapping settleme
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
 The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the guarded deferred pair and its headless runner.
-The [guarded report](evidence/immutable-runs/guarded/REPORT.md) records the current local publication failure.
+The [guarded report](evidence/immutable-runs/guarded/REPORT.md) covers publication, recovery and mounted delivery.
+The [deferred work report](evidence/immutable-runs/guarded/deferred-work/README.md) identifies a recurring
+local cost after reopen that still blocks unit 10.
 For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
 [pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
 Run `npm run step3:immutable-runs -- --small --out PATH.jsonl` for a bounded smoke run.
