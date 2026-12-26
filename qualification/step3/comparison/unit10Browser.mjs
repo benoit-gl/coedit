@@ -1,4 +1,5 @@
 /* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
+import { sustainedTape, suffix } from "./unit10Tape.mjs";
 import { expectedLayout } from "./unit10Storage.mjs";
 import { frozenPacket } from "./unit10Sync.mjs";
 import * as A from "@automerge/automerge";
@@ -415,11 +416,21 @@ async function openPeer(s, name, expectedTexts) {
     );
     const result = apply(change, revision);
     row.publishedAt = now();
-    if (peer.latest && peer.latest.frameAt === undefined)
+    if (peer.latest && peer.latest !== row && peer.latest.frameAt === undefined)
       peer.latest.superseded = true;
     peer.latest = row;
     if (s.mode === "pace") persistKey(s, peer, row);
+    if (s.sustain && name === "bob") {
+      // Freeze one dependent change per packet before the local tape starts.
+      const doc = carrier.native.document;
+      s.packets.push(frozenPacket(s.previous ?? s.base, doc));
+      s.previous = A.save(doc);
+    }
     if (s.mode === "pace" && name === "alice" && peer.keys.length === 1) {
+      if (s.sustain) {
+        s.inbound = schedulePackets(s, peer, row.publishedAt);
+        return result;
+      }
       s.inbound = (async () => {
         await sleep(s.delay.delivery);
         deliver(
@@ -445,9 +456,19 @@ async function openPeer(s, name, expectedTexts) {
       s.errors.push("unexpected " + name + " key " + e.key + " at " + i);
       return;
     }
-    const row = { ...planned, keydownAt: now() };
+    const keydownAt = now();
+    if (s.sustain && name === "alice") {
+      check(e.isTrusted, "untrusted input");
+      checkPrevious(s, peer);
+    }
+    const row = { ...planned, keydownAt };
     peer.keys.push(row);
     peer.active = row;
+    if (row.selection) {
+      if (peer.latest && peer.latest.frameAt === undefined)
+        peer.latest.superseded = true;
+      peer.latest = row;
+    }
   };
   peer.host.addEventListener("keydown", peer.keydown, true);
   await frame();
@@ -470,6 +491,55 @@ async function openPeer(s, name, expectedTexts) {
   return peer;
 }
 
+// Independently verify the visible result before the next key, including
+// revisions that never occupied a distinct frame. Keep those frames missing.
+function matchesInput(s, peer, row) {
+  const view = peer.editors.get(row.target).view;
+  const text = row.prefix + suffix(s.received);
+  return (
+    (!row.editing || row.publishedAt !== undefined) &&
+    view.dom.textContent === text &&
+    view.state.doc.textContent === text &&
+    equal(currentDomSelection(view), row.selection)
+  );
+}
+
+function checkPrevious(s, peer) {
+  const row = peer.latest;
+  if (!row) return;
+  row.matched = matchesInput(s, peer, row);
+  if (!row.matched)
+    s.errors.push("text or selection mismatch at " + peer.keys.length);
+}
+
+function schedulePackets(s, peer, start) {
+  return Promise.allSettled(
+    s.packets.map(async (packet, i) => {
+      const due =
+        start +
+        i * (peer.plan.length / s.sustain) * s.cadence +
+        s.delay.delivery;
+      await sleep(Math.max(0, due - now()));
+      check(s.received === i, "out-of-order packet");
+      const ending = suffix(++s.received);
+      deliver(
+        s,
+        peer,
+        packet,
+        (p) =>
+          p.editors
+            .get(left.inlineContentId)
+            .view.dom.textContent.endsWith(ending),
+        [s.bobEffects[i]],
+      );
+      s.remote.at(-1).due = due;
+    }),
+  ).then((results) => {
+    for (const result of results)
+      if (result.status === "rejected") s.errors.push(String(result.reason));
+  });
+}
+
 function observe(s, isFrame) {
   const at = now();
   for (const peer of Object.values(s.peers)) {
@@ -481,8 +551,10 @@ function observe(s, isFrame) {
         ? row.prefix + (s.bobVisible ? " gr!een" : " green")
         : row.text;
     if (
-      editor?.view.dom.textContent === expected &&
-      editor.view.state.doc.textContent === expected
+      row.selection
+        ? matchesInput(s, peer, row)
+        : editor?.view.dom.textContent === expected &&
+          editor.view.state.doc.textContent === expected
     ) {
       row.domAt ??= at;
       if (isFrame) {
@@ -505,6 +577,8 @@ function observe(s, isFrame) {
 let session;
 async function start({
   mode,
+  sustain,
+  local,
   nativeRecordBytes = false,
   batch = false,
   cadence = 0,
@@ -513,6 +587,9 @@ async function start({
 }) {
   const s = {
     mode,
+    sustain,
+    packets: [],
+    received: 0,
     cadence,
     delay: { persist: delayed ? 120 : 0, delivery: delayed ? 220 : 0 },
     growth,
@@ -524,6 +601,7 @@ async function start({
     remote: [],
     stores: [],
     frameIntervals: [],
+    frameTimes: [],
     bobVisible: false,
   };
   session = s;
@@ -546,6 +624,7 @@ async function start({
   let last;
   function sample() {
     const at = now();
+    if (s.sustain) s.frameTimes.push(at);
     if (last !== undefined) s.frameIntervals.push(at - last);
     last = at;
     observe(s, true);
@@ -590,24 +669,20 @@ async function start({
       })),
     );
   }
+  if (sustain) {
+    bob.plan = Array.from({ length: local ? 0 : sustain }, (_, i) => ({
+      key: "!",
+      editing: true,
+      effect: "insert-" + i,
+      target: left.inlineContentId,
+      text: "blue" + suffix(i + 1),
+    }));
+  }
   s.bobEffects = bob.plan.map(({ effect }) => "bob/" + effect);
   alignSelection(bob, scope.inlineContentId, mode === "join" ? 2 : 7);
   return bob.plan.map(({ key }) => key);
 }
 
-// Input tape and per-step expected left word, derived before sending the keys.
-// The remote suffix targets a disjoint source gap following "gr".
-const motif = [
-  ["x", "type", "blxue"],
-  ["y", "type", "blxyue"],
-  ["Backspace", "backspace", "blxue"],
-  ["Delete", "forward-delete", "blxe"],
-  ["ArrowLeft", "select", "blxe", true],
-  ["z", "replace-selection", "blze"],
-  ["Backspace", "backspace", "ble"],
-  ["e", "retype", "blee"],
-  ["ArrowLeft", "move", "blee"],
-];
 async function prepare() {
   const s = session,
     { alice, bob } = s.peers;
@@ -616,24 +691,22 @@ async function prepare() {
   check(
     bob.keys.length === bob.plan.length &&
       bob.keys.every((k) => k.publishedAt !== undefined) &&
-      bob.editors.get(bob.plan.at(-1).target).view.dom.textContent ===
-        bob.plan.at(-1).text,
+      (!bob.plan.length ||
+        bob.editors.get(bob.plan.at(-1).target).view.dom.textContent ===
+          bob.plan.at(-1).text),
     "Bob keyboard did not publish the expected corrections",
   );
-  s.bobPacket = frozenPacket(s.base, bob.carrier.native.document);
+  if (!s.sustain)
+    s.bobPacket = frozenPacket(s.base, bob.carrier.native.document);
   const privateEffects =
     s.mode === "join" ? ["alice/seed", "alice/split"] : ["alice/seed"];
   if (s.mode === "pace") {
-    let sequence = 0;
-    alice.plan = motif.map(([key, op, prefix, shift = false]) => ({
-      key,
-      op,
-      prefix,
-      shift,
-      editing: key !== "ArrowLeft",
-      target: left.inlineContentId,
-      ...(key === "ArrowLeft" ? {} : { effect: "key-" + ++sequence }),
-    }));
+    // Preserve the paired experiment's edit-only frame observer.
+    alice.plan = sustainedTape(
+      s.sustain ?? 1,
+      left.inlineContentId,
+      !!s.sustain,
+    );
     alignSelection(alice, left.inlineContentId, 2);
     return alice.plan.map(({ key, shift, op, effect }) => ({
       key,
@@ -679,6 +752,11 @@ async function finish() {
   if (s.mode === "pace") {
     check(s.inbound, "local burst did not start inbound delivery");
     await s.inbound;
+    if (s.sustain) {
+      await frame();
+      await frame();
+      checkPrevious(s, alice);
+    }
     const edits = alice.plan
       .filter((k) => k.editing)
       .map((k) => "alice/" + k.effect);
@@ -688,6 +766,16 @@ async function finish() {
       null,
       true,
     );
+    if (s.sustain) {
+      const count = s.bobEffects.length;
+      const expected = "blee" + suffix(count);
+      s.expected.dom = [expected];
+      s.expected.ordinary = [expected];
+      const payload = s.expected.payloads[0];
+      payload.text = expected;
+      if (count) payload.spans[3][0] = "!".repeat(count);
+      else payload.spans.splice(2, 3, ["e green", "human", "seed"]);
+    }
     // Include all unrelated paragraphs in both DOM and model oracles.
     for (let i = 0; i < s.growth.blocks; i++) {
       const scope = unrelatedScope(i);
@@ -704,16 +792,20 @@ async function finish() {
     for (let i = 0; i < s.growth.blocks + s.growth.history; i++)
       s.expected.effects.push("background/" + i);
     s.expected.effects.sort();
-    const alicePacket = frozenPacket(s.base, alice.carrier.native.document);
-    deliver(
-      s,
-      bob,
-      alicePacket,
-      (p) =>
-        p.editors.get(left.inlineContentId).view.dom.textContent ===
-        "blee gr!een",
-      edits,
-    );
+    // The sustained interval isolates the typing receiver. The paired
+    // seven-edit trial above remains the return-path qualification.
+    if (!s.sustain) {
+      const alicePacket = frozenPacket(s.base, alice.carrier.native.document);
+      deliver(
+        s,
+        bob,
+        alicePacket,
+        (p) =>
+          p.editors.get(left.inlineContentId).view.dom.textContent ===
+          "blee gr!een",
+        edits,
+      );
+    }
     await Promise.all(s.stores);
     const storedKeys = await indexedRequest(
       s.db.transaction("keys").objectStore("keys").getAllKeys(),
@@ -727,13 +819,14 @@ async function finish() {
   await frame();
   cancelAnimationFrame(s.raf);
   s.observer.disconnect();
-  const observed = names.map((name) => readPeer(s.peers[name]));
+  const receivers = s.sustain ? ["alice"] : names;
+  const observed = receivers.map((name) => readPeer(s.peers[name]));
   const checks = Object.fromEntries(
-    names.map((name, i) => [name, equal(observed[i], s.expected)]),
+    receivers.map((name, i) => [name, equal(observed[i], s.expected)]),
   );
   // Replay is an untimed oracle. Compare the durable representation against
   // the same independently derived expectations as the mounted projection.
-  checks.reopened = names.every((name) => {
+  checks.reopened = receivers.every((name) => {
     const peer = s.peers[name];
     const reopened = factory().load(peer.carrier.encode());
     const { dom, ...actual } = readPeer({ ...peer, carrier: reopened });
@@ -748,12 +841,25 @@ async function finish() {
   );
   checks.remoteFrames =
     s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
-  if (s.mode === "pace") {
+  if (s.sustain) {
+    const keys = alice.keys;
+    checks.keySequence =
+      keys.length === alice.plan.length && keys.every((k) => k.matched);
+    checks.ordinaryProjection =
+      s.remote.length === s.bobEffects.length &&
+      s.remote.every((r) => r.route === "project");
+    checks.remoteFrames = s.remote.every((r) => r.frameAt !== undefined);
+    checks.deliveryDuringBurst = s.remote.every(
+      (r) =>
+        keys[0]?.keydownAt < r.receiptAt &&
+        keys.at(-1)?.keydownAt > r.receiptAt,
+    );
+  } else if (s.mode === "pace") {
     const keys = alice.keys;
     checks.ordinaryProjection = s.remote[0]?.route === "project";
     checks.batchProjection = s.remote[1]?.route === "project";
     checks.keySequence =
-      keys.length === motif.length &&
+      keys.length === alice.plan.length &&
       keys.filter((k) => k.editing).every((k) => k.publishedAt !== undefined);
     const received = s.remote[0].receiptAt;
     checks.deliveryDuringBurst =
@@ -775,7 +881,7 @@ async function finish() {
     delay: s.delay,
     checks,
     semanticChecks: Object.fromEntries(
-      names.map((name, i) => [
+      receivers.map((name, i) => [
         name,
         Object.fromEntries(
           Object.entries(s.expected).map(([field, want]) => [
@@ -804,6 +910,7 @@ async function finish() {
     keys,
     errors: s.errors,
     frameIntervals: s.frameIntervals,
+    ...(s.sustain ? { frameTimes: s.frameTimes } : {}),
   };
 }
 window.unit10 = { start, prepare, finish };

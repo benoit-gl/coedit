@@ -23,6 +23,9 @@ import {
 const { values } = parseArgs({
   options: {
     ...storageOptions,
+    sustain: { type: "string" },
+    cadence: { type: "string" },
+    delivery: { type: "string" },
     history: { type: "string" },
     blocks: { type: "string" },
     batch: { type: "boolean", default: false },
@@ -175,19 +178,48 @@ function frameRanks(cases) {
   });
 }
 
-const schedule = [
-  { mode: "split" },
-  { mode: "join" },
-  ...[80, 60].flatMap((cadence) =>
-    [false, true].map((delayed) => ({
-      mode: "pace",
-      batch: values.batch,
-      cadence,
-      delayed,
-      growth,
-    })),
-  ),
-].map((fixture) => {
+const sustained = values.sustain !== undefined;
+const sustain = Number(values.sustain);
+const cadence = Number(values.cadence);
+if (
+  sustained
+    ? !Number.isSafeInteger(sustain) ||
+      sustain < 1 ||
+      ![60, 80].includes(cadence) ||
+      !["local", "peer", "delayed"].includes(values.delivery) ||
+      values.batch
+    : values.cadence !== undefined || values.delivery !== undefined
+)
+  throw Error(
+    "Use --sustain N --cadence 60|80 --delivery local|peer|delayed without --batch",
+  );
+
+const schedule = (
+  sustained
+    ? [
+        {
+          mode: "pace",
+          sustain,
+          cadence,
+          local: values.delivery === "local",
+          delayed: values.delivery === "delayed",
+          growth,
+        },
+      ]
+    : [
+        { mode: "split" },
+        { mode: "join" },
+        ...[80, 60].flatMap((cadence) =>
+          [false, true].map((delayed) => ({
+            mode: "pace",
+            batch: values.batch,
+            cadence,
+            delayed,
+            growth,
+          })),
+        ),
+      ]
+).map((fixture) => {
   const config = { ...fixture, nativeRecordBytes };
   const iterations =
     config.mode === "pace"
@@ -197,6 +229,9 @@ const schedule = [
     config,
     trials: iterations.map((iteration) => ({
       ...config,
+      ...(sustained && iteration === 0
+        ? { sustain: Math.min(3, sustain) }
+        : {}),
       iteration,
       warmup: iteration === 0,
     })),
@@ -265,7 +300,10 @@ try {
         errors.length = 0;
         let timing, record;
         try {
-          const remoteKeys = await invokeFixture(page, "start", config);
+          const remoteKeys = await invokeFixture(page, "start", {
+            ...config,
+            sustain: run.sustain,
+          });
           for (const key of remoteKeys) await page.keyboard.press(key);
           const keys = await invokeFixture(page, "prepare");
           timing = keys.length
@@ -335,14 +373,14 @@ report.detail =
   "; paced bursts " +
   measured.filter((c) => c.mode === "pace" && c.status === "pass").length +
   "/" +
-  4 * repetitions +
+  (sustained ? 1 : 4) * repetitions +
   " passed";
 if (failedWarmups) report.detail += "; failed warm-ups " + failedWarmups;
 const pending = cases.filter((c) => c.incomplete);
 if (pending.length)
   report.detail +=
     "; incomplete " + pending.length + " (" + pending[0].detail + ")";
-report.localFeedbackRanks = frameRanks(measured);
+if (!sustained) report.localFeedbackRanks = frameRanks(measured);
 if (runnerErrors.length) report.runnerErrors = runnerErrors;
 report.method = {
   transport:
@@ -359,6 +397,15 @@ report.method = {
   scope:
     "Only bursts with correct combined text, attribution, effects and receipt contribute frame samples. Only complete measured cells score targets. Nearest-rank local feedback bounds include missing editing-key frames. Sparse samples (fewer than 10 for p90 or 100 for p99) are inconclusive. Timing targets apply only to keydown-to-frame. Semantic pass/fail is independent of timing targets. Structural probes and paced trials use separate fixture expectations.",
 };
+if (sustained) {
+  report.method.incoming = values.delivery;
+  report.method.pacing =
+    "Repeated correction sequence with a new peer insertion every nine keys except for the local control. Delayed runs use 220 ms arrival and 120 ms persistence delays. Warm up with up to three sequences.";
+  report.method.transport =
+    "Mounted typing receiver with frozen single-change packets. Cold replay the receiver after timing. No return packet.";
+  report.method.scope =
+    "Semantic checks and feedback samples for sustained input. No timing-based correctness decisions.";
+}
 console.log(JSON.stringify(report));
 if (runnerErrors.length) process.exitCode = 1;
 else if (report.status === "fail") process.exitCode = 2;
