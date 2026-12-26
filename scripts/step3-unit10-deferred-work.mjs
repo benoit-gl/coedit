@@ -26,19 +26,25 @@ import {
 const { values } = parseArgs({
   options: {
     ...storageOptions,
+    "live-boundaries": { type: "boolean", default: false },
     "history-boundaries": { type: "boolean", default: false },
     "history-sweep": { type: "boolean", default: false },
   },
 });
 const nativeRecordBytes = selectStorage(values);
 const sweep = values["history-sweep"];
-const boundaries = values["history-boundaries"];
+const live = values["live-boundaries"];
+const boundaries = live || values["history-boundaries"];
+if (live && values["history-boundaries"])
+  throw Error("Select one open schedule");
 if (sweep && boundaries) throw Error("Select one History series");
 // Genesis, background and target add three changes. The first key brings
-// the number of changes to a power of two. Reopen before each of six keys.
-const historySizes = boundaries
-  ? [252, 508, 1020, 2044, 4092]
-  : [0, 4, 8, 16, 24, 32, 64, 128, 256, 512];
+// the number of changes to a power of two. Vary how often we reopen.
+const historySizes = live
+  ? [252, 508, 1020]
+  : boundaries
+    ? [252, 508, 1020, 2044, 4092]
+    : [0, 4, 8, 16, 24, 32, 64, 128, 256, 512];
 const cases =
   sweep || boundaries
     ? historySizes.map((history) => ({
@@ -63,11 +69,13 @@ const cases =
           history,
         })),
       ];
-const routes = boundaries
-  ? ["reopen", "fresh"]
-  : sweep
-    ? ["reopen"]
-    : ["live", "once", "reopen", "fresh"];
+const routes = live
+  ? ["live", "once"]
+  : boundaries
+    ? ["reopen", "fresh"]
+    : sweep
+      ? ["reopen"]
+      : ["live", "once", "reopen", "fresh"];
 const shortLength = 6;
 const extendedLength = 150;
 const fixtures = cases.flatMap((shape) =>
@@ -302,6 +310,7 @@ try {
     nativeRecordBytes,
     sweep,
     boundaries,
+    live,
     ...probe.profile,
     cpu: cpus()[0].model,
     ramBytes: totalmem(),
