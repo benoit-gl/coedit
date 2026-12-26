@@ -188,6 +188,33 @@ isolated. Duplicate settlement labels require special care because native concur
 does not establish semantic independence. Wider settlement, failure isolation and recurring
 native work remain open.
 
+## Native bytes for oversized commands
+
+Follow the [repeated-copy result](evidence/immutable-runs/guarded/deferred-work/README.md) with a
+qualification-only variant of the guarded pair. Keep the original layout as a control. Select
+`step3-immutable-runs-root-bytes-v1` at genesis. A load must follow the stored layout. No migration,
+extra preparatory write, production format or upstream change is part of this experiment.
+
+Keep the existing canonical pack partition and message encoding. In the experimental layout, a user
+command whose complete encoded record set exceeds 8,192 bytes writes those exact UTF-8 bytes as one
+native scalar in place of the semantic-root cell’s boolean value. The key still identifies the root.
+Use a fixed change-message tag. Splitting on total encoded size covers both a single large record and
+many smaller records authored together. The cutoff separates the roughly 4–6 KiB small controls from
+the large replacements. It is an experimental routing parameter owned by this qualification layout,
+never a content limit. Changing it requires a new variant and repeated qualification.
+
+Read only the authored change to recover its bytes, even if a later edit or a concurrent winner
+replaces the cell. Check exact placement, canonical encoding, commitments, root, operation set and
+dependencies. Keep metadata, any folded join, and the command in one atomic change. Small commands,
+genesis, standalone settlement and Version capture retain their existing encoding.
+
+Exercise malformed and overwritten records, rejection without partial publication, two writers,
+retained Versions, checkpoint reuse and cold replay. Re-run the local work and mounted controls
+under [verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+Vary History separately, including a series made entirely of small commands. Check which costs
+persist on the first and later edits after reopen and during ordinary delivery. Keep unresolved
+evidence explicit. A better result for large replacements alone cannot qualify unit 10.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
