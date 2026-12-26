@@ -88,6 +88,8 @@ function incomplete(name, error) {
 const trieSources = {
   "qualification/step3/immutableRuns/automergeCarrier.ts":
     "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78",
+  "qualification/step3/immutableRuns/changeMessageRecords.ts":
+    "587e4be5cbe7c46bc9fd34022009062e60eac5e0258d25ee9c1d8fa6b7e4a19a",
   "qualification/step3/immutableRuns/nativeDocument.ts":
     "ca4bed2fd7caedd4b2f80c86aa7f21bcfb44741e896300ee2e73864afe08d9ba",
   "qualification/step3/immutableRuns/sourceIndex.ts":

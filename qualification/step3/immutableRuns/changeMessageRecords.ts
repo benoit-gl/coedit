@@ -63,7 +63,9 @@ export function commandStorageV1(
   layout: string,
   packs: readonly PreparedRecordPackV1[],
 ): {
+  /** Inline canonical partition or the fixed native byte tag. */
   readonly message: string;
+  /** Value for the semantic-root operation in the very same native change. */
   readonly marker: true | Uint8Array;
 } {
   const message = encodeChangeMessageV1(packs);
