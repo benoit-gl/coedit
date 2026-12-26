@@ -18,6 +18,7 @@ import {
   campaignStatus,
   growthProfile,
   inputQueue,
+  frameRanks,
   finishTrial,
   collectTrial,
 } from "./step3-unit10-browser-grading.mjs";
@@ -121,63 +122,6 @@ function summarize(record, driver) {
     absent: editing.filter((r) => r.frameAt === undefined && !r.superseded)
       .length,
   };
-}
-
-// An unobserved revision could have occupied any rank. Keep both extremes
-// in the denominator; a null upper bound means no finite bound is available.
-function frameRanks(cases) {
-  const groups = new Map();
-  for (const trial of cases.filter(
-    (c) => c.mode === "pace" && !c.warmup && c.driver,
-  )) {
-    for (const key of trial.driver.filter((k) => k.effect)) {
-      const group = [
-        trial.cadence,
-        trial.delay.delivery,
-        key.effect === "key-1" ? "first-type" : key.op,
-      ].join("/");
-      if (!groups.has(group)) groups.set(group, []);
-      const received = trial.keys.alice.find((k) => k.effect === key.effect);
-      groups
-        .get(group)
-        .push(trial.status === "pass" ? received?.feedbackMs : undefined);
-    }
-  }
-  return [...groups].map(([group, all]) => {
-    const values = all.filter(Number.isFinite).sort((a, b) => a - b);
-    const missing = all.length - values.length;
-    const [cadence, delay] = group.split("/").map(Number);
-    const cellComplete =
-      cases.filter(
-        (c) =>
-          c.mode === "pace" &&
-          !c.warmup &&
-          c.status === "pass" &&
-          c.cadence === cadence &&
-          c.delay.delivery === delay,
-      ).length === repetitions;
-    const rank = (p, targetMs, minN) => {
-      const i = Math.ceil(all.length * p) - 1;
-      const lowerMs = i < missing ? 0 : values[i - missing];
-      const upperMs = values[i] ?? null;
-      let assessment = "inconclusive";
-      if (cellComplete && all.length >= minN) {
-        if (upperMs !== null && upperMs <= targetMs)
-          assessment = "within target in observed sample";
-        if (lowerMs > targetMs) assessment = "above target in observed sample";
-      }
-      return { targetMs, lowerMs, upperMs, assessment };
-    };
-    return {
-      cadenceDeliveryOperation: group,
-      scheduled: all.length,
-      cellComplete,
-      observed: values.length,
-      missing,
-      p90: rank(0.9, 50, 10),
-      p99: rank(0.99, 75, 100),
-    };
-  });
 }
 
 const sustained = values.sustain !== undefined;
@@ -373,7 +317,7 @@ const pending = cases.filter((c) => c.incomplete);
 if (pending.length)
   report.detail +=
     "; incomplete " + pending.length + " (" + pending[0].detail + ")";
-if (!sustained) report.localFeedbackRanks = frameRanks(measured);
+if (!sustained) report.localFeedbackRanks = frameRanks(measured, repetitions);
 if (runnerErrors.length) report.runnerErrors = runnerErrors;
 report.method = {
   transport:

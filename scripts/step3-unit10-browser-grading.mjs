@@ -115,3 +115,68 @@ export function finishTrial(run, record, summarize, runnerErrors) {
   }
   if (run.incomplete && run.status === "pass") run.status = "blocked";
 }
+
+// An unobserved revision could have occupied any rank. Keep both extremes
+// in the denominator; a null upper bound means no finite bound is available.
+export function frameRanks(cases, repetitions) {
+  const groups = new Map();
+  for (const trial of cases.filter(
+    (c) => c.mode === "pace" && !c.warmup && c.driver,
+  )) {
+    for (const key of trial.driver.filter((k) => k.effect)) {
+      const group = [
+        trial.cadence,
+        trial.delay?.delivery ?? (trial.delayed ? 220 : 0),
+        key.effect === "key-1" ? "first-type" : key.op,
+      ].join("/");
+      if (!groups.has(group)) groups.set(group, []);
+      const received = trial.keys?.alice.find((k) => k.effect === key.effect);
+      groups
+        .get(group)
+        .push(trial.status === "pass" ? received?.feedbackMs : undefined);
+    }
+  }
+  return [...groups].map(([group, all]) => {
+    const [cadence, delay] = group.split("/").map(Number);
+    const cellComplete =
+      cases.filter(
+        (c) =>
+          c.mode === "pace" &&
+          !c.warmup &&
+          c.status === "pass" &&
+          c.cadence === cadence &&
+          c.delay.delivery === delay,
+      ).length === repetitions;
+    return {
+      cadenceDeliveryOperation: group,
+      cellComplete,
+      ...frameSummary(all, cellComplete),
+    };
+  });
+}
+
+export function frameSummary(all, cellComplete) {
+  const values = all.filter(Number.isFinite).sort((a, b) => a - b);
+  const missing = all.length - values.length;
+  const rank = (p, targetMs, minN) => {
+    const i = Math.ceil(all.length * p) - 1;
+    const lowerMs = i < missing ? 0 : values[i - missing];
+    const upperMs = values[i] ?? null;
+    let assessment = "inconclusive";
+    if (targetMs && cellComplete && all.length >= minN) {
+      if (upperMs !== null && upperMs <= targetMs)
+        assessment = "within target in observed sample";
+      if (lowerMs > targetMs) assessment = "above target in observed sample";
+    }
+    return { targetMs, lowerMs, upperMs, assessment };
+  };
+
+  return {
+    scheduled: all.length,
+    observed: values.length,
+    missing,
+    p50: rank(0.5, undefined, 1),
+    p90: rank(0.9, 50, 10),
+    p99: rank(0.99, 75, 100),
+  };
+}

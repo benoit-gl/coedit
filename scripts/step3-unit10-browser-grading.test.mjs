@@ -6,6 +6,8 @@ import {
   campaignStatus,
   growthProfile,
   inputQueue,
+  frameRanks,
+  frameSummary,
   finishTrial,
   collectTrial,
 } from "./step3-unit10-browser-grading.mjs";
@@ -131,4 +133,51 @@ it("retains issued input when finish or pairing fails", async () => {
   const missed = { driver };
   finishTrial(missed, { status: "pass", incomplete: true }, () => ({}), errors);
   expect(missed).toMatchObject({ status: "blocked", driver });
+});
+
+it("keeps interrupted paired inputs in their scheduled percentile group", () => {
+  const driver = [{ effect: "key-1", op: "type" }];
+  const trial = { mode: "pace", driver, delayed: true, cadence: 60 };
+  expect(
+    frameRanks(
+      [
+        { ...trial, status: "blocked" },
+        {
+          ...trial,
+          status: "pass",
+          delay: { delivery: 220 },
+          keys: { alice: [{ effect: "key-1", feedbackMs: 10 }] },
+        },
+      ],
+      2,
+    ),
+  ).toMatchObject([
+    {
+      cadenceDeliveryOperation: "60/220/first-type",
+      scheduled: 2,
+      observed: 1,
+      missing: 1,
+      cellComplete: false,
+      p99: { assessment: "inconclusive", upperMs: null },
+    },
+  ]);
+});
+
+it("keeps missing frames in both extremes of the nearest-rank bounds", () => {
+  expect(
+    frameSummary([...Array(98).fill(10), undefined, undefined], true),
+  ).toMatchObject({
+    p90: {
+      lowerMs: 10,
+      upperMs: 10,
+      assessment: "within target in observed sample",
+    },
+    p99: { lowerMs: 10, upperMs: null, assessment: "inconclusive" },
+  });
+  expect(
+    frameSummary([...Array(98).fill(10), 85, 108], true).p99.assessment,
+  ).toBe("above target in observed sample");
+  expect(frameSummary(Array(99).fill(10), true).p99.assessment).toBe(
+    "inconclusive",
+  );
 });
