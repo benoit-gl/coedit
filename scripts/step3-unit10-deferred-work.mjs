@@ -26,35 +26,48 @@ import {
 const { values } = parseArgs({
   options: {
     ...storageOptions,
+    "history-boundaries": { type: "boolean", default: false },
     "history-sweep": { type: "boolean", default: false },
   },
 });
 const nativeRecordBytes = selectStorage(values);
 const sweep = values["history-sweep"];
-const cases = sweep
-  ? [0, 4, 8, 16, 24, 32, 64, 128, 256, 512].map((history) => ({
-      targetUnits: 100,
-      otherUnits: 1,
-      history,
-    }))
-  : [
-      ...[100, 10000, 100000].map((targetUnits) => ({
-        targetUnits,
-        otherUnits: 0,
-        history: 0,
-      })),
-      ...[1, 10000, 100000].map((otherUnits) => ({
-        targetUnits: 100,
-        otherUnits,
-        history: 0,
-      })),
-      ...[32, 128, 256].map((history) => ({
+const boundaries = values["history-boundaries"];
+if (sweep && boundaries) throw Error("Select one History series");
+// Genesis, background and target add three changes. The first key brings
+// the number of changes to a power of two. Reopen before each of six keys.
+const historySizes = boundaries
+  ? [252, 508, 1020, 2044, 4092]
+  : [0, 4, 8, 16, 24, 32, 64, 128, 256, 512];
+const cases =
+  sweep || boundaries
+    ? historySizes.map((history) => ({
         targetUnits: 100,
         otherUnits: 1,
         history,
-      })),
-    ];
-const routes = sweep ? ["reopen"] : ["live", "once", "reopen", "fresh"];
+      }))
+    : [
+        ...[100, 10000, 100000].map((targetUnits) => ({
+          targetUnits,
+          otherUnits: 0,
+          history: 0,
+        })),
+        ...[1, 10000, 100000].map((otherUnits) => ({
+          targetUnits: 100,
+          otherUnits,
+          history: 0,
+        })),
+        ...[32, 128, 256].map((history) => ({
+          targetUnits: 100,
+          otherUnits: 1,
+          history,
+        })),
+      ];
+const routes = boundaries
+  ? ["reopen", "fresh"]
+  : sweep
+    ? ["reopen"]
+    : ["live", "once", "reopen", "fresh"];
 const shortLength = 6;
 const extendedLength = 150;
 const fixtures = cases.flatMap((shape) =>
@@ -229,6 +242,13 @@ function trial(factory, Editor, shape, route, count, codec) {
     row.previousScalarBytes = records[initial + i - 1].scalarBytes;
     row.scalarBytes = records[initial + i].scalarBytes;
     // Attribute only unique samples, retaining unknown and ambiguous ones.
+    row.hashMatches = Object.entries(row.samples).map(([offset, hex]) => ({
+      offset,
+      hex,
+      changeIndexes: changes
+        .slice(0, initial + i)
+        .flatMap((c, j) => (c.hash.startsWith(hex) ? [j] : [])),
+    }));
     row.sampleMatches = Object.values(row.samples).map((hex) => {
       const sample = Buffer.from(hex, "hex");
       const matches = records
@@ -281,6 +301,7 @@ try {
     kind: "profile",
     nativeRecordBytes,
     sweep,
+    boundaries,
     ...probe.profile,
     cpu: cpus()[0].model,
     ramBytes: totalmem(),

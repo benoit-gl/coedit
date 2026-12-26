@@ -82,9 +82,11 @@ function leb(n) {
 }
 const sized = (buf) => Buffer.concat([leb(buf.length), buf]);
 const vec = (parts) => Buffer.concat([leb(parts.length), ...parts]);
-// Take two eight-byte samples directly from the source operand before a
+// Take eight-byte samples directly from the source operand before a
 // large reallocation, so we can distinguish equal sizes from repeated data.
-const sampleOffsets = [65536, 262144];
+// Include an earlier aligned sample to distinguish old native change
+// hashes from authored record data in smaller allocation moves.
+const sampleOffsets = [4096, 65536, 262144];
 async function instrument(bytes) {
   assert.equal(digest(bytes), pin);
   const events = await memorySites(bytes);
