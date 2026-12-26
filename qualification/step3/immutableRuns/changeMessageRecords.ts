@@ -50,9 +50,23 @@ export function decodeChangeMessageV1(
 
 /** Separate, opt-in guarded layout. The cutoff is part of this version. */
 export const ROOT_BYTES_LAYOUT_V1 = "step3-immutable-runs-root-bytes-v1";
+/** Separate lineage storing all authored commands, including small edits, as native bytes. */
+export const COMMAND_BYTES_LAYOUT_V1 = "step3-immutable-runs-command-bytes-v1";
 /** Exact tag in the authored change. The native root operation carries the record bytes. */
 export const ROOT_BYTES_TAG_V1 = "coedit:record-bytes:1";
 const inlineBytes = 8192;
+/** Whether this layout admits tagged root writes. */
+export function supportsRecordBytesV1(layout: string): boolean {
+  return layout === ROOT_BYTES_LAYOUT_V1 || layout === COMMAND_BYTES_LAYOUT_V1;
+}
+
+function storesCommandBytes(layout: string, size: number): boolean {
+  return (
+    layout === COMMAND_BYTES_LAYOUT_V1 ||
+    (layout === ROOT_BYTES_LAYOUT_V1 && size > inlineBytes)
+  );
+}
+
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
 /**
@@ -69,7 +83,7 @@ export function commandStorageV1(
   readonly marker: true | Uint8Array;
 } {
   const message = encodeChangeMessageV1(packs);
-  if (layout === ROOT_BYTES_LAYOUT_V1 && message.length > inlineBytes)
+  if (storesCommandBytes(layout, message.length))
     return {
       message: ROOT_BYTES_TAG_V1,
       marker: new TextEncoder().encode(message),
@@ -119,23 +133,21 @@ export function decodeStoredPacksV1(
   layout: string,
 ): readonly PreparedRecordPackV1[] {
   const tagged = change.message === ROOT_BYTES_TAG_V1;
-  if (tagged && layout !== ROOT_BYTES_LAYOUT_V1)
+  if (tagged && !supportsRecordBytesV1(layout))
     throw new TypeError("Record bytes require the native byte layout.");
   const message = tagged
     ? decoder.decode(authoredBytes(change))
     : change.message;
   const packs = decodeChangeMessageV1(message);
-  if (
-    layout === ROOT_BYTES_LAYOUT_V1 &&
-    (tagged || (message?.length ?? 0) > inlineBytes)
-  ) {
+  const byteCommand = storesCommandBytes(layout, message?.length ?? 0);
+  if (tagged || byteCommand) {
     // Genesis, capture and pure settlement keep their message encoding.
     const command = packs.some((pack) =>
       pack.entries.some(
         ({ record }) => record[3] === "manifest" && record[10][0] !== "genesis",
       ),
     );
-    if (tagged !== (command && (message?.length ?? 0) > inlineBytes))
+    if (tagged !== (command && byteCommand))
       throw new TypeError("Noncanonical native record storage.");
   }
   return packs;

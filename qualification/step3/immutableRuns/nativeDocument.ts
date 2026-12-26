@@ -50,7 +50,9 @@ import {
   decodeChangeMessageV1,
   commandStorageV1,
   decodeStoredPacksV1,
+  COMMAND_BYTES_LAYOUT_V1,
   ROOT_BYTES_LAYOUT_V1,
+  supportsRecordBytesV1,
   ROOT_BYTES_TAG_V1,
 } from "./changeMessageRecords.js";
 import { prepareRecordPacksV1 } from "./packedRecordStore.js";
@@ -376,7 +378,7 @@ export class AutomergeImmutableRunDocument {
   public static create(
     rootId: BlockId,
     paragraphRoutingVersion: 1 | 2 | 3 = 1,
-    nativeRecordBytes = false,
+    nativeRecordBytes: boolean | "all" = false,
   ): AutomergeImmutableRunDocument {
     parseBlockId(rootId);
     const lineage = crypto.randomUUID();
@@ -405,7 +407,13 @@ export class AutomergeImmutableRunDocument {
         { message: recordMessage([genesis]) },
         (draft) => {
           Object.assign(draft, {
-            layout: cell(nativeRecordBytes ? ROOT_BYTES_LAYOUT_V1 : LAYOUT),
+            layout: cell(
+              nativeRecordBytes === "all"
+                ? COMMAND_BYTES_LAYOUT_V1
+                : nativeRecordBytes
+                  ? ROOT_BYTES_LAYOUT_V1
+                  : LAYOUT,
+            ),
             lineage: cell(lineage),
             rootBlock: cell(rootId),
             semanticRoot: cell(encodeRef(genesis.ref)),
@@ -1752,7 +1760,7 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
 
 function assertHeader(document: A.Doc<NativeState>): void {
   const layout = readCell(document.layout, "Layout");
-  if (layout !== LAYOUT && layout !== ROOT_BYTES_LAYOUT_V1)
+  if (layout !== LAYOUT && !supportsRecordBytesV1(layout))
     throw new TypeError("Immutable-run native layout is invalid.");
   const lineage = readCell(document.lineage, "Lineage");
   if (!isUuid(lineage)) throw new TypeError("Native lineage is invalid.");
@@ -2736,7 +2744,7 @@ function readRoot(document: A.Doc<NativeState>): string {
   if (
     keys.length === 1 &&
     root[keys[0]!] instanceof Uint8Array &&
-    readCell(document.layout, "Layout") === ROOT_BYTES_LAYOUT_V1
+    supportsRecordBytesV1(readCell(document.layout, "Layout"))
   )
     return keys[0]!;
   return readCell(root, "Semantic root");

@@ -63,7 +63,7 @@ function edit(p, key, text = key) {
 }
 function expectCold(p) {
   const copy = factory(undefined, false).load(p.encode());
-  expect(copy.native.layout).toBe(ROOT_BYTES_LAYOUT_V1);
+  expect(copy.native.layout).toBe(p.native.layout);
   expect(copy.native.heads()).toEqual(p.native.heads());
   expect(copy.snapshot()).toEqual(p.snapshot());
   expect(copy.effects()).toEqual(p.effects());
@@ -99,6 +99,7 @@ describe("unit 10 native root bytes", () => {
   });
   it("keeps the same root operation pair and resolves an overwritten native change by exact slot", () => {
     const p = base();
+    expect(p.native.layout).toBe(ROOT_BYTES_LAYOUT_V1);
     const start = p.native.heads();
     edit(p, "bulk", large);
     const change = last(p);
@@ -130,41 +131,131 @@ describe("unit 10 native root bytes", () => {
     });
     expect(expectCold(copy).snapshot()).toEqual(saved);
   });
-  it("recovers a byte-valued prefix and validates an oversized suffix at its authored heads", () => {
-    const p = base(3000),
-      bytes = p.encode(),
-      heads = p.native.heads();
-    const receipt = {
-      bytes: checkpoint({ Native, nativeBytes: bytes }),
-      heads,
-      validatorVersion,
-    };
-    edit(p, "bulk", large);
-    edit(p, "k");
-    const published = [];
-    const result = recover({
-      nativeBytes: p.encode(),
-      source: "local",
-      factory,
-      checkpoint: receipt,
-      publish: (x) => published.push(x),
-    });
-    expect(result.status, result.detail).toBe("editable");
-    expect(result.trace.reused).toHaveLength(1);
-    expect(result.trace.validated).toHaveLength(2);
-    expect(published).toHaveLength(1);
-    expect(published[0].carrier.snapshot()).toEqual(p.snapshot());
-    expect(published[0].materialize(heads).snapshot()).toEqual(
-      factory().load(bytes).snapshot(),
+  it("stores even small commands as bytes and preserves each layout on load", () => {
+    const p = base(100, "all");
+    const layout = "step3-immutable-runs-command-bytes-v1";
+    expect(p.native.layout).toBe(layout);
+    const [genesis, first] = A.getAllChanges(doc(p)).map((x) =>
+      A.decodeChange(x),
     );
+    expect(genesis.message).not.toBe(ROOT_BYTES_TAG_V1);
+    expect(first.message).toBe(ROOT_BYTES_TAG_V1);
+    const initial = p.snapshot();
+    const version = p.captureHistoricalState();
+    expect(last(p).message).not.toBe(ROOT_BYTES_TAG_V1);
+    edit(p, "small", "é");
+    const small = last(p);
+    expect(small.message).toBe(ROOT_BYTES_TAG_V1);
+    expect(small.ops.map((op) => op.action)).toEqual(["makeMap", "set"]);
+    const encoded = encodeChangeMessageV1(decodeStoredPacksV1(small, layout));
+    expect(encoded.length).toBeLessThan(8192);
+    expect(
+      new TextDecoder().decode(Object.values(doc(p).semanticRoot)[0]),
+    ).toBe(encoded);
+    expect(() => decodeStoredPacksV1(small, ROOT_BYTES_LAYOUT_V1)).toThrow(
+      /Noncanonical/,
+    );
+    edit(p, "large", large);
+    const copy = expectCold(p);
+    expect(copy.materializeHistoricalState(version)).toEqual(initial);
+    copy.restoreHistoricalState(version, {
+      actorId: "author",
+      effectId: "restore",
+    });
+    expect(last(copy).message).toBe(ROOT_BYTES_TAG_V1);
+    expect(expectCold(copy).snapshot()).toEqual(initial);
+
+    for (const previous of [true, false]) {
+      const old = base(100, previous);
+      const loaded = factory(undefined, "all").load(old.encode());
+      expect(loaded.native.layout).toBe(old.native.layout);
+      edit(loaded, "small");
+      expect(last(loaded).message).not.toBe(ROOT_BYTES_TAG_V1);
+    }
   });
-  it.each(["11", "ff"])(
-    "projects competing byte-valued edits, then folds the saved pair once, writer %s",
-    (actor) => {
-      const bytes = base().encode();
+  it("rejects an inline small command in an all-byte lineage even after overwrite", () => {
+    const p = base(100, "all");
+    const bytes = p.encode();
+    const writer = factory().load(bytes);
+    edit(writer, "x");
+    const [key, value] = Object.entries(doc(writer).semanticRoot)[0];
+    const inline = A.change(
+      A.load(bytes),
+      { message: new TextDecoder().decode(value) },
+      (d) => {
+        d.semanticRoot = { [key]: true };
+      },
+    );
+    edit(writer, "y");
+    const cover = (source) =>
+      A.change(source, { message: ROOT_BYTES_TAG_V1 }, (d) => {
+        d.semanticRoot = { ...doc(writer).semanticRoot };
+      });
+    const valid = A.change(
+      A.load(bytes),
+      { message: ROOT_BYTES_TAG_V1 },
+      (d) => {
+        d.semanticRoot = { [key]: value };
+      },
+    );
+    expect(
+      factory()
+        .load(A.save(cover(valid)))
+        .snapshot(),
+    ).toEqual(writer.snapshot());
+    for (const bad of [inline, cover(inline)]) {
+      expect(() => factory().load(A.save(bad))).toThrow(/Noncanonical/);
+      expect(() => send(p, bytes, bad)).toThrow();
+      expect(() => p.mergeEncoded(A.save(bad))).toThrow();
+      expect(p.encode()).toEqual(bytes);
+    }
+    edit(p, "after");
+    expectCold(p);
+  });
+  it.each([true, "all"])(
+    "recovers a byte-valued prefix and validates a mixed-size suffix at its authored heads (%s)",
+    (mode) => {
+      const p = base(3000, mode),
+        bytes = p.encode(),
+        heads = p.native.heads();
+      const receipt = {
+        bytes: checkpoint({ Native, nativeBytes: bytes }),
+        heads,
+        validatorVersion,
+      };
+      edit(p, "bulk", large);
+      edit(p, "k");
+      expect(last(p).message === ROOT_BYTES_TAG_V1).toBe(mode === "all");
+      const published = [];
+      const result = recover({
+        nativeBytes: p.encode(),
+        source: "local",
+        factory,
+        checkpoint: receipt,
+        publish: (x) => published.push(x),
+      });
+      expect(result.status, result.detail).toBe("editable");
+      expect(result.trace.reused).toHaveLength(1);
+      expect(result.trace.validated).toHaveLength(2);
+      expect(published).toHaveLength(1);
+      expect(published[0].carrier.snapshot()).toEqual(p.snapshot());
+      expect(published[0].materialize(heads).snapshot()).toEqual(
+        factory().load(bytes).snapshot(),
+      );
+    },
+  );
+  it.each([
+    ["11", true],
+    ["ff", true],
+    ["11", "all"],
+    ["ff", "all"],
+  ])(
+    "projects competing byte-valued edits, then folds the saved pair once, writer %s, layout %s",
+    (actor, mode) => {
+      const bytes = base(100, mode).encode();
       const a = factory("44".repeat(16)).load(bytes);
       const b = factory(actor.repeat(16)).load(bytes);
-      edit(a, "one", large);
+      edit(a, "one", mode === "all" ? "x" : large);
       edit(b, "two", "z".repeat(3600));
       expect(last(b).message).toBe(ROOT_BYTES_TAG_V1);
       expect(send(a, bytes, doc(b))).toBe("project");
@@ -172,7 +263,7 @@ describe("unit 10 native root bytes", () => {
       expect(a.native.heads()).toHaveLength(2);
       const reopened = expectCold(a);
       const parents = [...reopened.native.heads()].sort();
-      edit(reopened, "three", large);
+      edit(reopened, "three", mode === "all" ? "y" : large);
       expect([...last(reopened).deps].sort()).toEqual(parents);
       expect(last(reopened).message).toBe(ROOT_BYTES_TAG_V1);
       expect(

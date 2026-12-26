@@ -1176,8 +1176,8 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
   options: IntegratedCarrierQualificationOptions & {
     /** Native writer identity for reproducible peer-ordering experiments. */
     readonly openActor?: string;
-    /** Opt in at creation only. A load follows the saved layout. */
-    readonly nativeRecordBytes?: boolean;
+    /** At creation, true stores oversized commands and "all" stores every command as bytes. Loads follow the saved layout. */
+    readonly nativeRecordBytes?: boolean | "all";
     /** Create a join-aware (setting 2) lineage when paragraphRoutingVersion is omitted. */
     readonly versionedParagraphJoins?: boolean;
     /** Bootstrap routing semantics for new documents: legacy (1), joins (2), or splits and joins (3). */
