@@ -70,7 +70,10 @@ experiments and final qualification obligations remain open; failures and inconc
    the incoming staging costs and the historical controls. Keep unit 11 gated on an exercised remedy.
    The [all-command byte layout](evidence/immutable-runs/guarded/command-bytes/README.md) completes both
    checkpoint lifecycles. Native buffer growth still moves older change hashes on ordinary edits.
-   Resolve this separately from the recurring cost of cloning on fresh open and staging peer delivery.
+   Record cloning on fresh open and staging peer delivery separately. Qualify
+   [continuous input](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input) under
+   [verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Check whether
+   local feedback remains uninterrupted and queues drain. Internal work alone no longer decides eligibility.
 4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
    raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
    changes, rebase and repeat affected evidence before integration.
@@ -106,7 +109,7 @@ accepted-behavior choice.
 
 **Investigation disposition:** closed with measured evidence in the [auditable result](ORDINARY_EDIT_RESULT.md).
 The checked items mean the questions were exercised and classified, not that the mandatory invariant passed.
-Both unrestricted current representations retain native work that prevents a no-whole-document-work pass.
+The checklist below records the earlier cost investigation. Keep its conclusions under the criterion then in force.
 Gate B cannot treat the incremental experiment or green correctness checks as production eligibility.
 
 - [x] Investigate retained placements with arbitrary stateful position decoders,

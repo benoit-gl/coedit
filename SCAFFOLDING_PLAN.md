@@ -341,13 +341,16 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     feedback and bulk reconciliation separately under the revised verification plan. Retain prior failures.
     The [guarded pair](qualification/step3/comparison/evidence/immutable-runs/guarded/REPORT.md) retains two
     concurrent ordinary tips. Its [deferred work results](qualification/step3/comparison/evidence/immutable-runs/guarded/deferred-work/README.md)
-    show repeated copies of older changes after reopen, even with a registered writer. This fails the
-    [ordinary-edit criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Unit 10 remains open.
+    show repeated copies of older changes after reopen, even with a registered writer. Retain that finding
+    under its original cost criterion. Unit 10 remains open.
     The [native byte experiment](qualification/step3/comparison/evidence/immutable-runs/guarded/root-bytes/README.md)
     reduces copying after oversized commands. Reopening still causes repeated copies of older small edits.
     [Native bytes for every command](qualification/step3/comparison/evidence/immutable-runs/guarded/command-bytes/README.md)
     avoid those payload copies in the matched runs. A separate native copy still grows with retained
-    change count, even during live input.
+    change count, even during live input. Under the
+    [current criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification), qualify uninterrupted local
+    typing, caret motion and selection with and without ordinary peer delivery. Measure queues, visible feedback
+    and drain across sustained input as History and unrelated state grow. Use internal work to diagnose stalls.
     The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,

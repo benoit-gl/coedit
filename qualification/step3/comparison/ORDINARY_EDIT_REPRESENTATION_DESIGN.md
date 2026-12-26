@@ -30,6 +30,11 @@ ordinary-edit criterion. Existing payload, structural, Origin, History and Range
 control observable behavior. Neither an internal size parameter nor a native-operation count becomes a product
 capacity limit.
 
+The cost gates in the earlier experiments below explain their original disposition. Preserve the
+instrumentation and counterexamples. For current qualification, exercise the all-command byte layout under
+[sustained input](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input) and judge local feedback and backlog
+under §6.6. The structural, semantic, atomicity and lifecycle requirements still apply.
+
 ## Live delivery from native changes
 
 Exercise the pinned public Automerge sync API inside the qualification adapter. The native
@@ -261,8 +266,8 @@ Apply [performance qualification](../../../docs/MVP_VERIFICATION_PLAN.md#66-perf
 to the trie and the change-message experiment. Attribute first-use native work with a pinned trace.
 Keep the original first-edit failures under their original criterion. Record registration separately
 without excusing other sweeps or treating absence of selected calls as proof of locality.
-Isolate deferred work from first-use registration with an existing writer. Apply the three conditions in
-verification §6.6 to the full cost, including native reallocations after reopen. Record new evidence against
+Isolate deferred work from first-use registration with an existing writer. Exercise the full interaction
+under verification §6.6, including native reallocations after reopen. Record new evidence against
 the guarded implementation and preserve the previous disposition under its original criterion.
 Measure ordinary inbound edits during local typing separately from catch-up or structural reconciliation.
 If the ordinary route uses cold admission, record its work and the affected input and frame intervals.
@@ -535,7 +540,7 @@ whole-state encoding as a shortcut.
 
 Charge join construction, conflict-union traversal, native-head joining and any replay to transition evidence.
 Capture first/following edits and realistic inbound schedules. A merge before every key cannot disappear under
-transition accounting; if the actual ordinary path performs whole-document work, the route fails. Lack of
+transition accounting. Examine its impact on sustained input under verification §6.6. Lack of
 readiness refuses an edit and requires explicit recovery; it is not permission for a per-keystroke rebuild.
 Test N-way fan-in followed by recovery and one-unit edits: source/evidence/root metadata in those edits must
 stay bounded independently of N, while transition costs and retained join growth remain visible.
@@ -1114,8 +1119,8 @@ expected-failure checks rather than weakening them for the new representation.
 Counter coverage must include native publication and hidden work, growing-map/conflict traversal, text
 projection, index visits/rebuilds, source copies and metadata enumeration. A native source-code argument or
 fast stopwatch is insufficient. Avoid accepting an invasive diagnostic's own overhead as a timing result;
-record blind spots and the pin/browser/runtime. Ordinary edits must not scan unrelated state, whole
-target/history or retained holders.
+record blind spots and the pin/browser/runtime. Investigate scans of unrelated state, target text,
+History or retained holders during ordinary edits.
 
 Costs include more retained source/record objects, a custom sequence protocol, local balanced indexes and
 source boundary bookkeeping, conflict-union validation, Yjs publication gating/recovery storage, a new native

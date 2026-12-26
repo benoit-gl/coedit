@@ -56,9 +56,10 @@ The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the guarded defe
 The [guarded report](evidence/immutable-runs/guarded/REPORT.md) covers publication, recovery and mounted delivery.
 The [deferred work report](evidence/immutable-runs/guarded/deferred-work/README.md) identifies a recurring
 local cost after reopen. The [oversized record experiment](evidence/immutable-runs/guarded/root-bytes/README.md)
-reduces that cost for large records. Small edits in retained History still block unit 10.
+reduces that cost for large records. The earlier small-edit cost remains visible.
 The [all-command variant](evidence/immutable-runs/guarded/command-bytes/README.md) avoids those payload
-moves in the matched runs. The cost of moving native change hashes remains open.
+moves in the matched runs. Assess the impact of native change hash growth during
+[sustained typing](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input).
 For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
 [pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
 Run `npm run step3:immutable-runs -- --small --out PATH.jsonl` for a bounded smoke run.

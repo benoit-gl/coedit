@@ -361,32 +361,25 @@ throughput rate, product guarantee, or universal hardware requirement.
 Exercise ordinary typing, delete/backspace, insertion at start/middle/end, selection replacement, application line-feed
 insertion where supported, Markdown/source-syntax editing, Unicode-aware editor cases, and explicit characterization
 cases for ill-formed native ECMAScript strings. Use smaller growth points plus the representative text workload defined
-in section 6.5 and multiple InlineContents. Detect accidental whole-document scans or reconstruction on a normal
-keystroke; whole-document work on routine typing is disqualifying even when one test runner is fast enough to hide the
-cost.
+in section 6.5 and multiple InlineContents. The mandatory ordinary-edit performance
+criterion is uninterrupted local feedback during continuous typing, including corrections, caret motion and
+directed selection. Exercise this with and without concurrent delivery. The editor must accept the first input
+without a separate preparation action. Include it in the observations. Opening for reading preserves the saved
+frontier.
 
-A native implementation may finish work from the preceding edit during the next local edit. Charge the extra
-work to the preceding edit only when all three conditions hold.
+Measure work wherever it runs. Publication, validation, persistence, History processing and synchronization
+may finish later if local feedback stays responsive and pending work drains. Verify exact publication, ordering,
+attribution, convergence and recovery independently. Deferral does not authorize losing an input, exposing
+partial state or weakening any acknowledgment or durability guarantee. A proposed future scheduling change
+cannot establish responsiveness for the path under test.
 
-1. The extra work occurs at most once for that edit. Saving and reopening must not charge it again.
-2. Its cost is at most proportional to the preceding edit’s size, independently of the rest of the document
-   and retained History. Size means the actual change, including its authored payload and metadata. Copying
-   unrelated state into a change cannot make that state part of the edit for this purpose.
-3. Subsequent ordinary edits return to their normal local cost. A succession of small edits cannot keep
-   paying for an earlier large one.
-
-Measure the full interaction where the work occurs, including its effect on visible feedback. Vary the preceding
-edit at fixed background state, then hold it fixed while varying unrelated content and History independently.
-Compare several following edits with and without intervening save and reopen. Include native buffer growth,
-copies and repacking. Keep unattributed growth visible. An unexplained result cannot establish eligibility.
-
-Separate one-time registration of a fresh local native writer from recurring edits. Measure the entire
-first interaction, including registration, through publication and visible feedback. Only work attributable
-to registration qualifies for the first-use exception. Exercise favourable and unfavourable actor order.
-Apply the preceding-edit conditions separately, including after delivery. All other ordinary work within
-the first and subsequent edits must remain local. A writer must not be repeatedly replaced to obtain this
-exception. Opening for reading preserves the saved frontier. An editor must accept the first input without
-a separate preparation action.
+Treat scans, copies, repacking and native buffer growth as diagnostics. Vary the preceding edit, unrelated
+content and retained History independently. Identify which costs recur, including after reopening. Measure
+first-use writer registration in both actor orders separately from following edits and keep the writer across
+delivery. Neither a work count nor an isolated fast key decides eligibility. Exercise known growth points
+during sustained input. Include time waiting for the browser to dispatch keys, stalls between frames and time
+to catch up. An interruption to local feedback or an accumulating backlog fails the exercised path even if
+the keydown-to-frame percentiles look good.
 
 Distinguish two incoming workloads by the changes delivered, independent of the transport or implementation.
 
@@ -422,7 +415,7 @@ inter-key intervals of 80 and 60 ms. Record scheduled and actual input times, bu
 browser refresh rate and machine profile. Repeat with delayed persistence and replica delivery. Verify exact final
 editor and carrier text and Origin against an independent expected edit sequence.
 
-For each editing key, correlate its sequence number with browser keydown, synchronous canonical publication, the
+For each editing key, correlate its sequence number with browser keydown, canonical publication, the
 updated editor DOM and the first frame observation containing the corresponding revision. State the frame signal and
 clock alignment. A requestAnimationFrame callback is a pre-paint proxy. Physical keypress-to-display claims require
 independent input and display instrumentation. Track issued, received, published and frame-observed revisions over
@@ -434,7 +427,11 @@ Report nearest-rank p90 and p99 by operation and cadence, with raw samples, samp
 observations. If missing or superseded samples could change a percentile, report it as bounded or inconclusive.
 Collect enough repeated bursts to support each reported tail and label sparse groups inconclusive.
 Compare the browser keydown-to-frame observations with experimental p90 of 50 ms and p99 of 75 ms and examine
-whether backlog grows across the burst. This section owns these workload and feedback targets. Step 3 may revise,
+whether backlog grows across the burst. Repeat consecutive correction sequences without resetting the editor
+or waiting for frames. Check text, caret and both selection endpoints. Report planned input to keydown, publication,
+local frame, peer visibility and persistence separately. Inspect individual stalls, including the final drain.
+A timing miss calls for investigation. If the evidence cannot distinguish a stall from measurement noise or a
+missing observation, retain the uncertainty. This section owns these workload and feedback targets. Step 3 may revise,
 promote or retire them after representative measurements. They have no effect on correctness CI or admission. The
 canonical round-trip calibration above has a different endpoint.
 

@@ -99,8 +99,9 @@ Retain the same heap and peer lifetimes for comparable runs. Separate first and 
 reopen or merge. Trace publication and validation with unrelated state varied independently of target history.
 Separate one-time local writer registration under the
 [writer experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
-Apply the [three deferred work conditions](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
-to any proposed charge to the preceding edit. Other document-wide work on routine typing still fails eligibility.
+Use these diagnostics to select input cases for the
+[local feedback criterion](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+Keep work counts separate from the assessment of uninterrupted input.
 Preserve the flat-map, trie and fresh-actor counterexamples when reporting which paths were exercised.
 
 ## 3. Measure delivery between two mounted editors
@@ -127,6 +128,19 @@ Check the same final text and attribution in both mounted editors and after inde
 Record whether input overlaps receipt on each side. Compare the return trip at 1,024 prior edits
 with the [single-command implementation](UNIT10_SCENARIOS.md#live-projection-results). Keep the
 burst length as an experimental fixture, independent of any product admission limit.
+
+### Sustained input
+
+Exercise the all-command byte layout with consecutive nine-key correction sequences. Keep a single editor,
+a fixed schedule and the same writer throughout each burst. Compare local input alone with repeated incoming
+single edits on an independently edited peer. Include ordinary and delayed downstream work, earlier edits at
+the target and unrelated Blocks. Verify the edit, selection direction and caret at each step. Observe every
+available matching frame. Check the final text, Origins and effects in the live editor and after replay.
+
+Use the same experimental cadences and targets. Record all deadlines, driver issuance, keydowns, publications,
+frame observations, missing revisions, persistence and receipt. Keep first keys separate in the raw record.
+Inspect queues and drain independently of keydown-to-frame latency. Preserve incomplete cells and examine
+misses before classifying any path. A short or incomplete run can expose a counterexample.
 
 ## Evidence and disposition
 

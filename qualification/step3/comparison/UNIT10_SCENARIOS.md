@@ -9,6 +9,14 @@ The [continuation results](#resuming-a-deferred-pair) follow the
 [live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
 [earlier trie measurements](#checkpoint-and-native-work-follow-up).
 
+## Continuous input
+
+The [sustained workload](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input) pairs scenario 6 work diagnostics
+with scenario 7 local feedback. Judge uninterrupted input under
+[verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+The reports below retain their original criteria and outcomes. An earlier cost failure alone does not
+resolve the current feedback question.
+
 ## Native byte qualification
 
 The [oversized record experiment](evidence/immutable-runs/guarded/root-bytes/README.md) keeps a single

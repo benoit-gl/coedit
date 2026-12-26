@@ -11,8 +11,11 @@ Merge unit 10 remains incomplete.
 The [ordinary-edit result](ORDINARY_EDIT_RESULT.md) remains a failure for both current unrestricted representations.
 The [unit 9 browser record](BROWSER_REFERENCE_RESULTS.md) adds observations without changing that disposition.
 
-The required outcome is an exercised production-compatible ordinary-edit path. The
-[verification plan, section 6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification) disqualifies
+This assessment used the earlier work criterion. The
+[current criterion](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification) requires uninterrupted
+local feedback during continuous input. The account below retains the reasoning at the time.
+
+The required outcome was an exercised production-compatible ordinary-edit path. The earlier plan disqualified
 whole-document work on routine typing even when measured latency is small. A limitation, a cache-only improvement,
 an unmeasured proposed design, or a favorable timing does not pass that requirement.
 

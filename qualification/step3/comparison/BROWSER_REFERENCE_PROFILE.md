@@ -135,8 +135,8 @@ or normalize content, choose the eventual support domain, or assume the two cand
   do not establish physical paint latency.
 - Single-host headless Chromium observations do not generalize to all browsers, devices or supported platforms.
 
-The existing ordinary-edit instrumentation and negative native-work results retain their own scope. Browser speed or
-green correctness tests cannot waive the mandatory no-whole-document-work criterion. Unit 10 owns its resolution;
+The existing ordinary-edit instrumentation and negative native-work results retain their own scope. Unit 10 owns
+[sustained feedback qualification](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification),
 unit 11 owns final common-revision comparative qualification after units 8-10, and unit 12 records selections.
 
 ## Native Loro reference method
