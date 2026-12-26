@@ -1,6 +1,7 @@
 // Run each lifecycle at the original old-space setting in a fresh process. A
 // bounded full-replay control remains available before checkpoint equivalence.
 import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
+import { ordinaryAssessment } from "./step3-unit10-ordinary-assessment.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -327,99 +328,73 @@ try {
   }
   const rewrites = edits.filter((row) => row.nativeEntries?.[749]);
   const registrations = edits.filter((row) => row.nativeEntries?.[119]);
-  const unexpected =
-    registrations.some((row) => row.phase !== "first-after-reopen") ||
-    rewrites.some(
-      (row) =>
-        row.registration !== "lower" ||
-        row.phase !== "first-after-reopen" ||
-        !row.nativeEntries[119] ||
-        !row.nativeEntries[749].stack[1]?.name.endsWith("::insert_actor"),
-    );
-  if (tracing) {
-    for (const registration of ["lower", "generated"]) {
-      const first = registrations.filter(
-        (r) =>
-          r.registration === registration && r.phase === "first-after-reopen",
-      );
-      assert.equal(first.length, 6, "missing first-use registration control");
-    }
-    assert.equal(
-      rewrites.filter(
-        (r) => r.registration === "lower" && r.phase === "first-after-reopen",
-      ).length,
-      6,
-      "missing lower-sorting rewrite control",
-    );
-  }
-  // Registration is a separately measured exception only on a fresh writer.
-  // Selected native entry probes cannot certify absence of other sweeps.
-  const status = sweeps.length || unexpected ? "fail" : "blocked";
-  emit(
-    6,
-    status,
-    unexpected
-      ? "Unexpected registration or actor rewrite outside the lower-sorting first-use control."
-      : sweeps.length
-        ? "An ordinary edit enumerated or copied unrelated fixture state."
-        : tracing
-          ? "First-use registration isolated. Other native work and ordinary inbound feedback still require qualification."
-          : gated
-            ? "Attributing native work requires the pinned WASM trace."
-            : "Locality requires a qualified checkpoint writer and native traces.",
-    {
-      run,
-      dimensions: {
-        "unrelated-state": [0, 4, 16],
-        "target-history": [0, 4, 16],
-      },
-      selectedChecks: sweeps.length ? "fail" : "pass",
-      firstUseRegistrations: registrations.length,
-      ordinaryInbound: inbound.map(
-        ({ dimension, size, registration, counters, route }) => ({
-          route,
-          nativeForks: counters.backend.fork ?? 0,
-          materializations: counters.backend.materialize ?? 0,
-          indexVisits: counters.indexVisits,
-          dimension,
-          size,
-          registration,
-          validationInputRecords: counters.validationInputRecords,
-          fullSnapshots: counters.fullSnapshots,
-          enumeratedUnrelatedIds: counters.enumeratedUnrelatedIds,
-        }),
-      ),
-      actorRewriteIntervals: rewrites.map(
-        ({ dimension, size, phase, registration }) => ({
-          registration,
-          dimension,
-          size,
-          phase,
-        }),
-      ),
-      requiredForLocality:
-        "Check recurring local work and receipt-to-frame feedback as unrelated state grows.",
-      verifiedFixtures,
-      editIntervals: edits.length,
-      editPublications: edits.reduce(
-        (n, r) => n + r.counters.nativePublications,
-        0,
-      ),
-      sweepIntervals: sweeps.map(
-        ({ dimension, size, phase, registration }) => ({
-          registration,
-          dimension,
-          size,
-          phase,
-        }),
-      ),
-      scope:
-        "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. " +
-        (tracing
-          ? "Selected WASM function entries only. No allocation or instruction counts."
-          : "Internal WASM instructions and allocations are unmeasured."),
+  const assessment = ordinaryAssessment({
+    tracing,
+    registrations,
+    rewrites,
+    sweeps,
+  });
+  emit(6, assessment.status, assessment.detail, {
+    run,
+    dimensions: {
+      "unrelated-state": [0, 4, 16],
+      "target-history": [0, 4, 16],
     },
-  );
+    selectedChecks: assessment.selectedChecks,
+    registrationPattern: assessment.registrationPattern,
+    firstUseRegistrations: registrations.filter(
+      (r) => r.phase === "first-after-reopen",
+    ).length,
+    registrationIntervals: registrations.map(
+      ({ dimension, size, phase, registration }) => ({
+        registration,
+        dimension,
+        size,
+        phase,
+      }),
+    ),
+    ordinaryInbound: inbound.map(
+      ({ dimension, size, registration, counters, route }) => ({
+        route,
+        nativeForks: counters.backend.fork ?? 0,
+        materializations: counters.backend.materialize ?? 0,
+        indexVisits: counters.indexVisits,
+        dimension,
+        size,
+        registration,
+        validationInputRecords: counters.validationInputRecords,
+        fullSnapshots: counters.fullSnapshots,
+        enumeratedUnrelatedIds: counters.enumeratedUnrelatedIds,
+      }),
+    ),
+    actorRewriteIntervals: rewrites.map(
+      ({ dimension, size, phase, registration }) => ({
+        registration,
+        dimension,
+        size,
+        phase,
+      }),
+    ),
+    requiredForFeedback:
+      "Assess continuous input, including dispatch, frames, queued work and drain with and without peer edits.",
+    verifiedFixtures,
+    editIntervals: edits.length,
+    editPublications: edits.reduce(
+      (n, r) => n + r.counters.nativePublications,
+      0,
+    ),
+    sweepIntervals: sweeps.map(({ dimension, size, phase, registration }) => ({
+      registration,
+      dimension,
+      size,
+      phase,
+    })),
+    scope:
+      "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. " +
+      (tracing
+        ? "Selected WASM function entries only. No allocation or instruction counts."
+        : "Internal WASM instructions and allocations are unmeasured."),
+  });
 } catch (error) {
   emit(6, "fail", error.message, {});
 }
