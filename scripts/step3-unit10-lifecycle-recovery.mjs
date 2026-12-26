@@ -23,13 +23,17 @@ export function qualificationCandidateSha256(manifest) {
 
 // Bind the writer and native implementation to the modules that authored the fixture.
 // Supply this factory to an adapter so it can use the identical Vite module instances.
-export function bindQualificationCandidate(seed, factory) {
+export function bindQualificationCandidate(
+  seed,
+  factory,
+  expectedLayout = "step3-immutable-runs-deferred-pair-v1",
+) {
   const native = Reflect.get(seed, "native");
   const protocol = Reflect.get(seed, "activation").protocol;
   const genesis = protocol.genesisRoot;
   const settings = Reflect.get(seed, "entries").get(JSON.stringify(genesis))
     .record[10][2];
-  assert.equal(native.layout, "step3-immutable-runs-deferred-pair-v1");
+  assert.equal(native.layout, expectedLayout);
   assert.equal(settings[0], "settings");
   assert.equal(settings[1], 3, "fixture lacks split-aware versioned genesis");
   return {

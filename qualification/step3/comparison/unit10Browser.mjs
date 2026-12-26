@@ -19,11 +19,16 @@ const origin = (id) => ({ id, kind: "human" });
 const context = (actorId, effectId) => ({ actorId, effectId });
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ordering = { compare, comparePrimary: compare };
-const factory = (openActor) =>
+const factory = (openActor, nativeRecordBytes = false) =>
   createAutomergeImmutableRunCarrierFactory(
     { encode: (x) => x, decode: (x) => x },
     ordering,
-    { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
+    {
+      purePositionDecoder: true,
+      paragraphRoutingVersion: 3,
+      nativeRecordBytes,
+      openActor,
+    },
   );
 const now = () => performance.now();
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));

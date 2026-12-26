@@ -10,7 +10,9 @@ import {
   recoveryAt,
 } from "./step3-unit10-lifecycle-recovery.mjs";
 
-const [out, adapterFile, mode] = process.argv.slice(2);
+const [out, adapterFile, mode, variant] = process.argv.slice(2);
+if (variant && variant !== "--native-bytes") throw Error("Unknown layout");
+const nativeRecordBytes = variant === "--native-bytes";
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
 const memory =
@@ -22,6 +24,7 @@ if (memory) {
     await import("./step3-native-publication-worker.mjs");
   emit({
     kind: "memory-binding",
+    nativeRecordBytes,
     ...memory.profile,
     manifest: sourceIdentity(),
   });
@@ -165,10 +168,11 @@ try {
   const factory = (openActor) =>
     make(codec, order, {
       openActor,
+      nativeRecordBytes,
       purePositionDecoder: true,
       paragraphRoutingVersion: 3,
     });
-  const { decodeChangeMessageV1 } = await at(
+  const { decodeStoredPacksV1, ROOT_BYTES_LAYOUT_V1 } = await at(
     "immutableRuns/changeMessageRecords",
   );
   const lower = "00".repeat(16);
@@ -233,7 +237,13 @@ try {
     for (const { size, registration } of cases) {
       const coord = { dimension, size, registration };
       const seed = factory().create(root);
-      const binding = recovery && bindQualificationCandidate(seed, factory);
+      const binding =
+        recovery &&
+        bindQualificationCandidate(
+          seed,
+          factory,
+          nativeRecordBytes ? ROOT_BYTES_LAYOUT_V1 : undefined,
+        );
       const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
       const text = dimension === "target-length" ? "ab".repeat(size / 2) : "ab";
       seed.applyChange({
@@ -500,9 +510,10 @@ try {
         for (const bytes of A.getAllChanges(live.native.document)) {
           const change = A.decodeChange(bytes);
           if (change.actor !== opened) continue;
-          const entries = decodeChangeMessageV1(change.message).flatMap(
-            (p) => p.entries,
-          );
+          const entries = decodeStoredPacksV1(
+            change,
+            live.native.layout,
+          ).flatMap((p) => p.entries);
           const phase = entries.find((e) => e.record[3] === "manifest")
             .record[7][1];
           const joins = entries.filter((e) => e.record[3] === "join").length;

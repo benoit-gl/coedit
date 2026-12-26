@@ -1,6 +1,7 @@
 // Untimed work through the guarded editor. Preload step3-unit10-memory.mjs
 // before the static Automerge import in a dedicated Node process.
 import assert from "node:assert/strict";
+import { parseArgs } from "node:util";
 import { Buffer } from "node:buffer";
 import { cpus, release, totalmem } from "node:os";
 import * as A from "@automerge/automerge";
@@ -17,24 +18,38 @@ import {
   seed,
 } from "../qualification/step3/comparison/unit10DeferredSeed.mjs";
 
-const cases = [
-  ...[100, 10000, 100000].map((targetUnits) => ({
-    targetUnits,
-    otherUnits: 0,
-    history: 0,
-  })),
-  ...[1, 10000, 100000].map((otherUnits) => ({
-    targetUnits: 100,
-    otherUnits,
-    history: 0,
-  })),
-  ...[32, 128, 256].map((history) => ({
-    targetUnits: 100,
-    otherUnits: 1,
-    history,
-  })),
-];
-const routes = ["live", "once", "reopen", "fresh"];
+const { values } = parseArgs({
+  options: {
+    "native-bytes": { type: "boolean", default: false },
+    "history-sweep": { type: "boolean", default: false },
+  },
+});
+const nativeRecordBytes = values["native-bytes"];
+const sweep = values["history-sweep"];
+const cases = sweep
+  ? [0, 4, 8, 16, 24, 32, 64, 128, 256, 512].map((history) => ({
+      targetUnits: 100,
+      otherUnits: 1,
+      history,
+    }))
+  : [
+      ...[100, 10000, 100000].map((targetUnits) => ({
+        targetUnits,
+        otherUnits: 0,
+        history: 0,
+      })),
+      ...[1, 10000, 100000].map((otherUnits) => ({
+        targetUnits: 100,
+        otherUnits,
+        history: 0,
+      })),
+      ...[32, 128, 256].map((history) => ({
+        targetUnits: 100,
+        otherUnits: 1,
+        history,
+      })),
+    ];
+const routes = sweep ? ["reopen"] : ["live", "once", "reopen", "fresh"];
 const shortLength = 6;
 const extendedLength = 150;
 const fixtures = cases.flatMap((shape) =>
@@ -42,6 +57,7 @@ const fixtures = cases.flatMap((shape) =>
 );
 for (const shape of cases) {
   if (
+    sweep ||
     shape.history ||
     shape.targetUnits === 10000 ||
     shape.otherUnits === 10000
@@ -145,14 +161,32 @@ function measure(carrier, editor, index, register) {
   };
 }
 
-function trial(factory, Editor, shape, route, count) {
+// Reconstruct each authored payload once, after the last measured key.
+// Count the tag separately. Otherwise a byte-valued command would look
+// like a 21-byte edit and the sampler could no longer see its actual data.
+function inspectRecords(changes, layout, codec) {
+  return changes.map((change) => {
+    const packs = codec.decodeStoredPacksV1(change, layout);
+    const payload = Buffer.from(codec.encodeChangeMessageV1(packs));
+    const scalar = change.message === codec.ROOT_BYTES_TAG_V1;
+    assert.equal(scalar, nativeRecordBytes && payload.length > 8192);
+    return { payload, scalarBytes: scalar ? payload.length : 0 };
+  });
+}
+
+function trial(factory, Editor, shape, route, count, codec) {
   // Each route has an independent lineage. No fork reuses another writer’s
   // sequence numbers. Reopen only from the most recent successful save.
   let carrier = seed(factory, shape);
   const writer = A.getActorId(doc(carrier));
   const initial = A.stats(doc(carrier)).numChanges;
   const layout = carrier.native.layout;
-  assert.equal(layout, "step3-immutable-runs-deferred-pair-v1");
+  assert.equal(
+    layout,
+    nativeRecordBytes
+      ? codec.ROOT_BYTES_LAYOUT_V1
+      : "step3-immutable-runs-deferred-pair-v1",
+  );
   const rows = [];
   let editor;
   for (let i = 0; i < count; i++) {
@@ -175,6 +209,7 @@ function trial(factory, Editor, shape, route, count) {
   // Inspect the messages only after the last key, outside every measured interval.
   const changes = A.getAllChanges(doc(carrier)).map((c) => A.decodeChange(c));
   assert.equal(initial, 2 + shape.history + Number(Boolean(shape.otherUnits)));
+  const records = inspectRecords(changes, layout, codec);
   for (const [i, row] of rows.entries()) {
     const previous = changes[initial + i - 1],
       current = changes[initial + i];
@@ -183,15 +218,14 @@ function trial(factory, Editor, shape, route, count) {
     assert.deepEqual(current.deps, [previous.hash]);
     row.previousBytes = Buffer.byteLength(previous.message);
     row.messageBytes = Buffer.byteLength(current.message);
-    // Attribute a sample only when it occurs in exactly one retained
-    // change message. Unknown and ambiguous matches stay visible.
+    row.previousScalarBytes = records[initial + i - 1].scalarBytes;
+    row.scalarBytes = records[initial + i].scalarBytes;
+    // Attribute only unique samples, retaining unknown and ambiguous ones.
     row.sampleMatches = Object.values(row.samples).map((hex) => {
       const sample = Buffer.from(hex, "hex");
-      const matches = changes
+      const matches = records
         .slice(0, initial + i + 1)
-        .flatMap(({ message }, j) =>
-          Buffer.from(message ?? "").includes(sample) ? [j] : [],
-        );
+        .flatMap(({ payload }, j) => (payload.includes(sample) ? [j] : []));
       if (matches.length !== 1) return matches.length ? "ambiguous" : "unknown";
       const [j] = matches;
       if (j === initial - 1) return "target";
@@ -203,7 +237,16 @@ function trial(factory, Editor, shape, route, count) {
   const cold = factory().load(carrier.encode());
   assert.deepEqual(cold.native.heads(), carrier.native.heads());
   verify(cold, shape, rows);
-  emit({ kind: "verified", ...shape, route, layout, rows });
+  emit({
+    kind: "verified",
+    ...shape,
+    route,
+    layout,
+    seedRecords: records
+      .slice(0, initial)
+      .map(({ payload, scalarBytes }) => [payload.length, scalarBytes]),
+    rows,
+  });
 }
 
 try {
@@ -213,15 +256,23 @@ try {
   const { QualificationIncrementalEditor: Editor } = await load(
     "editor/incrementalEditor",
   );
+  const codec = await load("immutableRuns/changeMessageRecords");
   const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const factory = (openActor) =>
     make(
       { encode: (x) => x, decode: (x) => x },
       { compare, comparePrimary: compare },
-      { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
+      {
+        purePositionDecoder: true,
+        paragraphRoutingVersion: 3,
+        nativeRecordBytes,
+        openActor,
+      },
     );
   emit({
     kind: "profile",
+    nativeRecordBytes,
+    sweep,
     ...probe.profile,
     cpu: cpus()[0].model,
     ramBytes: totalmem(),
@@ -231,7 +282,7 @@ try {
     fixtures,
   });
   for (const { shape, route, count } of fixtures)
-    trial(factory, Editor, shape, route, count);
+    trial(factory, Editor, shape, route, count, codec);
   emit({ kind: "complete", fixtures: fixtures.length });
 } finally {
   await server.close();

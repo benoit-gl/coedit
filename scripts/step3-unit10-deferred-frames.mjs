@@ -2,12 +2,19 @@
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { cpus, release } from "node:os";
+import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { sourceIdentity } from "./step3-native-publication-worker.mjs";
 
 // Uninstrumented companion to the isolated deferred work trace.
 const emit = (row) => console.log(JSON.stringify(row));
-const repetitions = Number(process.argv[2] ?? 10);
+const { values, positionals } = parseArgs({
+  options: { "native-bytes": { type: "boolean", default: false } },
+  allowPositionals: true,
+});
+if (positionals.length > 1) throw Error("Expected one repetition count");
+const nativeRecordBytes = values["native-bytes"];
+const repetitions = Number(positionals[0] ?? 10);
 if (!Number.isSafeInteger(repetitions) || repetitions < 1)
   throw Error("Expected a positive repetition count");
 const dir = "qualification/step3/";
@@ -37,6 +44,7 @@ try {
   browser = await chromium.launch();
   emit({
     kind: "source",
+    nativeRecordBytes,
     browser: browser.version(),
     node: process.version,
     os: release(),
@@ -61,9 +69,19 @@ try {
         window.framesProbe = await import("./unit10DeferredFrames.mjs");
       });
       for (let i = 0; i <= repetitions; i++) {
-        const run = { shape, route, iteration: i, warmup: i === 0 };
-        await page.evaluate(({ shape, route }) => {
-          window.currentTrial = window.framesProbe.trial(shape, route);
+        const run = {
+          shape,
+          route,
+          nativeRecordBytes,
+          iteration: i,
+          warmup: i === 0,
+        };
+        await page.evaluate(({ shape, route, nativeRecordBytes }) => {
+          window.currentTrial = window.framesProbe.trial(
+            shape,
+            route,
+            nativeRecordBytes,
+          );
         }, run);
         for (const key of "123456") {
           await page.evaluate((k) => window.currentTrial.prepare(k), key);

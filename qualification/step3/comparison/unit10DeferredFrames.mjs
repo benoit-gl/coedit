@@ -13,12 +13,15 @@ import { seed, target, other, origin } from "./unit10DeferredSeed.mjs";
 
 // Independent of the Node memory probe. One trusted key at a time so that
 // the next input cannot supersede the frame attributed to this publication.
-export function trial(shape, route) {
-  let carrier = seed(factory, shape);
+export function trial(shape, route, nativeRecordBytes) {
+  let carrier = seed(() => factory(undefined, nativeRecordBytes), shape);
   const writer = A.getActorId(carrier.native.document);
   const initial = A.stats(carrier.native.document).numChanges;
   check(
-    carrier.native.layout === "step3-immutable-runs-deferred-pair-v1",
+    carrier.native.layout ===
+      (nativeRecordBytes
+        ? "step3-immutable-runs-root-bytes-v1"
+        : "step3-immutable-runs-deferred-pair-v1"),
     "guarded layout",
   );
   const element = document.querySelector("#alice");
