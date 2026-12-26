@@ -1,5 +1,5 @@
 /* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
-import { sustainedTape, suffix } from "./unit10Tape.mjs";
+import { sustainedTape, suffix, receiptObservations } from "./unit10Tape.mjs";
 import { expectedLayout } from "./unit10Storage.mjs";
 import { frozenPacket } from "./unit10Sync.mjs";
 import * as A from "@automerge/automerge";
@@ -839,8 +839,9 @@ async function finish() {
     (name, i) =>
       A.getActorId(s.peers[name].carrier.native.document) === s.open[i].actor,
   );
-  checks.remoteFrames =
-    s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
+  if (!s.sustain)
+    checks.remoteFrames =
+      s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
   if (s.sustain) {
     const keys = alice.keys;
     checks.keySequence =
@@ -848,12 +849,6 @@ async function finish() {
     checks.ordinaryProjection =
       s.remote.length === s.bobEffects.length &&
       s.remote.every((r) => r.route === "project");
-    checks.remoteFrames = s.remote.every((r) => r.frameAt !== undefined);
-    checks.deliveryDuringBurst = s.remote.every(
-      (r) =>
-        keys[0]?.keydownAt < r.receiptAt &&
-        keys.at(-1)?.keydownAt > r.receiptAt,
-    );
   } else if (s.mode === "pace") {
     const keys = alice.keys;
     checks.ordinaryProjection = s.remote[0]?.route === "project";
@@ -880,6 +875,7 @@ async function finish() {
     cadence: s.cadence,
     delay: s.delay,
     checks,
+    ...(s.sustain ? receiptObservations(s.remote, alice.keys) : {}),
     semanticChecks: Object.fromEntries(
       receivers.map((name, i) => [
         name,

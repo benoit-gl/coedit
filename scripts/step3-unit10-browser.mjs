@@ -18,6 +18,8 @@ import {
   campaignStatus,
   growthProfile,
   inputQueue,
+  finishTrial,
+  collectTrial,
 } from "./step3-unit10-browser-grading.mjs";
 
 const { values } = parseArgs({
@@ -298,7 +300,7 @@ try {
       const cdp = await ctx.newCDPSession(page);
       for (const [index, run] of trials.entries()) {
         errors.length = 0;
-        let timing, record;
+        let record;
         try {
           const remoteKeys = await invokeFixture(page, "start", {
             ...config,
@@ -306,10 +308,10 @@ try {
           });
           for (const key of remoteKeys) await page.keyboard.press(key);
           const keys = await invokeFixture(page, "prepare");
-          timing = keys.length
+          const timing = keys.length
             ? await drive(page, cdp, keys, config.cadence)
             : null;
-          record = await invokeFixture(page, "finish");
+          record = await collectTrial(page, run, timing);
         } catch (error) {
           Object.assign(run, interruptedTrial(error, errors));
           if (index < trials.length - 1) {
@@ -324,16 +326,7 @@ try {
           record.status = "fail";
           record.errors.push(...errors);
         }
-        Object.assign(run, record);
-        if (timing) {
-          try {
-            Object.assign(run, timing, {
-              backlog: summarize(record, timing.driver),
-            });
-          } catch (error) {
-            runnerErrors.push(String(error));
-          }
-        }
+        finishTrial(run, record, summarize, runnerErrors);
       }
     } catch (error) {
       markUnfinished(trials, error);

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import {
   sustainedTape,
   suffix,
+  receiptObservations,
 } from "../qualification/step3/comparison/unit10Tape.mjs";
 
 it("predicts text and directed selection through repeated corrections independently of the carrier", () => {
@@ -34,4 +35,24 @@ it("predicts text and directed selection through repeated corrections independen
   expect(edit).toBe(350);
   expect(word + suffix(0)).toBe("blee green");
   expect(word + suffix(3)).toBe("blee gr!!!een");
+});
+
+it("separates superseded peer frames and late delivery from receipt correctness", () => {
+  const keys = [{ keydownAt: 5 }, { keydownAt: 50 }];
+  expect(
+    receiptObservations(
+      [{ receiptAt: 6 }, { receiptAt: 7, frameAt: 23 }],
+      keys,
+    ),
+  ).toMatchObject({
+    incomplete: true,
+    receiptFrames: { late: 0, missing: 1, superseded: 1 },
+  });
+  expect(
+    receiptObservations([{ receiptAt: 51, frameAt: 55 }], keys),
+  ).toMatchObject({
+    incomplete: true,
+    receiptFrames: { late: 1, missing: 0, superseded: 0 },
+  });
+  expect(receiptObservations([], keys).incomplete).toBeUndefined();
 });

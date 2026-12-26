@@ -6,6 +6,8 @@ import {
   campaignStatus,
   growthProfile,
   inputQueue,
+  finishTrial,
+  collectTrial,
 } from "./step3-unit10-browser-grading.mjs";
 
 const connectedPage = { evaluate: (fn, input) => fn(input) };
@@ -100,4 +102,33 @@ it("detects pending browser keydowns independently of dispatch backlog", () => {
   });
   expect(() => inputQueue(keys.slice(1), driver)).toThrow();
   expect(() => inputQueue([...keys].reverse(), driver)).toThrow();
+});
+
+it("retains issued input when finish or pairing fails", async () => {
+  const driver = [{ key: "x", scheduledAt: 10, issuedAt: 11 }];
+  const run = {};
+  const page = { evaluate: () => Promise.reject(Error("lost browser")) };
+  const error = await collectTrial(page, run, {
+    driver,
+    calibration: { offset: 2 },
+  }).catch((e) => e);
+  Object.assign(run, interruptedTrial(error));
+  expect(run).toMatchObject({
+    status: "blocked",
+    driver,
+    calibration: { offset: 2 },
+  });
+  const errors = [];
+  const result = { driver };
+  finishTrial(
+    result,
+    { status: "fail", keys: [] },
+    (row, tape) => inputQueue(row.keys, tape),
+    errors,
+  );
+  expect(result).toMatchObject({ status: "fail", incomplete: true, driver });
+  expect(errors[0]).toContain("Cannot pair");
+  const missed = { driver };
+  finishTrial(missed, { status: "pass", incomplete: true }, () => ({}), errors);
+  expect(missed).toMatchObject({ status: "blocked", driver });
 });
