@@ -238,6 +238,10 @@ Investigate remaining growth before attributing any work to the previous edit un
 Retain raw observations and keep long lifecycle and paced delivery claims specific to the tested
 layout. No production storage selection follows from this experiment.
 
+The [measurements](evidence/immutable-runs/guarded/command-bytes/README.md) separate payload copies
+from native change hash growth. The latter still depends on unrelated History at ordinary edit
+boundaries, including in continuous input. This layout remains experimental.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID

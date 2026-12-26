@@ -345,6 +345,9 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     [ordinary-edit criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Unit 10 remains open.
     The [native byte experiment](qualification/step3/comparison/evidence/immutable-runs/guarded/root-bytes/README.md)
     reduces copying after oversized commands. Reopening still causes repeated copies of older small edits.
+    [Native bytes for every command](qualification/step3/comparison/evidence/immutable-runs/guarded/command-bytes/README.md)
+    avoid those payload copies in the matched runs. A separate native copy still grows with retained
+    change count, even during live input.
     The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,

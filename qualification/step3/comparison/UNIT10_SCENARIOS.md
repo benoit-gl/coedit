@@ -15,6 +15,12 @@ The [oversized record experiment](evidence/immutable-runs/guarded/root-bytes/REA
 atomic command and a separate layout. The large-replacement case improves. Repeated copying of retained
 small messages after reopen still fails scenario 6. No unit 11 comparison follows from this result.
 
+The [all-command experiment](evidence/immutable-runs/guarded/command-bytes/README.md) also moves small
+commands to bytes. It clears the earlier payload counterexample in the matched runs. A separate
+allocation moves older change hashes at specific History lengths and on repeated fresh opens.
+The lifecycle runner leaves scenario 6 blocked for manual examination. The additional memory
+observations fail its ordinary-edit requirement.
+
 ## Guarded qualification
 
 The [integrated candidate](evidence/immutable-runs/guarded/REPORT.md) fails scenario 6.

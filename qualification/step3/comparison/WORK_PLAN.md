@@ -68,6 +68,9 @@ experiments and final qualification obligations remain open; failures and inconc
    after reopen. The [native byte experiment](evidence/immutable-runs/guarded/root-bytes/README.md)
    reduces copying after large replacements. Retain the separate small-message History counterexample,
    the incoming staging costs and the historical controls. Keep unit 11 gated on an exercised remedy.
+   The [all-command byte layout](evidence/immutable-runs/guarded/command-bytes/README.md) completes both
+   checkpoint lifecycles. Native buffer growth still moves older change hashes on ordinary edits.
+   Resolve this separately from the recurring cost of cloning on fresh open and staging peer delivery.
 4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
    raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
    changes, rebase and repeat affected evidence before integration.
