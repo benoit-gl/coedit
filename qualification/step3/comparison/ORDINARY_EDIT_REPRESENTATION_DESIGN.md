@@ -219,6 +219,25 @@ The [integrated results](evidence/immutable-runs/guarded/root-bytes/README.md) s
 moves after large replacements. Repeated copying of older small commands still fails the criterion.
 The separate native sensitivity control establishes no new Coedit storage contract.
 
+## Native bytes for every authored command
+
+Test the [native-only result](evidence/immutable-runs/guarded/root-bytes/README.md#isolate-the-source-of-the-remaining-cost)
+through Coedit. Create a separate qualification lineage, `step3-immutable-runs-command-bytes-v1`,
+with `nativeRecordBytes: "all"`. Use the same fixed tag and root scalar as the oversized variant for
+every authored command, including an edit carrying a deferred join. Keep the existing message format
+for genesis, Version capture and standalone joins. These operations carry no new user command.
+Require the saved layout's encoding when reading every change, including overwritten roots. Preserve
+the guarded and threshold controls without migration, extra writes or changes to Automerge.
+
+Compare the threshold and all-command layouts with the same small edits, unrelated History, large
+replacements and open routes. Check the actual scalar lengths separately from the tag. Include
+live and cold replay, exact Versions, checkpoint reuse, concurrent edits, failed delivery and
+mounted feedback. Exercise receipt of a single peer edit separately from local publication.
+Investigate remaining growth before attributing any work to the previous edit under
+[verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+Retain raw observations and keep long lifecycle and paced delivery claims specific to the tested
+layout. No production storage selection follows from this experiment.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID
