@@ -387,9 +387,12 @@ application/editor behavior. The qualification-only context proves atomicity and
 first-class History early. Those first seven units build and exercise the mandatory suites, but their development runs
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
 remaining browser/reference and eligibility work. Unit 11 may branch from the verified unit 10 tip during review.
-Target the unit 10 branch so the comparison
-can be reviewed separately. Integrate unit 10 first by fast-forward. If it changes, rebase unit 11 and repeat
-affected measurements and checks before integration. Unit 12 records Gate B after unit 11 lands.
+Target the unit 10 branch so the comparison can be reviewed separately. Preserve scoped commits on both
+branches with fast-forward updates. Integrate unit 10 first. The maintainer's planned fast-forward into
+`main` would require an exception to the [squash-only policy](docs/REPOSITORY_CONFIGURATION.md).
+This plan does not change repository settings or authorize bypassing branch protection. If the landed tip
+differs, replay only the unit 11 commits onto it and repeat affected measurements and checks before
+integration. Unit 12 records Gate B after unit 11 lands.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`

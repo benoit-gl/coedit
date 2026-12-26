@@ -21,7 +21,15 @@ In the [continuous input runs](evidence/immutable-runs/guarded/continuous-input/
 burst includes 350 edits and 100 movements or selections. Reusing the local manifest references improves
 repeated receipt. The editor still pauses through several deadlines on this host, including without a peer.
 Scenario 6 remains open. The integrated runner reports its selected diagnostics separately and leaves the
-decision to this assessment. A scenario 7 semantic pass alone cannot establish uninterrupted input.
+decision to this assessment. Sweeps and registration patterns remain visible even when the observations
+differ from the controls. Worker and semantic failures still fail their scenarios. A scenario 7 semantic
+pass alone cannot establish uninterrupted input.
+
+If the browser disconnects during input, retain the scheduled deadlines on the trial. Only attempted
+keys have issuance timestamps. Stop scheduling sends once a rejection is observed, preserve the error
+and treat the trial as incomplete. The [recorded runs](evidence/immutable-runs/guarded/continuous-input/README.md)
+predate this driver change and the separation of scenario 6 diagnostics. Reproduce their timings at
+the linked revisions.
 
 ## Native byte qualification
 
