@@ -1,4 +1,8 @@
 /* global window */
+import {
+  storageOptions,
+  selectStorage,
+} from "../qualification/step3/comparison/unit10Storage.mjs";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { cpus, release } from "node:os";
@@ -9,11 +13,11 @@ import { sourceIdentity } from "./step3-native-publication-worker.mjs";
 // Uninstrumented companion to the isolated deferred work trace.
 const emit = (row) => console.log(JSON.stringify(row));
 const { values, positionals } = parseArgs({
-  options: { "native-bytes": { type: "boolean", default: false } },
+  options: storageOptions,
   allowPositionals: true,
 });
 if (positionals.length > 1) throw Error("Expected one repetition count");
-const nativeRecordBytes = values["native-bytes"];
+const nativeRecordBytes = selectStorage(values);
 const repetitions = Number(positionals[0] ?? 10);
 if (!Number.isSafeInteger(repetitions) || repetitions < 1)
   throw Error("Expected a positive repetition count");

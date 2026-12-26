@@ -1,4 +1,5 @@
 /* global document */
+import { expectedLayout } from "./unit10Storage.mjs";
 import * as A from "@automerge/automerge";
 import { mountIncrementalProseMirrorEditor } from "../editor/incrementalProsemirror.ts";
 import {
@@ -18,10 +19,7 @@ export function trial(shape, route, nativeRecordBytes) {
   const writer = A.getActorId(carrier.native.document);
   const initial = A.stats(carrier.native.document).numChanges;
   check(
-    carrier.native.layout ===
-      (nativeRecordBytes
-        ? "step3-immutable-runs-root-bytes-v1"
-        : "step3-immutable-runs-deferred-pair-v1"),
+    carrier.native.layout === expectedLayout(nativeRecordBytes),
     "guarded layout",
   );
   const element = document.querySelector("#alice");
@@ -42,6 +40,10 @@ export function trial(shape, route, nativeRecordBytes) {
     const prior = A.getActorId(carrier.native.document);
     const start = now();
     carrier = factory(route === "fresh" ? undefined : writer).load(bytes);
+    check(
+      carrier.native.layout === expectedLayout(nativeRecordBytes),
+      "loaded layout",
+    );
     check(equal(heads, carrier.native.heads()), "saved heads");
     check(
       (prior !== A.getActorId(carrier.native.document)) === (route === "fresh"),

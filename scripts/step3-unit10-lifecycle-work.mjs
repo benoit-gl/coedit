@@ -1,5 +1,11 @@
 // Untimed observations through the real setting 3 writer, editor and native sync paths.
+import {
+  storageOptions,
+  selectStorage,
+  expectedLayout,
+} from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
+import { parseArgs } from "node:util";
 import { appendFileSync } from "node:fs";
 import * as A from "@automerge/automerge";
 import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
@@ -10,9 +16,20 @@ import {
   recoveryAt,
 } from "./step3-unit10-lifecycle-recovery.mjs";
 
-const [out, adapterFile, mode, variant] = process.argv.slice(2);
-if (variant && variant !== "--native-bytes") throw Error("Unknown layout");
-const nativeRecordBytes = variant === "--native-bytes";
+const [out, adapterFile, mode, ...args] = process.argv.slice(2);
+if (
+  mode &&
+  ![
+    "--memory",
+    "--native-trace",
+    "--paired-batch-trace",
+    "--batch-trace",
+  ].includes(mode)
+)
+  throw Error("Unknown work probe mode");
+const nativeRecordBytes = selectStorage(
+  parseArgs({ args, options: storageOptions }).values,
+);
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
 const memory =
@@ -172,7 +189,7 @@ try {
       purePositionDecoder: true,
       paragraphRoutingVersion: 3,
     });
-  const { decodeStoredPacksV1, ROOT_BYTES_LAYOUT_V1 } = await at(
+  const { decodeStoredPacksV1 } = await at(
     "immutableRuns/changeMessageRecords",
   );
   const lower = "00".repeat(16);
@@ -242,7 +259,7 @@ try {
         bindQualificationCandidate(
           seed,
           factory,
-          nativeRecordBytes ? ROOT_BYTES_LAYOUT_V1 : undefined,
+          expectedLayout(nativeRecordBytes),
         );
       const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
       const text = dimension === "target-length" ? "ab".repeat(size / 2) : "ab";

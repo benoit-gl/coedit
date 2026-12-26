@@ -1,4 +1,8 @@
 /* global window */
+import {
+  storageOptions,
+  selectStorage,
+} from "../qualification/step3/comparison/unit10Storage.mjs";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { cpus, release } from "node:os";
@@ -18,6 +22,7 @@ import {
 
 const { values } = parseArgs({
   options: {
+    ...storageOptions,
     history: { type: "string" },
     blocks: { type: "string" },
     batch: { type: "boolean", default: false },
@@ -25,6 +30,7 @@ const { values } = parseArgs({
   },
 });
 const growth = growthProfile(values);
+const nativeRecordBytes = selectStorage(values);
 const repetitions = Number(values.repetitions);
 if (!Number.isSafeInteger(repetitions) || repetitions < 1)
   throw Error("--repetitions expects a positive integer");
@@ -181,7 +187,8 @@ const schedule = [
       growth,
     })),
   ),
-].map((config) => {
+].map((fixture) => {
+  const config = { ...fixture, nativeRecordBytes };
   const iterations =
     config.mode === "pace"
       ? Array.from({ length: repetitions + 1 }, (_, i) => i)

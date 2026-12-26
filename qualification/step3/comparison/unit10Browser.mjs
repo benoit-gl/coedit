@@ -1,4 +1,5 @@
 /* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
+import { expectedLayout } from "./unit10Storage.mjs";
 import { frozenPacket } from "./unit10Sync.mjs";
 import * as A from "@automerge/automerge";
 import { TextSelection } from "prosemirror-state";
@@ -70,8 +71,8 @@ function unrelatedScope(i) {
   return { blockId: id(100 + 2 * i), inlineContentId: id(101 + 2 * i) };
 }
 
-function makeBase(mode, growth) {
-  const seed = factory().create(root);
+function makeBase(mode, growth, nativeRecordBytes) {
+  const seed = factory(undefined, nativeRecordBytes).create(root);
   seed.applyChange({
     context: context("alice", "seed"),
     inlineContents: [left],
@@ -504,6 +505,7 @@ function observe(s, isFrame) {
 let session;
 async function start({
   mode,
+  nativeRecordBytes = false,
   batch = false,
   cadence = 0,
   delayed = false,
@@ -514,7 +516,7 @@ async function start({
     cadence,
     delay: { persist: delayed ? 120 : 0, delivery: delayed ? 220 : 0 },
     growth,
-    base: makeBase(mode, growth),
+    base: makeBase(mode, growth, nativeRecordBytes),
     peers: {},
     errors: [],
     watch: [],
@@ -528,7 +530,13 @@ async function start({
   if (mode === "pace") s.db = await openKeyStore();
   const texts = mode === "join" ? ["blue ", "green"] : ["blue green"];
   for (let i = 0; i < growth.blocks; i++) texts.push("u");
-  for (const name of names) await openPeer(s, name, texts);
+  for (const name of names) {
+    await openPeer(s, name, texts);
+    check(
+      s.peers[name].carrier.native.layout === expectedLayout(nativeRecordBytes),
+      "loaded peer layout",
+    );
+  }
   const observer = new MutationObserver(() => observe(s, false));
   observer.observe(document.body, {
     childList: true,

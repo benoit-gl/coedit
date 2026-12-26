@@ -1,5 +1,10 @@
 // Untimed work through the guarded editor. Preload step3-unit10-memory.mjs
 // before the static Automerge import in a dedicated Node process.
+import {
+  storageOptions,
+  selectStorage,
+  expectedLayout,
+} from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
 import { Buffer } from "node:buffer";
@@ -20,11 +25,11 @@ import {
 
 const { values } = parseArgs({
   options: {
-    "native-bytes": { type: "boolean", default: false },
+    ...storageOptions,
     "history-sweep": { type: "boolean", default: false },
   },
 });
-const nativeRecordBytes = values["native-bytes"];
+const nativeRecordBytes = selectStorage(values);
 const sweep = values["history-sweep"];
 const cases = sweep
   ? [0, 4, 8, 16, 24, 32, 64, 128, 256, 512].map((history) => ({
@@ -165,11 +170,18 @@ function measure(carrier, editor, index, register) {
 // Count the tag separately. Otherwise a byte-valued command would look
 // like a 21-byte edit and the sampler could no longer see its actual data.
 function inspectRecords(changes, layout, codec) {
-  return changes.map((change) => {
+  return changes.map((change, i) => {
     const packs = codec.decodeStoredPacksV1(change, layout);
     const payload = Buffer.from(codec.encodeChangeMessageV1(packs));
     const scalar = change.message === codec.ROOT_BYTES_TAG_V1;
-    assert.equal(scalar, nativeRecordBytes && payload.length > 8192);
+    // Only the first change is genesis. Every subsequent change in this
+    // fixture authors exactly one command, including the background edits.
+    assert.equal(
+      scalar,
+      i > 0 &&
+        (nativeRecordBytes === "all" ||
+          (nativeRecordBytes && payload.length > 8192)),
+    );
     return { payload, scalarBytes: scalar ? payload.length : 0 };
   });
 }
@@ -181,12 +193,7 @@ function trial(factory, Editor, shape, route, count, codec) {
   const writer = A.getActorId(doc(carrier));
   const initial = A.stats(doc(carrier)).numChanges;
   const layout = carrier.native.layout;
-  assert.equal(
-    layout,
-    nativeRecordBytes
-      ? codec.ROOT_BYTES_LAYOUT_V1
-      : "step3-immutable-runs-deferred-pair-v1",
-  );
+  assert.equal(layout, expectedLayout(nativeRecordBytes));
   const rows = [];
   let editor;
   for (let i = 0; i < count; i++) {
@@ -200,6 +207,7 @@ function trial(factory, Editor, shape, route, count, codec) {
         carrier.encode(),
       );
       assert.deepEqual(carrier.native.heads(), heads);
+      assert.equal(carrier.native.layout, layout);
     }
     if (!editor || reopen) editor = new Editor(carrier, target);
     rows.push(measure(carrier, editor, i, route === "fresh"));
