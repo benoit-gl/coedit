@@ -1,5 +1,6 @@
 // Run each lifecycle at the original old-space setting in a fresh process. A
 // bounded full-replay control remains available before checkpoint equivalence.
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -22,6 +23,7 @@ import {
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
+    "all-bytes": { type: "boolean" },
     prerequisites: { type: "string" },
     adapter: { type: "string" },
     h500: { type: "boolean" },
@@ -46,12 +48,15 @@ const prereqs = values.prerequisites
   : [];
 const adapterFile = values.adapter && resolve(values.adapter);
 const manifest = sourceIdentity();
-const candidateSha256 = qualificationCandidateSha256(manifest);
+const byteArgs = values["all-bytes"] ? ["--all-bytes"] : [];
+const nativeLayout = expectedLayout(values["all-bytes"] ? "all" : false);
+const candidateSha256 = qualificationCandidateSha256(manifest, nativeLayout);
 const passed = [1, 2, 3, 4].every((n) => {
   const rows = prereqs.filter((r) => r.scenario === n);
   return (
     rows.length === 1 &&
     rows[0].status === "pass" &&
+    rows[0].nativeLayout === nativeLayout &&
     rows[0].candidateSha256 === candidateSha256
   );
 });
@@ -76,10 +81,10 @@ const matches =
   );
 const revalidation = matches ? freshRecovery() : undefined;
 const gated = revalidation?.status === "pass";
-const useRecovery = gated ? [adapterFile] : [];
+
 const candidate = gated
-  ? "versioned change-message with supplied checkpoint recovery"
-  : "versioned change-message with full replay";
+  ? nativeLayout + " with supplied checkpoint recovery"
+  : nativeLayout + " with full replay";
 writeFileSync(
   join(out, "profile.json"),
   JSON.stringify(
@@ -131,7 +136,7 @@ function freshRecovery() {
   const run = child(
     "fresh-recovery",
     "step3-unit10-recovery.mjs",
-    ["--adapter", adapterFile],
+    ["--adapter", adapterFile, ...byteArgs],
     journal,
   );
   let scenarios;
@@ -165,6 +170,7 @@ function lifecycle(history) {
   const path = join(out, name + ".jsonl");
   const run = child(name, "step3-immutable-runs.mjs", [
     "--unit10-versioned",
+    ...byteArgs,
     "--case",
     name,
     "--out",
@@ -181,7 +187,7 @@ function lifecycle(history) {
   if (complete) {
     assert.equal(
       data.find((r) => r.kind === "setup").nativeLayout,
-      "step3-immutable-runs-deferred-pair-v1",
+      nativeLayout,
     );
     assert.equal(
       data.find((r) => r.kind === "header").configuration
@@ -279,8 +285,9 @@ try {
   const tracing = gated && values["native-trace"];
   const run = child("ordinary-work", "step3-unit10-lifecycle-work.mjs", [
     path,
-    ...useRecovery,
-    ...(tracing ? ["--native-trace"] : []),
+    gated ? adapterFile : "",
+    tracing ? "--native-trace" : "",
+    ...byteArgs,
   ]);
   const rows = jsonl(path);
   assert.equal(

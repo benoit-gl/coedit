@@ -1,4 +1,5 @@
 // Opt-in qualification. Each process writes its own raw journal, including incomplete runs.
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { sourceIdentity } from "./step3-native-publication-worker.mjs";
@@ -19,6 +20,7 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
+    "all-bytes": { type: "boolean" },
     "trie-checkout": { type: "string" },
     adapter: { type: "string" },
     "full-history": { type: "boolean" },
@@ -32,7 +34,12 @@ const outputParent = resolve(values.out ?? join(root, "step3-evidence"));
 mkdirSync(outputParent, { recursive: true });
 const output = mkdtempSync(join(outputParent, "unit10-"));
 console.error("Unit 10 evidence:", output);
-const candidateSha256 = qualificationCandidateSha256(sourceIdentity());
+const byteArgs = values["all-bytes"] ? ["--all-bytes"] : [];
+const nativeLayout = expectedLayout(values["all-bytes"] ? "all" : false);
+const candidateSha256 = qualificationCandidateSha256(
+  sourceIdentity(),
+  nativeLayout,
+);
 const rows = [];
 const errors = [];
 
@@ -46,6 +53,7 @@ function record(row) {
     detail,
     checks,
     candidateSha256,
+    nativeLayout,
     adapterSha256,
     validatorVersion,
   };
@@ -86,6 +94,8 @@ function incomplete(name, error) {
 
 // PR 70 before promotion of the guarded layout (d1802941). Match every other source to the candidate.
 const trieSources = {
+  "scripts/step3-paragraph-delivery.mjs":
+    "af9f48b5365929f19b99e920c58d4c965dd6d4026b6b8ccf7461bf1057710eb4",
   "qualification/step3/immutableRuns/automergeCarrier.ts":
     "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78",
   "qualification/step3/immutableRuns/changeMessageRecords.ts":
@@ -103,7 +113,7 @@ function paragraphs() {
       values["trie-checkout"] && resolve(values["trie-checkout"]),
       "step3-immutable-runs-v1",
     ],
-    ["message", root, "step3-immutable-runs-deferred-pair-v1"],
+    [values["all-bytes"] ? "bytes" : "message", root, nativeLayout],
   ];
   for (const [layout, cwd, layoutId] of layouts) {
     for (const operation of ["split", "join"]) {
@@ -123,7 +133,10 @@ function paragraphs() {
           name,
           cwd,
           "scripts/step3-paragraph-delivery.mjs",
-          [split ? "--writable-split" : "--versioned-continuation"],
+          [
+            split ? "--writable-split" : "--versioned-continuation",
+            ...(layout === "trie" ? [] : byteArgs),
+          ],
         );
         assert.equal(
           data.find((row) => row.kind === "carrier")?.layout,
@@ -268,7 +281,10 @@ paragraphs();
 group(
   "recovery",
   [2, 3, 4],
-  values.adapter ? ["--adapter", resolve(values.adapter)] : [],
+  [
+    ...(values.adapter ? ["--adapter", resolve(values.adapter)] : []),
+    ...byteArgs,
+  ],
 );
 const prerequisites = join(output, "prerequisites.jsonl");
 writeFileSync(
@@ -279,6 +295,7 @@ group(
   "lifecycle",
   [5, 6],
   [
+    ...byteArgs,
     "--out",
     join(output, "lifecycle"),
     "--prerequisites",
@@ -292,7 +309,10 @@ group(
 group(
   "browser",
   [7],
-  values.repetitions ? ["--repetitions", values.repetitions] : [],
+  [
+    ...(values.repetitions ? ["--repetitions", values.repetitions] : []),
+    ...byteArgs,
+  ],
 );
 
 const profile = {

@@ -13,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import os from "node:os";
 import { performance } from "node:perf_hooks";
 import { TextEncoder } from "node:util";
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import { readImmutableRunLayout } from "./step3-immutable-run-layout.mjs";
 const av = process.argv.slice(2),
   opt = (n, d) => {
@@ -25,6 +26,9 @@ const here = dirname(fileURLToPath(import.meta.url)),
   out = opt("--out");
 const layout = readImmutableRunLayout(av);
 const versioned = has("--unit10-versioned");
+const nativeRecordBytes = has("--all-bytes") ? "all" : false;
+if (nativeRecordBytes && !versioned)
+  throw Error("--all-bytes requires the versioned unit 10 lifecycle");
 const recoveryModule = opt("--unit10-recovery")
   ? await import("./step3-unit10-lifecycle-recovery.mjs")
   : null;
@@ -373,6 +377,7 @@ try {
       ...(versioned
         ? {
             paragraphRoutingVersion: 3,
+            nativeRecordBytes,
             heapLimitBytes: getHeapStatistics().heap_size_limit,
           }
         : {}),
@@ -423,6 +428,7 @@ try {
         {
           purePositionDecoder: true,
           paragraphRoutingVersion: versioned ? 3 : 1,
+          nativeRecordBytes,
           openActor,
         },
       );
@@ -485,7 +491,11 @@ try {
     );
     const binding =
       adapter &&
-      recoveryModule.bindQualificationCandidate(boot, factoryForActor);
+      recoveryModule.bindQualificationCandidate(
+        boot,
+        factoryForActor,
+        expectedLayout(nativeRecordBytes),
+      );
     const bootstrapCheckpoint =
       adapter && shape.history === 0
         ? await adapter.checkpoint(boot, binding)

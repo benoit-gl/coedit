@@ -12,6 +12,7 @@
 // validated [{hash,deps}] (attempts at native changes, including rejection), reconstructed
 // [heads] (command dependency views built during recovery). An incompatible checkpoint
 // may cause typed refusal or full replay. An unfamiliar import requires full verification.
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert, { AssertionError } from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { readFileSync } from "node:fs";
@@ -360,9 +361,11 @@ async function recover(
 
 async function run() {
   const args = process.argv.slice(2);
+  const nativeRecordBytes = args.at(-1) === "--all-bytes" ? "all" : false;
+  if (nativeRecordBytes) args.pop();
   assert.ok(
     !args.length || (args.length === 2 && args[0] === "--adapter"),
-    "Usage: node scripts/step3-unit10-recovery.mjs [--adapter PATH]",
+    "Usage: node scripts/step3-unit10-recovery.mjs [--adapter PATH] [--all-bytes]",
   );
   const server = await createServer({
     configFile: false,
@@ -385,17 +388,23 @@ async function run() {
       make(
         { encode: (x) => x, decode: (x) => x },
         { compare, comparePrimary: compare },
-        { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
+        {
+          purePositionDecoder: true,
+          paragraphRoutingVersion: 3,
+          openActor,
+          nativeRecordBytes,
+        },
       );
     const api = { factory, Native, commitRecord };
     const f = makeFixture(api);
-    api.providerPrototype = Object.getPrototypeOf(
-      Native.load(f.seed.bytes).activate().provider,
-    );
+    const opened = Native.load(f.seed.bytes);
+    assert.equal(opened.layout, expectedLayout(nativeRecordBytes));
+    api.providerPrototype = Object.getPrototypeOf(opened.activate().provider);
     const linear = [f.seed, f.prefix, f.middle, f.end],
       fork = [f.seed, f.prefix, f.bob, f.merged];
     emit({
       kind: "recovery-fixture",
+      nativeLayout: opened.layout,
       actors: f.actors,
       points: [...linear, f.bob, f.merged].map(({ name, heads, bytes }) => ({
         name,

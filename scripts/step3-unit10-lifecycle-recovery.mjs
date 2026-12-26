@@ -8,9 +8,12 @@ import { pathToFileURL } from "node:url";
 export const sha256 = (bytes) =>
   createHash("sha256").update(bytes).digest("hex");
 
-export function qualificationCandidateSha256(manifest) {
+// Identical source can exercise multiple native layouts. Never reuse a
+// successful prerequisite from another layout to launch the long workers.
+export function qualificationCandidateSha256(manifest, layout) {
   return sha256(
     JSON.stringify({
+      layout,
       sources: manifest.sources.filter(
         ({ path }) => !path.startsWith("scripts/"),
       ),
