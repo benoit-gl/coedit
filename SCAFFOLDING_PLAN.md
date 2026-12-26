@@ -351,6 +351,9 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     [current criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification), qualify uninterrupted local
     typing, caret motion and selection with and without ordinary peer delivery. Measure queues, visible feedback
     and drain across sustained input as History and unrelated state grow. Use internal work to diagnose stalls.
+    The [typing runs](qualification/step3/comparison/evidence/immutable-runs/guarded/continuous-input/README.md)
+    show fewer interruptions during delivery after reusing local command references. Even local input alone
+    can pause for several key intervals. Unit 10 remains open.
     The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,

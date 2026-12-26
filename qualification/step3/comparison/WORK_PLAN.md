@@ -74,6 +74,10 @@ experiments and final qualification obligations remain open; failures and inconc
    [continuous input](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input) under
    [verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Check whether
    local feedback remains uninterrupted and queues drain. Internal work alone no longer decides eligibility.
+   The [sustained measurements](evidence/immutable-runs/guarded/continuous-input/README.md) show that
+   reusing local manifest references cuts the cost of repeated delivery. The queues drain, but interruptions
+   remain even without peer delivery. Isolate input dispatch and scheduling from local publication before
+   deciding whether to move work off the typing path. Keep unit 10 open.
 4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
    raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
    changes, rebase and repeat affected evidence before integration.

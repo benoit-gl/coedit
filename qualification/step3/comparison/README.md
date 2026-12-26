@@ -60,6 +60,9 @@ reduces that cost for large records. The earlier small-edit cost remains visible
 The [all-command variant](evidence/immutable-runs/guarded/command-bytes/README.md) avoids those payload
 moves in the matched runs. Assess the impact of native change hash growth during
 [sustained typing](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input).
+The [continuous input results](evidence/immutable-runs/guarded/continuous-input/README.md) show faster
+projection during repeated delivery after reusing local manifest references. Pauses spanning multiple
+key intervals remain, including on local input alone.
 For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
 [pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
 Run `npm run step3:immutable-runs -- --small --out PATH.jsonl` for a bounded smoke run.

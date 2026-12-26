@@ -247,6 +247,22 @@ The [measurements](evidence/immutable-runs/guarded/command-bytes/README.md) sepa
 from native change hash growth. The latter still depends on unrelated History at ordinary edit
 boundaries, including in continuous input. This layout remains experimental.
 
+### Repeated peer delivery during typing
+
+An incoming change can be concurrent with a growing sequence of the receiver's local changes.
+Reading each of their roots via `inspectChange` also decodes the native byte values. In the
+[continuous input experiment](evidence/immutable-runs/guarded/continuous-input/README.md), retain
+the immutable manifest reference already written by each successfully replayed local command.
+Look it up by the exact native change hash when collecting concurrent roots. Read other changes
+from the carrier as before. Still enumerate the native differences, inspect incoming changes and
+check competing tips and dependencies.
+
+The index is private to the open document. It confers no validation or checkpoint authority and
+does not change any stored bytes, metadata or merge policy. Discard it on a successful cold
+activation or replacement by the merged document. Budget one entry per local command since that
+boundary. Long sessions can grow the index, and collecting concurrent roots still costs work
+proportional to the number of differences.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID

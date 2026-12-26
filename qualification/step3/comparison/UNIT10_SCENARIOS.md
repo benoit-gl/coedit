@@ -17,6 +17,12 @@ with scenario 7 local feedback. Judge uninterrupted input under
 The reports below retain their original criteria and outcomes. An earlier cost failure alone does not
 resolve the current feedback question.
 
+In the [continuous input runs](evidence/immutable-runs/guarded/continuous-input/README.md), each sustained
+burst includes 350 edits and 100 movements or selections. Reusing the local manifest references improves
+repeated receipt. The editor still pauses through several deadlines on this host, including without a peer.
+Scenario 6 remains open. The integrated runner reports its selected diagnostics separately and leaves the
+decision to this assessment. A scenario 7 semantic pass alone cannot establish uninterrupted input.
+
 ## Native byte qualification
 
 The [oversized record experiment](evidence/immutable-runs/guarded/root-bytes/README.md) keeps a single

@@ -13,6 +13,8 @@ long lifecycle and paced results apply only to their recorded layouts.
 The [all-command byte experiment](evidence/immutable-runs/guarded/command-bytes/README.md) selects
 `step3-immutable-runs-command-bytes-v1` with `--all-bytes` on the unit 10 runner. Keep prerequisite
 receipts specific to that layout. Exercise the observed allocations under sustained input.
+The [continuous input profile and results](evidence/immutable-runs/guarded/continuous-input/README.md)
+separate a local control, one-way peer edits and delayed delivery and persistence.
 Use [the earlier checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14)
 for the original `step3-immutable-runs-v1` trie and its historical diagnostics.
 The [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) owns the mechanism;
