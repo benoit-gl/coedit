@@ -1,6 +1,6 @@
 import { TextDecoder, TextEncoder } from "node:util";
 import * as A from "@automerge/automerge";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   seed,
   target,
@@ -22,6 +22,11 @@ import {
   recover,
   validatorVersion,
 } from "./step3-unit10-checkpoint.mjs";
+vi.mock("@automerge/automerge", async (load) => {
+  const native = await load();
+  return { ...native, inspectChange: vi.fn(native.inspectChange) };
+});
+
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const factory = (openActor, nativeRecordBytes = true) =>
   createAutomergeImmutableRunCarrierFactory(
@@ -74,6 +79,39 @@ function send(p, bytes, source) {
   return p.receiveSyncMessage(packet.state, packet.bytes).route;
 }
 describe("unit 10 native root bytes", () => {
+  it("projects successive remote edits without decoding earlier local command bytes again", () => {
+    const bytes = base(100, "all").encode();
+    const peer = factory().load(bytes);
+    const local = factory().load(bytes);
+    const localChanges = new Set();
+    let previous = bytes;
+    for (let j = 0; j < 3; j++) {
+      for (let k = 0; k < 7; k++) {
+        edit(local, "local-" + j + "-" + k, "x");
+        localChanges.add(A.getHeads(doc(local))[0]);
+      }
+      edit(peer, "peer-" + j, "y");
+      const packet = frozenPacket(previous, doc(peer));
+      previous = peer.encode();
+      A.inspectChange.mockClear();
+      expect(local.receiveSyncMessage(packet.state, packet.bytes).route).toBe(
+        "project",
+      );
+      // Continue checking the actual competing tip and the incoming packet.
+      const tips = A.getHeads(doc(local));
+      const inspected = new Set(
+        A.inspectChange.mock.calls.map(([, hash]) => hash),
+      );
+      expect(inspected.has(packet.heads[0])).toBe(true);
+      expect(
+        [...inspected].filter(
+          (hash) => localChanges.has(hash) && !tips.includes(hash),
+        ),
+      ).toEqual([]);
+      expect(local.effects().size).toBe(1 + (j + 1) * 8);
+    }
+    expectCold(local);
+  });
   it("routes by the aggregate encoded size and keeps the original lineage unchanged", () => {
     const pack = (size) => ({
       key: "a".repeat(64),

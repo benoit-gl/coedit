@@ -353,6 +353,12 @@ export class AutomergeImmutableRunDocument {
   // Only a completed activation advances this frontier. Warm local changes
   // remain in the same untrusted suffix as incoming changes until admission.
   #verified: VerifiedFrontier | undefined;
+  // Each local command writes its own manifest Ref to semanticRoot. Keep
+  // just that pair until the next cold validation. Repeated peer packets
+  // can be concurrent with the same long local suffix. Inspecting each
+  // change for its root would also decode every native byte scalar again.
+  // This index never authorizes an incoming command or a checkpoint.
+  readonly #localRoots = new Map<string, RecordRef>();
   // Keep only the observed frontier and root. Reading a capture's native
   // change during delivery would also decode its full snapshot.
   #observed: { hash: string; root: RecordRef; heads: string[] } | undefined;
@@ -575,11 +581,13 @@ export class AutomergeImmutableRunDocument {
       this.document = next;
       this.#deferred = undefined;
       this.#relay = this.document;
-      this.messageIndex.adopt(A.getHeads(next)[0]!, packs);
+      const hash = A.getHeads(next)[0]!;
+      this.messageIndex.adopt(hash, packs);
       this.activation = undefined;
       for (const [id, canonical] of pending)
         this.canonicalByUuid.set(id, canonical);
       command.cacheReplay.commit();
+      this.#localRoots.set(hash, command.manifest.ref);
     } catch (error) {
       // Preparation failures above never reach this boundary. A native throw or
       // failed replay below it leaves derived state untrusted, even if the
@@ -953,9 +961,11 @@ export class AutomergeImmutableRunDocument {
                 continue;
               if (!recoverOverlaps || !ordinaryTip(received, meta.hash)) return;
             }
-            const other = writtenRoot(received, meta.hash);
-            if (!other) return;
-            missing.push(other.root);
+            const root =
+              this.#localRoots.get(meta.hash) ??
+              writtenRoot(received, meta.hash)?.root;
+            if (!root) return;
+            missing.push(root);
           }
           concurrent = missing;
         }
@@ -1053,6 +1063,7 @@ export class AutomergeImmutableRunDocument {
     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
     this.activation = candidate.activation;
     this.#verified = candidate.#verified;
+    this.#localRoots.clear();
     this.#observed = candidate.#observed;
   }
 
@@ -1145,6 +1156,7 @@ export class AutomergeImmutableRunDocument {
       }
     }
     this.#verified = staged;
+    this.#localRoots.clear();
     this.#deferred = deferred;
     const recoverOverlaps = !protocol.routesAt(root).length;
     this.activation = Object.freeze({
