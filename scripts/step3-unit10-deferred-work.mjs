@@ -27,6 +27,7 @@ const { values } = parseArgs({
   options: {
     ...storageOptions,
     "live-boundaries": { type: "boolean", default: false },
+    "extended-boundaries": { type: "boolean", default: false },
     "history-boundaries": { type: "boolean", default: false },
     "history-sweep": { type: "boolean", default: false },
   },
@@ -34,16 +35,18 @@ const { values } = parseArgs({
 const nativeRecordBytes = selectStorage(values);
 const sweep = values["history-sweep"];
 const live = values["live-boundaries"];
-const boundaries = live || values["history-boundaries"];
-if (live && values["history-boundaries"])
-  throw Error("Select one open schedule");
-if (sweep && boundaries) throw Error("Select one History series");
-// Genesis, background and target add three changes. The first key brings
-// the number of changes to a power of two. Vary how often we reopen.
-const historySizes = live
-  ? [252, 508, 1020]
+const extended = values["extended-boundaries"];
+const reopen = values["history-boundaries"];
+if ([live, extended, reopen, sweep].filter(Boolean).length > 1)
+  throw Error("Select one History series");
+const boundaries = live || reopen || extended;
+// Genesis, background and target add three changes. Key 1 brings the
+// count to a power of two. Keep the costly repeated full opens above
+// 1,024 changes separate from the matched four-route series.
+const historySizes = extended
+  ? [2044, 4092]
   : boundaries
-    ? [252, 508, 1020, 2044, 4092]
+    ? [252, 508, 1020]
     : [0, 4, 8, 16, 24, 32, 64, 128, 256, 512];
 const cases =
   sweep || boundaries
@@ -311,6 +314,7 @@ try {
     sweep,
     boundaries,
     live,
+    extended,
     ...probe.profile,
     cpu: cpus()[0].model,
     ramBytes: totalmem(),
