@@ -65,7 +65,9 @@ experiments and final qualification obligations remain open; failures and inconc
    The [guarded qualification](evidence/immutable-runs/guarded/REPORT.md) identified copying on the first key.
    The [deferred work comparison](evidence/immutable-runs/guarded/deferred-work/README.md) separates one-time
    repacking from repeated buffer moves. Older changes in unrelated content still affect later keystrokes
-   after reopen. Preserve the historical controls and keep the comparison gated on an exercised remedy.
+   after reopen. The [native byte experiment](evidence/immutable-runs/guarded/root-bytes/README.md)
+   reduces copying after large replacements. Retain the separate small-message History counterexample,
+   the incoming staging costs and the historical controls. Keep unit 11 gated on an exercised remedy.
 4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
    raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
    changes, rebase and repeat affected evidence before integration.

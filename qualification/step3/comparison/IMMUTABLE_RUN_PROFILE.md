@@ -7,6 +7,9 @@ The lifecycle and native publication runners default to the qualification-privat
 [guarded results](evidence/immutable-runs/guarded/REPORT.md) include a local copying failure.
 The [deferred work measurements](evidence/immutable-runs/guarded/deferred-work/README.md) assess later keys
 with and without reopen against the current criterion.
+The [native byte variant](evidence/immutable-runs/guarded/root-bytes/README.md) uses a separate layout
+for the opt-in work, delivery and mounted probes. The guarded pair remains the default. The earlier
+long lifecycle and paced results apply only to their recorded layouts.
 Use [the earlier checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14)
 for the original `step3-immutable-runs-v1` trie and its historical diagnostics.
 The [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) owns the mechanism;

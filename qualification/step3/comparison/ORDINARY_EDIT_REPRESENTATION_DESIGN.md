@@ -215,6 +215,10 @@ Vary History separately, including a series made entirely of small commands. Che
 persist on the first and later edits after reopen and during ordinary delivery. Keep unresolved
 evidence explicit. A better result for large replacements alone cannot qualify unit 10.
 
+The [integrated results](evidence/immutable-runs/guarded/root-bytes/README.md) show smaller allocator
+moves after large replacements. Repeated copying of older small commands still fails the criterion.
+The separate native sensitivity control establishes no new Coedit storage contract.
+
 ## Writer registration and delivery
 
 For the next Unit 10 experiment, keep the current native change format and generate a fresh writer ID

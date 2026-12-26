@@ -9,6 +9,12 @@ The [continuation results](#resuming-a-deferred-pair) follow the
 [live projection](#live-projection-results), [ordered writer](#ordered-writer-results) and
 [earlier trie measurements](#checkpoint-and-native-work-follow-up).
 
+## Native byte qualification
+
+The [oversized record experiment](evidence/immutable-runs/guarded/root-bytes/README.md) keeps a single
+atomic command and a separate layout. The large-replacement case improves. Repeated copying of retained
+small messages after reopen still fails scenario 6. No unit 11 comparison follows from this result.
+
 ## Guarded qualification
 
 The [integrated candidate](evidence/immutable-runs/guarded/REPORT.md) fails scenario 6.

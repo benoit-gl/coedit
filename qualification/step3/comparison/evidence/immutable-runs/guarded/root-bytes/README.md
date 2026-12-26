@@ -133,3 +133,61 @@ Reported moves are requested byte lengths in the largest `memory.copy` in functi
 Samples cannot identify every copied byte. The separate total counts all bulk copies and excludes
 scalar traffic and JavaScript work. Processes overlapped during untimed collection. Exact counts,
 UUIDs and allocator behavior vary. The control runs and earlier failures remain separate observations.
+
+## Mounted input
+
+Run the following at the integrated revision using headless Chromium 156.0.8078.4 on the same
+Linux host with a 16 GiB memory limit. The [browser journal](mounted.jsonl.gz.b64) uses the
+uninstrumented browser binding. The [previous mounted method](../deferred-work/README.md#mounted-feedback)
+defines the axes, selection reset and intervals. Each of 20 cells has one excluded warm-up and
+ten measured sequences of six trusted digits, with a matching frame before the next key.
+
+```sh
+node scripts/step3-unit10-deferred-frames.mjs 10 --native-bytes > frames.jsonl
+```
+
+All 1,200 measured keys and 120 warm-up keys matched the publication, frame and caret checks.
+The final live and cold oracles passed. Live mounts the original seed. Once loads once with the
+existing writer. Reopen and fresh load before each key with the original and a new writer respectively.
+Open includes carrier load, writer and head checks and the target mount. Keydown starts both the
+publication and frame intervals. Neither includes opening. Frame ends at an animation callback
+before paint.
+
+Each cell shows median / nearest-rank p90 / maximum in milliseconds. The first key has 10 samples.
+Keys 2–6 pool 50. Open has 10 samples for once and 60 for reopen and fresh. Small and large targets
+are 100 and 100,000 units without a background. Background cases hold the target at 100 with either
+one or 100,000 units in the separate Block. The History case adds 128 small edits to the one-unit
+background.
+
+| Case             | Route  |                     Open |     Key 1 publication |           Key 1 frame |   Keys 2–6 publication |         Keys 2–6 frame |
+| ---------------- | ------ | -----------------------: | --------------------: | --------------------: | ---------------------: | ---------------------: |
+| Small target     | live   |                        — |    1.95 / 2.10 / 2.20 | 14.70 / 15.50 / 15.60 |     2.10 / 4.50 / 9.90 |  15.50 / 15.80 / 15.90 |
+| Small target     | once   |       4.00 / 5.30 / 6.30 |    1.95 / 4.90 / 6.70 | 14.60 / 15.50 / 29.80 |     2.10 / 2.70 / 5.70 |  15.50 / 15.80 / 23.50 |
+| Small target     | reopen |     6.20 / 10.20 / 25.30 |    1.95 / 2.30 / 2.40 | 14.65 / 15.40 / 15.60 |     1.90 / 2.50 / 4.80 |  15.10 / 15.50 / 23.80 |
+| Small target     | fresh  |     7.40 / 11.60 / 14.90 |    2.00 / 2.60 / 2.90 | 14.35 / 15.30 / 15.70 |     2.10 / 3.00 / 7.40 |  14.80 / 15.40 / 17.60 |
+| Small background | live   |                        — |    2.35 / 4.10 / 4.50 | 13.60 / 15.30 / 15.70 |     2.40 / 3.00 / 4.90 |  15.10 / 15.60 / 18.40 |
+| Small background | once   |      7.15 / 9.70 / 11.30 |    2.75 / 4.00 / 5.20 |  7.00 / 14.20 / 15.90 |     2.40 / 3.80 / 8.80 |  15.20 / 15.60 / 18.70 |
+| Small background | reopen |     9.60 / 12.20 / 21.40 |    2.60 / 3.50 / 4.30 | 14.65 / 15.20 / 15.80 |     2.30 / 2.90 / 4.50 |  15.00 / 15.40 / 16.10 |
+| Small background | fresh  |     9.85 / 15.40 / 23.70 |    2.50 / 3.60 / 5.30 | 11.10 / 15.60 / 16.00 |    2.25 / 3.60 / 58.90 | 14.85 / 15.40 / 134.80 |
+| Large target     | live   |                        — |  8.10 / 10.40 / 16.40 | 11.15 / 18.40 / 19.00 |   7.35 / 13.10 / 16.70 |  16.40 / 17.10 / 23.90 |
+| Large target     | once   | 485.60 / 528.40 / 530.80 |  8.40 / 28.80 / 42.40 | 11.65 / 30.90 / 44.60 |    7.55 / 9.20 / 14.70 |  16.40 / 16.80 / 17.20 |
+| Large target     | reopen | 567.35 / 795.80 / 980.00 |  9.40 / 13.80 / 16.10 | 14.95 / 18.50 / 19.70 |   9.00 / 19.70 / 51.50 |  12.35 / 24.30 / 54.00 |
+| Large target     | fresh  | 601.40 / 787.20 / 952.00 | 10.25 / 12.10 / 15.70 | 13.90 / 16.90 / 18.00 | 10.40 / 21.10 / 197.20 | 14.05 / 30.70 / 202.50 |
+| Large background | live   |                        — |    2.55 / 4.10 / 4.10 |  5.15 / 15.50 / 15.60 |     2.80 / 4.70 / 6.80 |  14.90 / 15.60 / 25.10 |
+| Large background | once   | 436.85 / 523.00 / 578.60 |    2.80 / 3.50 / 4.00 |  5.85 / 13.00 / 13.40 |     2.70 / 4.20 / 7.90 |  15.15 / 15.80 / 58.90 |
+| Large background | reopen | 382.40 / 482.80 / 592.80 |    2.80 / 3.20 / 3.90 |  3.60 / 10.40 / 14.00 |     2.60 / 3.20 / 5.80 |   5.00 / 13.90 / 14.50 |
+| Large background | fresh  | 428.60 / 540.80 / 695.90 |    2.70 / 3.30 / 6.40 |  8.00 / 16.30 / 16.70 |     2.70 / 3.90 / 8.90 |   7.30 / 14.70 / 16.30 |
+| History 128      | live   |                        — |    2.00 / 3.10 / 3.20 |  6.05 / 15.60 / 15.70 |     2.30 / 4.00 / 6.40 |  15.10 / 15.60 / 16.10 |
+| History 128      | once   | 170.50 / 219.10 / 262.60 |    2.40 / 2.80 / 2.90 |   3.90 / 9.10 / 13.00 |    2.25 / 3.30 / 11.80 |  15.25 / 15.60 / 16.20 |
+| History 128      | reopen | 204.45 / 249.20 / 327.30 |    2.40 / 3.10 / 3.60 |  5.20 / 12.90 / 14.70 |    2.75 / 4.80 / 36.30 |   6.70 / 14.40 / 37.10 |
+| History 128      | fresh  | 178.55 / 212.40 / 258.00 |    2.10 / 2.30 / 2.50 |  8.45 / 10.90 / 16.40 |    2.05 / 3.20 / 14.70 |   6.40 / 13.00 / 15.60 |
+
+With a 100,000-unit target and a new writer on every reopen, keys 2–6 reached a matching
+frame in a median 14.05 ms. One took 202.50 ms. The median open interval in this case was
+601.40 ms. The existing-writer large background case had a median 5.00 ms to the matching
+frame after key 1, with a median 382.40 ms to load and mount.
+
+The Node and Chromium probes ran separately. A slow frame cannot be assigned to a particular
+native allocation. Other workspace activity overlapped the browser campaign. The run has no
+paired timing baseline and cannot establish a latency improvement, p99 or paced feedback during
+sync. The earlier guarded long lifecycle and paced results do not transfer to this layout.

@@ -343,8 +343,8 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     concurrent ordinary tips. Its [deferred work results](qualification/step3/comparison/evidence/immutable-runs/guarded/deferred-work/README.md)
     show repeated copies of older changes after reopen, even with a registered writer. This fails the
     [ordinary-edit criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Unit 10 remains open.
-    Investigate [native byte values for oversized commands](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#native-bytes-for-oversized-commands)
-    in a separate qualification layout, preserving the original guarded comparison.
+    The [native byte experiment](qualification/step3/comparison/evidence/immutable-runs/guarded/root-bytes/README.md)
+    reduces copying after oversized commands. Reopening still causes repeated copies of older small edits.
     The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
