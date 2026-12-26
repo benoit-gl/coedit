@@ -1,0 +1,567 @@
+{
+  "localCommit": "169fa5b2e590b3c299c17624452a0fde2c7a9bf3",
+  "sourceTree": "4a13723e3dce02799b1ffd4c617b46430aad4c28",
+  "publishedCommit": "4d6dd87419223cfcf619d68fc4d8514216ef9724",
+  "host": {
+    "cpuQuota": 4,
+    "memoryLimitGiB": 16,
+    "environment": {
+      "browser": "156.0.8078.4",
+      "node": "v24.19.0",
+      "os": "6.18.64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "packages": {
+        "@automerge/automerge": "3.4.1",
+        "playwright": "1.64.0",
+        "prosemirror-view": "1.42.6",
+        "vite": "7.3.6"
+      }
+    }
+  },
+  "layout": "step3-immutable-runs-change-message-v1",
+  "method": "Apply checkpoint-message.patch before the listed patches in a separate export per variant. Run all untimed probes in order, then mounted base and ordered sequentially. See UNIT10_SCENARIOS.md for commands, metrics and interpretation.",
+  "variants": {
+    "base": {
+      "patches": [],
+      "file": "base.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "tests.log": 0,
+        "paired.log": 0,
+        "mounted.jsonl": 0
+      },
+      "appliedSha256": {
+        "nativeDocument": "95094f16c3e363029b737d1411284536549fbacd9528e7a090faa3c0d6f5614b",
+        "automergeCarrier": "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78"
+      },
+      "probes": {
+        "shared-actor": "pass",
+        "rollback": "pass",
+        "bilateral": "pass",
+        "asymmetric": "pass"
+      },
+      "rejectedBytesAndOrderStable": true,
+      "paired": {
+        "peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 2,
+          "addedActorsEach": 2,
+          "rewriteIntervals": 6
+        },
+        "repeat-peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 2,
+          "addedActorsEach": 1,
+          "rewriteIntervals": 0
+        },
+        "localEdits": 48,
+        "localWithFork": 0,
+        "localWithRewrite": 0
+      },
+      "simultaneous": {
+        "first": {
+          "rounds": 1,
+          "forks": [6],
+          "sameHeads": true,
+          "reconciliationsEach": 0
+        },
+        "subsequent": {
+          "rounds": 7,
+          "forks": [6, 6, 6, 6, 6, 6, 6],
+          "sameHeads": true,
+          "reconciliationsEach": 0
+        },
+        "actorsPerPeer": 11,
+        "changesPerPeer": 26
+      },
+      "oneSided": {
+        "left-1": {
+          "getDecodedChangeByHash": 5,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "left-16": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "right-return": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        }
+      },
+      "mounted": {
+        "file": "base-mounted.jsonl.gz.b64",
+        "status": "pass",
+        "detail": "split pass, join pass; paced bursts 40/40 passed",
+        "growth": {
+          "history": 64,
+          "blocks": 0
+        },
+        "measured": 40,
+        "passed": 40,
+        "warmupFailures": 0,
+        "medianColdOpenToEditableMs": {
+          "alice": 78.65,
+          "bob": 78.9
+        },
+        "incoming": {
+          "effects": 7,
+          "projected": 40,
+          "medianRemoteFrameMs": 15.8,
+          "rangeRemoteFrameMs": [11.4, 26.2],
+          "medianReceiptToNativeMs": 1.4,
+          "medianAdapterMs": 11.05,
+          "medianRefreshAndSelectionMs": 0.6
+        },
+        "returning": {
+          "effects": 7,
+          "projected": 40,
+          "medianRemoteFrameMs": 14.7,
+          "rangeRemoteFrameMs": [11.4, 20.2],
+          "medianReceiptToNativeMs": 1.3,
+          "medianAdapterMs": 12.0,
+          "medianRefreshAndSelectionMs": 0.5
+        },
+        "maxLocalFeedbackMs": 41.3,
+        "largestPending": 1,
+        "largestDriverBacklog": 1,
+        "medianWorstDeadlineToKeydownMs": 2.89,
+        "coalesced": 0,
+        "absent": 0,
+        "issueDeadlinesMissed": 360,
+        "maxDeadlineToKeydownMs": 49.32,
+        "medianDrainAfterLastDeadlineMs": 43.38,
+        "localRanks": {
+          "p90": {
+            "within target in observed sample": 24
+          },
+          "p99": {
+            "inconclusive": 24
+          }
+        }
+      }
+    },
+    "rollback": {
+      "patches": ["rollback.patch"],
+      "file": "rollback.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 1,
+        "tests.log": 0,
+        "paired.log": 0
+      },
+      "appliedSha256": {
+        "nativeDocument": "3ef112363bbaed28d51c41d4cfec53067916fe1812d1f86d6d744a07b9733b6e",
+        "automergeCarrier": "cfa00e6e77f9b0478ba12114416f222cdacbcf8dd473ca68d184d2036061e5c1"
+      },
+      "probes": {
+        "shared-actor": "pass",
+        "rollback": "fail",
+        "bilateral": "pass",
+        "asymmetric": "pass"
+      },
+      "rejectedBytesAndOrderStable": false,
+      "paired": {
+        "peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 1,
+          "addedActorsEach": 2,
+          "rewriteIntervals": 6
+        },
+        "repeat-peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 1,
+          "addedActorsEach": 1,
+          "rewriteIntervals": 0
+        },
+        "localEdits": 48,
+        "localWithFork": 0,
+        "localWithRewrite": 0
+      },
+      "simultaneous": {
+        "first": {
+          "rounds": 1,
+          "forks": [2],
+          "sameHeads": true,
+          "reconciliationsEach": 0
+        },
+        "subsequent": {
+          "rounds": 7,
+          "forks": [2, 2, 2, 2, 2, 1, 2],
+          "sameHeads": true,
+          "reconciliationsEach": 0
+        },
+        "actorsPerPeer": 11,
+        "changesPerPeer": 26
+      },
+      "oneSided": {
+        "left-1": {
+          "getDecodedChangeByHash": 5,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "left-16": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "right-return": {
+          "getDecodedChangeByHash": 5,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        }
+      }
+    },
+    "writer": {
+      "patches": ["writer.patch"],
+      "file": "writer.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "tests.log": 1,
+        "paired.log": 0
+      },
+      "appliedSha256": {
+        "nativeDocument": "f43da30a426f8753b0c71074c1fcc72880e684ef8288cbabedb3d4cb449ccab1",
+        "automergeCarrier": "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78"
+      },
+      "probes": {
+        "shared-actor": "pass",
+        "rollback": "pass",
+        "bilateral": "pass",
+        "asymmetric": "pass"
+      },
+      "rejectedBytesAndOrderStable": true,
+      "paired": {
+        "peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 1,
+          "addedActorsEach": 1,
+          "rewriteIntervals": 6
+        },
+        "repeat-peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 1,
+          "addedActorsEach": 0,
+          "rewriteIntervals": 0
+        },
+        "localEdits": 48,
+        "localWithFork": 0,
+        "localWithRewrite": 0
+      },
+      "simultaneous": {
+        "first": {
+          "rounds": 1,
+          "forks": [12],
+          "sameHeads": true,
+          "reconciliationsEach": 2
+        },
+        "subsequent": {
+          "rounds": 7,
+          "forks": [12, 12, 12, 12, 12, 12, 12],
+          "sameHeads": true,
+          "reconciliationsEach": 2
+        },
+        "actorsPerPeer": 11,
+        "changesPerPeer": 42
+      },
+      "oneSided": {
+        "left-1": {
+          "getDecodedChangeByHash": 5,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "left-16": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "right-return": {
+          "getDecodedChangeByHash": 5,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        }
+      }
+    },
+    "both": {
+      "patches": ["rollback.patch", "writer.patch"],
+      "file": "both.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 1,
+        "tests.log": 1,
+        "paired.log": 0
+      },
+      "appliedSha256": {
+        "nativeDocument": "63d8f21729e8b8f91d986d0b4f2b8491d88b548e7e25f19dc5c3a600abee181b",
+        "automergeCarrier": "cfa00e6e77f9b0478ba12114416f222cdacbcf8dd473ca68d184d2036061e5c1"
+      },
+      "probes": {
+        "shared-actor": "pass",
+        "rollback": "fail",
+        "bilateral": "pass",
+        "asymmetric": "pass"
+      },
+      "rejectedBytesAndOrderStable": false,
+      "paired": {
+        "peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 0,
+          "addedActorsEach": 1,
+          "rewriteIntervals": 6
+        },
+        "repeat-peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 0,
+          "addedActorsEach": 0,
+          "rewriteIntervals": 0
+        },
+        "localEdits": 48,
+        "localWithFork": 0,
+        "localWithRewrite": 0
+      },
+      "simultaneous": {
+        "first": {
+          "rounds": 1,
+          "forks": [8],
+          "sameHeads": true,
+          "reconciliationsEach": 2
+        },
+        "subsequent": {
+          "rounds": 7,
+          "forks": [8, 8, 8, 8, 8, 8, 8],
+          "sameHeads": true,
+          "reconciliationsEach": 2
+        },
+        "actorsPerPeer": 11,
+        "changesPerPeer": 42
+      },
+      "oneSided": {
+        "left-1": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "left-16": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "right-return": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        }
+      }
+    },
+    "ordered": {
+      "patches": ["rollback.patch", "ordered.patch"],
+      "file": "ordered.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "tests.log": 0,
+        "paired.log": 0,
+        "mounted.jsonl": 0
+      },
+      "appliedSha256": {
+        "nativeDocument": "6676559e4a2da7589b32a15d835be2e370f07a540053019ba4a8c08afeb169ba",
+        "automergeCarrier": "cfa00e6e77f9b0478ba12114416f222cdacbcf8dd473ca68d184d2036061e5c1"
+      },
+      "probes": {
+        "shared-actor": "pass",
+        "rollback": "pass",
+        "bilateral": "pass",
+        "asymmetric": "pass"
+      },
+      "rejectedBytesAndOrderStable": true,
+      "paired": {
+        "peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 1,
+          "addedActorsEach": 2,
+          "rewriteIntervals": 6
+        },
+        "repeat-peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 1,
+          "addedActorsEach": 1,
+          "rewriteIntervals": 0
+        },
+        "localEdits": 48,
+        "localWithFork": 0,
+        "localWithRewrite": 0
+      },
+      "simultaneous": {
+        "first": {
+          "rounds": 1,
+          "forks": [2],
+          "sameHeads": true,
+          "reconciliationsEach": 0
+        },
+        "subsequent": {
+          "rounds": 7,
+          "forks": [2, 2, 2, 2, 2, 2, 2],
+          "sameHeads": true,
+          "reconciliationsEach": 0
+        },
+        "actorsPerPeer": 11,
+        "changesPerPeer": 26
+      },
+      "oneSided": {
+        "left-1": {
+          "getDecodedChangeByHash": 5,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "left-16": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        },
+        "right-return": {
+          "getDecodedChangeByHash": 4,
+          "returnedChanges": 0,
+          "getChangesMeta": 3
+        }
+      },
+      "mounted": {
+        "file": "ordered-mounted.jsonl.gz.b64",
+        "status": "pass",
+        "detail": "split pass, join pass; paced bursts 40/40 passed",
+        "growth": {
+          "history": 64,
+          "blocks": 0
+        },
+        "measured": 40,
+        "passed": 40,
+        "warmupFailures": 0,
+        "medianColdOpenToEditableMs": {
+          "alice": 79.4,
+          "bob": 84.05
+        },
+        "incoming": {
+          "effects": 7,
+          "projected": 40,
+          "medianRemoteFrameMs": 15.55,
+          "rangeRemoteFrameMs": [11.1, 21.4],
+          "medianReceiptToNativeMs": 1.3,
+          "medianAdapterMs": 11.05,
+          "medianRefreshAndSelectionMs": 0.65
+        },
+        "returning": {
+          "effects": 7,
+          "projected": 40,
+          "medianRemoteFrameMs": 14.35,
+          "rangeRemoteFrameMs": [10.9, 32.4],
+          "medianReceiptToNativeMs": 1.1,
+          "medianAdapterMs": 12.15,
+          "medianRefreshAndSelectionMs": 0.5
+        },
+        "maxLocalFeedbackMs": 17.4,
+        "largestPending": 1,
+        "largestDriverBacklog": 1,
+        "medianWorstDeadlineToKeydownMs": 3.34,
+        "coalesced": 0,
+        "absent": 0,
+        "issueDeadlinesMissed": 360,
+        "maxDeadlineToKeydownMs": 19.92,
+        "medianDrainAfterLastDeadlineMs": 44.52,
+        "localRanks": {
+          "p90": {
+            "within target in observed sample": 24
+          },
+          "p99": {
+            "inconclusive": 24
+          }
+        }
+      }
+    },
+    "relay": {
+      "patches": [
+        "rollback.patch",
+        "ordered.patch",
+        "writer.patch",
+        "relay.patch"
+      ],
+      "file": "relay.jsonl.gz.b64",
+      "exits": {
+        "settlement.jsonl": 0,
+        "tests.log": 1,
+        "paired.log": 0,
+        "divergent.log": 1
+      },
+      "appliedSha256": {
+        "nativeDocument": "c05147b33c4c8a319a85c156ccc1fad99bfc8c5afc4dd9dea22607dec3fd5c8b",
+        "automergeCarrier": "cfa00e6e77f9b0478ba12114416f222cdacbcf8dd473ca68d184d2036061e5c1"
+      },
+      "probes": {
+        "shared-actor": "pass",
+        "rollback": "pass",
+        "bilateral": "pass",
+        "asymmetric": "pass"
+      },
+      "rejectedBytesAndOrderStable": true,
+      "paired": {
+        "peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 0,
+          "addedActorsEach": 1,
+          "rewriteIntervals": 6
+        },
+        "repeat-peer-merge": {
+          "intervals": 12,
+          "route": "project",
+          "forksEach": 0,
+          "addedActorsEach": 0,
+          "rewriteIntervals": 0
+        },
+        "localEdits": 48,
+        "localWithFork": 0,
+        "localWithRewrite": 0
+      },
+      "simultaneous": {
+        "first": {
+          "rounds": 1,
+          "forks": [2],
+          "sameHeads": false,
+          "reconciliationsEach": 0
+        },
+        "subsequent": {
+          "rounds": 7,
+          "forks": [2, 0, 0, 0, 0, 0, 0],
+          "sameHeads": false,
+          "reconciliationsEach": 0
+        },
+        "actorsPerPeer": 3,
+        "changesPerPeer": 33
+      },
+      "oneSided": {
+        "left-1": {
+          "getDecodedChangeByHash": 30,
+          "returnedChanges": 7,
+          "getChangesMeta": 5
+        },
+        "left-16": {
+          "getDecodedChangeByHash": 177,
+          "returnedChanges": 51,
+          "getChangesMeta": 3
+        },
+        "right-return": {
+          "getDecodedChangeByHash": 61,
+          "returnedChanges": 0,
+          "getChangesMeta": 37
+        }
+      }
+    }
+  }
+}

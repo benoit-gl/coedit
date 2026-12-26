@@ -53,9 +53,11 @@ a failure on both devices. Keep its journals as the baseline. Exercise the
 the same real ordinary-edit entry points. Run the trie and writable-open change-message layouts with each of the
 two native actor ID orderings. Keep the four concurrent cases separate from the serialized positive controls.
 
-1. Alice joins the paragraphs while Bob inserts `!` offline in the right paragraph. Freeze both packets, then
-   exchange them in both directions. Both writable snapshots and ordinary text reads must expose one left
-   paragraph, `blue gr!een`. Check that the right Block is retired and its InlineContent cannot be edited.
+1. Alice joins the paragraphs while Bob inserts `!` offline in the right paragraph. Freeze both packets.
+   For the versioned concurrent case, let Alice capture a private Version before delivery. This preserves
+   distinct native histories when settlement is deterministic. Exchange the original frozen packets.
+   Both writable snapshots and ordinary text reads must expose one left paragraph, `blue gr!een`.
+   Check that the right Block is retired and its InlineContent cannot be edited.
 2. Record Alice's exact post-exchange base V and the revision from her ordinary read. Use that read to locate
    the gap after Bob's `!` and insert `?` there. Inspect the saved command for V, the left destination, Bob's
    exact original run and source-end offset 1. Check that Alice's two liveness contributions target the surviving
@@ -95,8 +97,11 @@ Bind any reusable validation state to the exact native heads and validator versi
 Use a bounded history to establish equivalence before repeating the archived 500- and 5,000-edit lifecycle cases.
 Retain the same heap and peer lifetimes for comparable runs. Separate first and following ordinary edits after
 reopen or merge. Trace publication and validation with unrelated state varied independently of target history.
-Any document-wide work on routine typing still fails unit 10 eligibility. Preserve the flat-map, trie and fresh-actor
-counterexamples when reporting which paths were exercised.
+Separate one-time local writer registration under the
+[writer experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
+Apply the [three deferred work conditions](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
+to any proposed charge to the preceding edit. Other document-wide work on routine typing still fails eligibility.
+Preserve the flat-map, trie and fresh-actor counterexamples when reporting which paths were exercised.
 
 ## 3. Measure delivery between two mounted editors
 
@@ -115,6 +120,13 @@ normal and delayed downstream delivery. Capture three distinct intervals on alig
 Correlate receipt, admission, publication, DOM update and frame with the command or revision. Count absent and
 coalesced observations, input backlog and drain time. A frame callback is a pre-paint proxy. Compare raw samples
 and percentile bounds using the existing experimental typing targets only for their defined interval.
+
+Measure Bob's single incoming insertion at Alice and the return packet with Alice's seven edits at
+Bob separately. Confirm that both use live projection and that all seven effects appear together.
+Check the same final text and attribution in both mounted editors and after independent reopen.
+Record whether input overlaps receipt on each side. Compare the return trip at 1,024 prior edits
+with the [single-command implementation](UNIT10_SCENARIOS.md#live-projection-results). Keep the
+burst length as an experimental fixture, independent of any product admission limit.
 
 ## Evidence and disposition
 

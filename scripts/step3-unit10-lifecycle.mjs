@@ -1,5 +1,6 @@
 // Run each lifecycle at the original old-space setting in a fresh process. A
 // bounded full-replay control remains available before checkpoint equivalence.
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -22,9 +23,11 @@ import {
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
+    "all-bytes": { type: "boolean" },
     prerequisites: { type: "string" },
     adapter: { type: "string" },
     h500: { type: "boolean" },
+    "native-trace": { type: "boolean" },
     "full-history": { type: "boolean" },
   },
 });
@@ -45,12 +48,15 @@ const prereqs = values.prerequisites
   : [];
 const adapterFile = values.adapter && resolve(values.adapter);
 const manifest = sourceIdentity();
-const candidateSha256 = qualificationCandidateSha256(manifest);
+const byteArgs = values["all-bytes"] ? ["--all-bytes"] : [];
+const nativeLayout = expectedLayout(values["all-bytes"] ? "all" : false);
+const candidateSha256 = qualificationCandidateSha256(manifest, nativeLayout);
 const passed = [1, 2, 3, 4].every((n) => {
   const rows = prereqs.filter((r) => r.scenario === n);
   return (
     rows.length === 1 &&
     rows[0].status === "pass" &&
+    rows[0].nativeLayout === nativeLayout &&
     rows[0].candidateSha256 === candidateSha256
   );
 });
@@ -75,10 +81,10 @@ const matches =
   );
 const revalidation = matches ? freshRecovery() : undefined;
 const gated = revalidation?.status === "pass";
-const useRecovery = gated ? [adapterFile] : [];
+
 const candidate = gated
-  ? "versioned trie with supplied checkpoint recovery"
-  : "versioned trie with full replay";
+  ? nativeLayout + " with supplied checkpoint recovery"
+  : nativeLayout + " with full replay";
 writeFileSync(
   join(out, "profile.json"),
   JSON.stringify(
@@ -130,7 +136,7 @@ function freshRecovery() {
   const run = child(
     "fresh-recovery",
     "step3-unit10-recovery.mjs",
-    ["--adapter", adapterFile],
+    ["--adapter", adapterFile, ...byteArgs],
     journal,
   );
   let scenarios;
@@ -164,6 +170,7 @@ function lifecycle(history) {
   const path = join(out, name + ".jsonl");
   const run = child(name, "step3-immutable-runs.mjs", [
     "--unit10-versioned",
+    ...byteArgs,
     "--case",
     name,
     "--out",
@@ -180,7 +187,7 @@ function lifecycle(history) {
   if (complete) {
     assert.equal(
       data.find((r) => r.kind === "setup").nativeLayout,
-      "step3-immutable-runs-v1",
+      nativeLayout,
     );
     assert.equal(
       data.find((r) => r.kind === "header").configuration
@@ -275,9 +282,12 @@ try {
 }
 try {
   const path = join(out, "ordinary-work.jsonl");
+  const tracing = gated && values["native-trace"];
   const run = child("ordinary-work", "step3-unit10-lifecycle-work.mjs", [
     path,
-    ...useRecovery,
+    gated ? adapterFile : "",
+    tracing ? "--native-trace" : "",
+    ...byteArgs,
   ]);
   const rows = jsonl(path);
   assert.equal(
@@ -288,24 +298,75 @@ try {
   assert.equal(rows.at(-1)?.kind, "complete");
   const intervals = rows.filter((r) => r.kind === "interval");
   const edits = intervals.filter((r) => /^(first|following)-/.test(r.phase));
-  assert.equal(rows.filter((r) => r.kind === "verified").length, 6);
-  assert.equal(edits.length, 24);
-  const sweeps = edits.filter(
-    ({ counters: c, dimension, size }) =>
+  const verifiedFixtures = tracing ? 12 : 6;
+  assert.equal(
+    rows.filter((r) => r.kind === "verified").length,
+    verifiedFixtures,
+  );
+  assert.equal(edits.length, verifiedFixtures * 4);
+  const inbound = intervals.filter((r) => r.phase === "peer-merge");
+  assert.equal(inbound.length, verifiedFixtures);
+  const sweeps = [...edits, ...inbound].filter(
+    ({ counters: c, dimension, size, phase, route }) =>
+      (phase === "peer-merge" &&
+        (route !== "project" ||
+          c.activationCalls > 0 ||
+          c.validations > 0 ||
+          c.generationProjections > 0 ||
+          c.fullSnapshots > 0)) ||
       c.copiedUnrelatedIds > 0 ||
       c.enumeratedUnrelatedIds > 0 ||
       c.closureUnrelatedRecords > 0 ||
       (c.fullSnapshots > 0 && dimension === "unrelated-state" && size > 0),
   );
-  const status = sweeps.length ? "fail" : "blocked";
+  if (tracing) {
+    assert.equal(rows.filter((row) => row.kind === "native-binding").length, 1);
+    assert.ok(
+      edits.every((row) => row.nativeEntries?.[106] && row.nativeEntries[117]),
+    );
+  }
+  const rewrites = edits.filter((row) => row.nativeEntries?.[749]);
+  const registrations = edits.filter((row) => row.nativeEntries?.[119]);
+  const unexpected =
+    registrations.some((row) => row.phase !== "first-after-reopen") ||
+    rewrites.some(
+      (row) =>
+        row.registration !== "lower" ||
+        row.phase !== "first-after-reopen" ||
+        !row.nativeEntries[119] ||
+        !row.nativeEntries[749].stack[1]?.name.endsWith("::insert_actor"),
+    );
+  if (tracing) {
+    for (const registration of ["lower", "generated"]) {
+      const first = registrations.filter(
+        (r) =>
+          r.registration === registration && r.phase === "first-after-reopen",
+      );
+      assert.equal(first.length, 6, "missing first-use registration control");
+    }
+    assert.equal(
+      rewrites.filter(
+        (r) => r.registration === "lower" && r.phase === "first-after-reopen",
+      ).length,
+      6,
+      "missing lower-sorting rewrite control",
+    );
+  }
+  // Registration is a separately measured exception only on a fresh writer.
+  // Selected native entry probes cannot certify absence of other sweeps.
+  const status = sweeps.length || unexpected ? "fail" : "blocked";
   emit(
     6,
     status,
-    sweeps.length
-      ? "An ordinary edit enumerated or copied unrelated fixture state."
-      : gated
-        ? "The selected boundary checks completed. Attributing internal native work on the same confirmed recovery path requires source-bound WASM traces."
-        : "Fresh-writer full-replay controls completed. Locality requires a qualified checkpoint writer and internal native traces on that same writer.",
+    unexpected
+      ? "Unexpected registration or actor rewrite outside the lower-sorting first-use control."
+      : sweeps.length
+        ? "An ordinary edit enumerated or copied unrelated fixture state."
+        : tracing
+          ? "First-use registration isolated. Other native work and ordinary inbound feedback still require qualification."
+          : gated
+            ? "Attributing native work requires the pinned WASM trace."
+            : "Locality requires a qualified checkpoint writer and native traces.",
     {
       run,
       dimensions: {
@@ -313,21 +374,50 @@ try {
         "target-history": [0, 4, 16],
       },
       selectedChecks: sweeps.length ? "fail" : "pass",
+      firstUseRegistrations: registrations.length,
+      ordinaryInbound: inbound.map(
+        ({ dimension, size, registration, counters, route }) => ({
+          route,
+          nativeForks: counters.backend.fork ?? 0,
+          materializations: counters.backend.materialize ?? 0,
+          indexVisits: counters.indexVisits,
+          dimension,
+          size,
+          registration,
+          validationInputRecords: counters.validationInputRecords,
+          fullSnapshots: counters.fullSnapshots,
+          enumeratedUnrelatedIds: counters.enumeratedUnrelatedIds,
+        }),
+      ),
+      actorRewriteIntervals: rewrites.map(
+        ({ dimension, size, phase, registration }) => ({
+          registration,
+          dimension,
+          size,
+          phase,
+        }),
+      ),
       requiredForLocality:
-        "Trace internal native publication on the same versioned writer, fixtures and recovered frontiers. Attribute any growing work to the touched edit or to unrelated state.",
-      verifiedFixtures: 6,
+        "Check recurring local work and receipt-to-frame feedback as unrelated state grows.",
+      verifiedFixtures,
       editIntervals: edits.length,
       editPublications: edits.reduce(
         (n, r) => n + r.counters.nativePublications,
         0,
       ),
-      sweepIntervals: sweeps.map(({ dimension, size, phase }) => ({
-        dimension,
-        size,
-        phase,
-      })),
+      sweepIntervals: sweeps.map(
+        ({ dimension, size, phase, registration }) => ({
+          registration,
+          dimension,
+          size,
+          phase,
+        }),
+      ),
       scope:
-        "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. Internal WASM instructions and allocations are unmeasured.",
+        "Complete ordinary editor commands and cold validation. JS-to-WASM binding calls, protocol records, source-index visits and JS copy sources are observed. " +
+        (tracing
+          ? "Selected WASM function entries only. No allocation or instruction counts."
+          : "Internal WASM instructions and allocations are unmeasured."),
     },
   );
 } catch (error) {

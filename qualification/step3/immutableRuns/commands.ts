@@ -2319,7 +2319,13 @@ export interface ValidatedImmutableRunCommandsV1 {
   readonly commandRoots: readonly RecordRef[];
 }
 
+type OrdinaryTargets = Pick<
+  ImmutableRunNativeViewV1,
+  "ownerOf" | "descriptorOf" | "isBlockLive" | "isInlineLive"
+>;
+
 interface CommandReplayCursor {
+  readonly targets: OrdinaryTargets;
   atRoot: RecordRef;
   readonly indexes: Map<string, ImmutableRunSourceIndex>;
 }
@@ -2360,10 +2366,25 @@ export function validateImmutableRunCommandsReferenceV1(
   return validateCommands(input, provider, "reference");
 }
 
+/**
+ * Resume command validation from locally verified manifest Refs in this exact
+ * native ancestry. Only the native recovery path establishes that precondition.
+ * The complete union must already pass protocol and native provenance checks.
+ * A suffix never inherits a mutable source cursor from a prior invocation.
+ */
+export function validateImmutableRunSuffixV1(
+  protocol: ImmutableRunProtocolV1,
+  provider: ImmutableRunColdViewProviderV1,
+  verified: ReadonlySet<string>,
+): void {
+  validateCommands(protocol, provider, "incremental", verified);
+}
+
 function validateCommands(
   input: readonly CanonicalRecordEntry[] | ImmutableRunProtocolV1,
   provider: ImmutableRunColdViewProviderV1,
   replay: "incremental" | "reference",
+  verified?: ReadonlySet<string>,
 ): ValidatedImmutableRunCommandsV1 {
   const protocol =
     input instanceof ImmutableRunProtocolV1
@@ -2389,6 +2410,10 @@ function validateCommands(
     if (body[0] === "genesis") continue;
     if (!isCommandBody(body))
       throw new TypeError("Manifest command body is invalid.");
+    if (verified?.has(JSON.stringify(entry.ref))) {
+      cursor = undefined;
+      continue;
+    }
     if (body[0] === "apply")
       cursor = validateApplyManifest(
         entry,
@@ -2396,7 +2421,9 @@ function validateCommands(
         byRef,
         protocol,
         provider,
-        replay === "incremental" ? { cursor } : undefined,
+        replay === "incremental"
+          ? { cursor, resume: verified !== undefined }
+          : undefined,
       );
     else {
       cursor = undefined;
@@ -2978,14 +3005,15 @@ function validateApplyManifest(
   entries: ReadonlyMap<string, CanonicalRecordEntry>,
   protocol: ImmutableRunProtocolV1,
   provider: ImmutableRunColdViewProviderV1,
-  replay: Readonly<{ cursor: CommandReplayCursor | undefined }> | undefined,
+  replay:
+    | Readonly<{ cursor: CommandReplayCursor | undefined; resume: boolean }>
+    | undefined,
 ): CommandReplayCursor | undefined {
   const authoredBase = provider.authoredBase(manifest.ref);
   if (!sameRef(authoredBase.semanticRoot, body[1]))
     throw new TypeError(
       "Native authored base has the wrong semantic root label.",
     );
-  const accepted = authoredBase.view;
   const context = requireEntry(entries, body[2], "context");
   const envelope = requireEntry(entries, body[3], "envelope");
   const envelopeBody = envelope.record[10];
@@ -3046,25 +3074,34 @@ function validateApplyManifest(
       ({ operation }) =>
         operation.kind === "insert-text" || operation.kind === "delete-text",
     );
+  // A validated ordinary edit adds tokens only to already-live targets.
+  // It cannot change ownership, descriptors or liveness. Reuse just those
+  // queries on an exact-root continuation, never token lists or effects.
+  // Every command still checks its own native dependency label above.
   const cursor = eligible
     ? replay.cursor !== undefined && sameRef(replay.cursor.atRoot, body[1])
       ? replay.cursor
-      : { atRoot: body[1], indexes: new Map<string, ImmutableRunSourceIndex>() }
+      : {
+          atRoot: body[1],
+          targets: authoredBase.view,
+          indexes: new Map<string, ImmutableRunSourceIndex>(),
+        }
     : undefined;
-  validateStructuralRows(
-    decodedEnvelope,
-    body,
-    rows,
-    entries,
-    accepted,
-    operations,
-  );
+  if (!eligible)
+    validateStructuralRows(
+      decodedEnvelope,
+      body,
+      rows,
+      entries,
+      authoredBase.view,
+      operations,
+    );
   validatePayloadRows(
     operations,
     body,
     rows,
     entries,
-    accepted,
+    replay?.resume && cursor ? cursor.targets : authoredBase.view,
     protocol,
     identity,
     cursor,
@@ -3489,7 +3526,7 @@ function validatePayloadRows(
   body: CommandBody,
   rows: ReadonlyMap<string, OperationRow>,
   entries: ReadonlyMap<string, CanonicalRecordEntry>,
-  accepted: ImmutableRunNativeViewV1,
+  accepted: OrdinaryTargets,
   protocol: ImmutableRunProtocolV1,
   effectIdentity: string,
   cursor: CommandReplayCursor | undefined,

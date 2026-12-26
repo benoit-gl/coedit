@@ -1,0 +1,1141 @@
+{
+  "mountedSource": {
+    "localCommit": "a29a362a423c5ca55cd87f00e8b2937fa6f46087",
+    "sourceTree": "8c10d6ab358571ed28407e3ad2f8169cc84e65bd",
+    "publishedCommit": "704bf7259198a11b19ed63d0108c3d12f9cb4376"
+  },
+  "diagnosticSource": {
+    "localCommit": "a70dba5bd2be0ed4029a97a43df6ec20136d511c",
+    "sourceTree": "37a3cdcbdfb33819df8c3adf293974931a39a5e6",
+    "publishedCommit": "263110d4932e799a964dc505d0909983930d8c41"
+  },
+  "profile": {
+    "host": "Linux 6.18.64, AMD EPYC 9V74, CPU quota 4, memory limit 16 GiB",
+    "runtime": {
+      "browser": "156.0.8078.4",
+      "node": "v24.19.0",
+      "os": "6.18.64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "packages": {
+        "@automerge/automerge": "3.4.1",
+        "playwright": "1.64.0",
+        "prosemirror-view": "1.42.6",
+        "vite": "7.3.6"
+      }
+    }
+  },
+  "scope": "Unit 10 opt-in qualification of atomic delivery. No production selection.",
+  "reproduction": [
+    "Apply the checkpoint-message.patch from the recorded tree to a separate export with pinned dependencies. See UNIT10_SCENARIOS.md for the commands. The clean checkout provides the trie controls.",
+    "For each journal decode base64, gunzip and parse JSON Lines. Each line contains the original nonempty file with relative path, UTF-8 content, size in bytes and SHA-256. Retain warm-ups, incomplete cells and failures. Match the commit tree independently of publication metadata."
+  ],
+  "mounted": [
+    {
+      "file": "baseline.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 0,
+        "blocks": 0
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianColdOpenToEditableMs": {
+        "alice": 5.5,
+        "bob": 9.7
+      },
+      "incoming": {
+        "effects": 1,
+        "projected": 8,
+        "medianRemoteFrameMs": 16.05,
+        "rangeRemoteFrameMs": [14.5, 16.3],
+        "medianReceiptToNativeMs": 0.9,
+        "medianAdapterMs": 3.45,
+        "medianRefreshAndSelectionMs": 0.6
+      },
+      "returning": {
+        "effects": 7,
+        "projected": 8,
+        "medianRemoteFrameMs": 13.5,
+        "rangeRemoteFrameMs": [11.7, 18.9],
+        "medianReceiptToNativeMs": 1.4,
+        "medianAdapterMs": 11.25,
+        "medianRefreshAndSelectionMs": 0.5
+      },
+      "maxLocalFeedbackMs": 37.2,
+      "largestPending": 1,
+      "largestDriverBacklog": 1,
+      "medianWorstDeadlineToKeydownMs": 2.9,
+      "coalesced": 0,
+      "absent": 0,
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 23.18,
+      "medianDrainAfterLastDeadlineMs": 37.23,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "history1024.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 1024,
+        "blocks": 0
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianColdOpenToEditableMs": {
+        "alice": 5876.8,
+        "bob": 6365.8
+      },
+      "incoming": {
+        "effects": 1,
+        "projected": 8,
+        "medianRemoteFrameMs": 13.75,
+        "rangeRemoteFrameMs": [7.3, 56.6],
+        "medianReceiptToNativeMs": 2.2,
+        "medianAdapterMs": 4.85,
+        "medianRefreshAndSelectionMs": 0.85
+      },
+      "returning": {
+        "effects": 7,
+        "projected": 8,
+        "medianRemoteFrameMs": 15.55,
+        "rangeRemoteFrameMs": [11.1, 28.9],
+        "medianReceiptToNativeMs": 2.1,
+        "medianAdapterMs": 12.5,
+        "medianRefreshAndSelectionMs": 0.45
+      },
+      "maxLocalFeedbackMs": 16.6,
+      "largestPending": 1,
+      "largestDriverBacklog": 1,
+      "medianWorstDeadlineToKeydownMs": 6.7,
+      "coalesced": 0,
+      "absent": 0,
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 29.55,
+      "medianDrainAfterLastDeadlineMs": 104.34,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "batch64.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 40/40 passed",
+      "growth": {
+        "history": 64,
+        "blocks": 0
+      },
+      "measured": 40,
+      "passed": 40,
+      "warmupFailures": 0,
+      "medianColdOpenToEditableMs": {
+        "alice": 72.7,
+        "bob": 71.8
+      },
+      "incoming": {
+        "effects": 7,
+        "projected": 40,
+        "medianRemoteFrameMs": 14.8,
+        "rangeRemoteFrameMs": [11.7, 74.3],
+        "medianReceiptToNativeMs": 1.3,
+        "medianAdapterMs": 10.15,
+        "medianRefreshAndSelectionMs": 0.6
+      },
+      "returning": {
+        "effects": 7,
+        "projected": 40,
+        "medianRemoteFrameMs": 12.15,
+        "rangeRemoteFrameMs": [9.8, 25.3],
+        "medianReceiptToNativeMs": 1.2,
+        "medianAdapterMs": 10.0,
+        "medianRefreshAndSelectionMs": 0.4
+      },
+      "maxLocalFeedbackMs": 18.9,
+      "largestPending": 1,
+      "largestDriverBacklog": 1,
+      "medianWorstDeadlineToKeydownMs": 2.61,
+      "coalesced": 0,
+      "absent": 0,
+      "issueDeadlinesMissed": 360,
+      "maxDeadlineToKeydownMs": 29.11,
+      "medianDrainAfterLastDeadlineMs": 41.09,
+      "localRanks": {
+        "p90": {
+          "within target in observed sample": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "batch1024.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 4/4 passed",
+      "growth": {
+        "history": 1024,
+        "blocks": 0
+      },
+      "measured": 4,
+      "passed": 4,
+      "warmupFailures": 0,
+      "medianColdOpenToEditableMs": {
+        "alice": 6110.3,
+        "bob": 6771.5
+      },
+      "incoming": {
+        "effects": 7,
+        "projected": 4,
+        "medianRemoteFrameMs": 17.3,
+        "rangeRemoteFrameMs": [15.9, 29.9],
+        "medianReceiptToNativeMs": 2.65,
+        "medianAdapterMs": 12.0,
+        "medianRefreshAndSelectionMs": 0.75
+      },
+      "returning": {
+        "effects": 7,
+        "projected": 4,
+        "medianRemoteFrameMs": 12.6,
+        "rangeRemoteFrameMs": [11.6, 13.6],
+        "medianReceiptToNativeMs": 1.75,
+        "medianAdapterMs": 9.35,
+        "medianRefreshAndSelectionMs": 0.5
+      },
+      "maxLocalFeedbackMs": 16.7,
+      "largestPending": 1,
+      "largestDriverBacklog": 1,
+      "medianWorstDeadlineToKeydownMs": 2.74,
+      "coalesced": 0,
+      "absent": 0,
+      "issueDeadlinesMissed": 36,
+      "maxDeadlineToKeydownMs": 19.58,
+      "medianDrainAfterLastDeadlineMs": 110.9,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Sequential mounted runs without a parallel suite or other campaign. Earlier live-projection results came from different runs. No causal speedup estimate.",
+    "Medians pool passing measured bursts across cadences and delays. Incoming packets overlap the paced workload. Return packets follow typing. Visibility ends at a pre-paint callback. Drain includes the return exchange and persistence. Native time includes selection capture and staging. Adapter time includes settlement. Refresh includes selection restoration. Medians need not add up.",
+    "Pending includes driver backlog. Local feedback ranks stay separate per operation, cadence and delay. See the journals for confidence limits and scheduling misses.",
+    "The native staging copy, concurrent settlement and join actors remain recurring costs. No native byte counts or general locality conclusion. Scenario 6 stays open."
+  ],
+  "batchProbe": {
+    "file": "batch-work.jsonl.gz.b64",
+    "ordinaryInbound": [
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "lower",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "generated",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "lower",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "generated",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "lower",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "generated",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "lower",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "generated",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "lower",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 241,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "generated",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 241,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "lower",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 309,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "generated",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 309,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 4
+        }
+      }
+    ]
+  },
+  "pairedProbe": {
+    "localCommit": "1cbca0772b2ec547b02eb17834d239cce71cf110",
+    "sourceTree": "3da93e96809bab67b3cbfd8507ce0694d7aab94d",
+    "publishedCommit": "45dbf055a7d47ecb16e93c0a02771ef547b3f283",
+    "file": "paired-work.jsonl.gz.b64",
+    "note": "Both ID orders at equal actor counts, then a second concurrent receipt from the same writer. Includes reruns of the original single-insertion and forced-high sender batch probes. These untimed diagnostics could overlap the separate lifecycle control.",
+    "ordinaryInbound": [
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 2
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 2
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 2
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 2
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 219,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 261,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 241,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 2
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 295,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 241,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 295,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 309,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3,
+          "749": 2
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "peer-first",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 311,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 309,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 3
+        },
+        "phase": "peer-merge",
+        "actorsBefore": 2,
+        "actorsAfter": 4
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "peer-last",
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 311,
+        "fullSnapshots": 0,
+        "validationInputRecords": 0,
+        "enumeratedUnrelatedIds": 0,
+        "nativeEntries": {
+          "106": 1,
+          "117": 1,
+          "119": 2
+        },
+        "phase": "repeat-peer-merge",
+        "actorsBefore": 4,
+        "actorsAfter": 5
+      }
+    ]
+  },
+  "campaign": {
+    "journals": [
+      "campaign-controls.jsonl.gz.b64",
+      "campaign-lifecycle.jsonl.gz.b64"
+    ],
+    "scenarios": ["pass", "pass", "pass", "pass", "pass", "blocked", "pass"],
+    "history": {
+      "history": 5000,
+      "exit": 0,
+      "signal": null,
+      "wallMs": 73481.50918699999,
+      "complete": true,
+      "lastPhase": "retained-and-effect-oracles",
+      "peakRssKiB": 1951576,
+      "heapLimitBytes": 2348810240,
+      "encodedBytes": 5706153,
+      "verifiedEffects": 5023,
+      "phaseMs": {
+        "initial-load": 4622.951592999998,
+        "first-after-reopen": 1.974659999999858,
+        "following-after-reopen": 1.1574370000016643,
+        "save": 491.8229790000041,
+        "lifecycle-load": 5032.860794,
+        "capture": 239.87614200000098,
+        "materialize": 0.2722009999997681,
+        "restore": 150.7224419999984,
+        "peer-load": 5733.8263249999945,
+        "peer-edit": 1.6558989999975893,
+        "peer-save": 575.7884350000022,
+        "merge": 10631.173979999992,
+        "first-after-transition": 1.7817589999904158,
+        "following-edit": 0.809090999988257
+      }
+    },
+    "ordinaryInbound": [
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "lower",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "generated",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "lower",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "generated",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "lower",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "generated",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "lower",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 29,
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "generated",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 32,
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "lower",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 32,
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "generated",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 47,
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "lower",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "route": "project",
+        "nativeForks": 2,
+        "materializations": 0,
+        "indexVisits": 47,
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "generated",
+        "validationInputRecords": 0,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      }
+    ]
+  }
+}

@@ -38,11 +38,29 @@ The [versioned writable join](evidence/immutable-runs/paragraph-delivery/VERSION
 second insertion at the reconciled gap through another exchange and reopen on both devices.
 The [writable split follow-up](UNIT10_SCENARIOS.md#writable-split-follow-up) records both split destinations
 and the two mounted editors.
+The [checkpoint follow-up](UNIT10_SCENARIOS.md#checkpoint-and-native-work-follow-up) records bounded
+replay equivalence, the 5,000-edit peer-load failure and the native actor rewrite during ordinary typing.
+The [live projection results](UNIT10_SCENARIOS.md#live-projection-results) compare ordinary remote
+delivery during typing with the earlier admission path and identify the remaining native costs.
+The [batch results](UNIT10_SCENARIOS.md#ordinary-edit-batch-results) cover seven edits in each direction,
+the first encounter between concurrent writers and a repeat exchange.
+The [settlement results](UNIT10_SCENARIOS.md#settlement-results) compare native copies, failed
+receipts and join actors across complete exchanges.
+The [deferred join results](UNIT10_SCENARIOS.md#deferred-join-results) cover two concurrent heads,
+the next local edit, Version capture and the return of a third writer.
+The [continuation results](UNIT10_SCENARIOS.md#resuming-a-deferred-pair) compare mounted receipt
+after reopening and capture, checkpoint reuse and replay of overlapping settlements.
 The [work plan](WORK_PLAN.md#execution-order) links the current work order to the landed evidence.
 
-The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the landed trie qualification layout,
-its reproducible headless runner, source-bound JavaScript work observations and lifecycle intervals.
-The [current results](IMMUTABLE_RUN_RESULTS.md) distinguish completed observations from remaining qualification.
+The [immutable-run profile](IMMUTABLE_RUN_PROFILE.md) describes the guarded deferred pair and its headless runner.
+The [guarded report](evidence/immutable-runs/guarded/REPORT.md) covers publication, recovery and mounted delivery.
+The [deferred work report](evidence/immutable-runs/guarded/deferred-work/README.md) identifies a recurring
+local cost after reopen. The [oversized record experiment](evidence/immutable-runs/guarded/root-bytes/README.md)
+reduces that cost for large records. Small edits in retained History still block unit 10.
+The [all-command variant](evidence/immutable-runs/guarded/command-bytes/README.md) avoids those payload
+moves in the matched runs. The cost of moving native change hashes remains open.
+For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
+[pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
 Run `npm run step3:immutable-runs -- --small --out PATH.jsonl` for a bounded smoke run.
 These records preserve the old failures and do not select a carrier or close unit 11's final comparison.
 

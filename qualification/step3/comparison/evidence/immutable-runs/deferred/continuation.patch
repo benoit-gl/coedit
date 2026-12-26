@@ -1,0 +1,1026 @@
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -259,6 +259,8 @@
+
+ /** Detached cold state returned after validating a native document. */
+ export interface ImmutableRunNativeActivationV1 {
++  /** An unrouted pair can rebuild the full overlap counts at open. */
++  readonly reversiblePair: boolean;
+   /** Current single semantic readiness root. */
+   readonly root: RecordRef;
+   /** Validated immutable record entries. */
+@@ -345,6 +347,9 @@
+   // Only a completed activation advances this frontier. Warm local changes
+   // remain in the same untrusted suffix as incoming changes until admission.
+   #verified: VerifiedFrontier | undefined;
++  // Keep only the observed frontier and root. Reading a capture's native
++  // change during delivery would also decode its full snapshot.
++  #observed: { hash: string; root: RecordRef; heads: string[] } | undefined;
+   private canonicalByUuid = new Map<string, string>();
+   private activation: ImmutableRunNativeActivationV1 | undefined;
+   // Cached sync frontier. May omit redundant acknowledgements of peer
+@@ -410,7 +415,7 @@
+   }
+
+   /**
+-   * Cold-validate one settled local frontier before issuing a validation receipt.
++   * Cold-validate the exact saved local frontier before issuing a validation receipt.
+    * The returned bytes supplement the native History and cannot replace it.
+    */
+   public static checkpoint(
+@@ -419,11 +424,12 @@
+     validatorVersion: string,
+   ): Uint8Array {
+     const document = A.load<NativeState>(encoded);
+-    const settled = A.getHeads(document).length === 1;
++    const saved = A.getHeads(document).sort();
+     const native = AutomergeImmutableRunDocument.activateLoaded(document);
+-    // An open may stage a join. Its newly authored hash is absent from the
+-    // supplied bytes and cannot identify a reusable prefix of those bytes.
+-    if (!settled)
++    // A pair's virtual join is derived on every open. Only the two real
++    // heads and committed records belong to the reusable prefix. Reject any
++    // recovery that needed to author an as-yet unsaved native change.
++    if (JSON.stringify(saved) !== JSON.stringify(native.heads()))
+       throw new TypeError(
+         "Save the settled native frontier before checkpointing.",
+       );
+@@ -572,12 +578,11 @@
+       throw new TypeError("Capture token is already used.");
+     const join = this.#deferred;
+     const packs = this.messageIndex.prepare(join ? [join] : []);
+-    const observation = JSON.stringify([
++    const root =
+       join?.ref ??
+-        decodeRef(readCell(this.document.semanticRoot, "Semantic root")),
+-      material,
+-      [...A.getHeads(this.document)].sort(),
+-    ]);
++      decodeRef(readCell(this.document.semanticRoot, "Semantic root"));
++    const heads = [...A.getHeads(this.document)].sort();
++    const observation = JSON.stringify([root, material, heads]);
+     try {
+       this.document = A.change(
+         this.document,
+@@ -587,6 +592,7 @@
+           draft.captures[token] = cell(observation);
+         },
+       );
++      this.#observed = { hash: A.getHeads(this.document)[0]!, root, heads };
+       if (join) {
+         this.messageIndex.adopt(A.getHeads(this.document)[0]!, packs);
+         this.canonicalByUuid.set(join.record[2], join.canonical);
+@@ -703,6 +709,7 @@
+   public stageSync(
+     state: ReturnType<typeof A.initSyncState>,
+     message: A.SyncMessage,
++    reversiblePair = false,
+   ): NativeReceipt {
+     const before = this.document;
+     // Suppression is outbound only. A complete incoming edit can depend
+@@ -728,7 +735,7 @@
+       this.mergeEncoded(A.save(received));
+     };
+     const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
+-    const batch = this.projectableChanges(received, delta);
++    const batch = this.projectableChanges(received, delta, reversiblePair);
+     if (!batch) return bulk;
+     const { commands, joins, added, root, join } = batch;
+     // Two concurrent successors of the same pair can carry the same
+@@ -784,9 +791,16 @@
+   private projectableChanges(
+     received: A.Doc<NativeState>,
+     delta: ReturnType<typeof A.getChangesMetaSince>,
++    reversiblePair: boolean,
+   ) {
+-    const baseline = this.#verified?.heads;
++    const baseline = this.#verified;
+     if (!baseline) return;
++    const current = A.getHeads(this.document);
++    const observed =
++      current.length === 1 && current[0] === this.#observed?.hash
++        ? this.#observed
++        : undefined;
++    let besideCapture = false;
+     const remaining = new Set(delta.map(({ hash }) => hash));
+     const commands: NativeProjectionStep[] = [];
+     const joins: CanonicalRecordEntry[] = [];
+@@ -796,8 +810,19 @@
+     let previous:
+       { hash: string; concurrent: readonly RecordRef[] } | undefined;
+     const rootAt = (hash: string) => {
+-      const versions = this.#verified?.rootVersions.get(hash);
+-      const metadata = this.#verified?.metadata.get(hash);
++      // A validated capture over one head did not write semanticRoot.
++      // Its unique native cell is still the parent's exact cell, even
++      // when that parent itself captured a Version after a folded join.
++      if (
++        observed?.heads.length === 1 &&
++        observed.heads[0] === hash &&
++        !A.getConflicts(this.document, "semanticRoot")
++      ) {
++        const id = A.getObjectId(this.document.semanticRoot);
++        if (id) return { id, root: observed.root };
++      }
++      const versions = baseline.rootVersions.get(hash);
++      const metadata = baseline.metadata.get(hash);
+       return metadata && versions?.length === 1
+         ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
+         : writtenRoot(received, hash);
+@@ -835,7 +860,16 @@
+           if (!pair || !sameRef(body[1], folded.ref)) return;
+           parents = pair;
+         } else {
+-          const prior = deps.find((dep) => rootAt(dep)?.id === write.pred[0]);
++          // A retained writer can also list its own earlier change.
++          // Both dependencies may carry the very same root object.
++          const shared =
++            observed?.heads.length === 1 ? observed.heads[0] : undefined;
++          const prior =
++            shared &&
++            deps.includes(shared) &&
++            rootAt(shared)?.id === write.pred[0]
++              ? shared
++              : deps.find((dep) => rootAt(dep)?.id === write.pred[0]);
+           if (
+             write.pred.length !== 1 ||
+             !prior ||
+@@ -844,6 +878,22 @@
+             return;
+           parents = [prior];
+         }
++        // Only a single linear branch from the exact observed frontier
++        // can ignore the local Version for text projection. The capture
++        // itself remains a native parent of the eventual settlement.
++        if (
++          observed &&
++          remaining.size === delta.length &&
++          sameRef(body[1], observed.root) &&
++          JSON.stringify([...parents].sort()) === JSON.stringify(observed.heads)
++        )
++          besideCapture = true;
++        if (
++          besideCapture &&
++          commands.length &&
++          (deps.length !== 1 || deps[0] !== previous?.hash)
++        )
++          return;
+         let concurrent: readonly RecordRef[];
+         if (previous && previous.hash === parents[0] && deps.length === 1) {
+           // Consecutive edits on the same branch inherit the same
+@@ -855,10 +905,30 @@
+             commands.length || joins.length ? received : this.document;
+           for (const meta of A.getChangesMetaSince(doc, parents)) {
+             if (remaining.has(meta.hash)) continue;
+-            // Overlap counters exist only since activation. A writer's
+-            // redundant direct dep must already be covered by the parent.
+-            if (baseline.includes(meta.hash) || deps.includes(meta.hash))
+-              return;
++            // Roll back across activation only for an ordinary suffix
++            // with reconstructed counts. No structural or routed history.
++            if (deps.includes(meta.hash)) return;
++            // After the first settlement this same validated capture is
++            // an ancestor of our tip. It contributes no text facts. Keep
++            // checking every missing change on both sides of it.
++            if (
++              (!observed || besideCapture) &&
++              meta.hash === this.#observed?.hash
++            )
++              continue;
++            if (besideCapture) return;
++            if (baseline.metadata.has(meta.hash)) {
++              // A validated capture or pure settlement contributes no
++              // text of its own. Its command ancestors are visited
++              // separately. A join folded into an edit must still count.
++              if (
++                decodeChangeMessageV1(meta.message).every((pack) =>
++                  pack.entries.every((entry) => entry.record[3] === "join"),
++                )
++              )
++                continue;
++              if (!reversiblePair || !ordinaryTip(received, meta.hash)) return;
++            }
+             const other = writtenRoot(received, meta.hash);
+             if (!other) return;
+             missing.push(other.root);
+@@ -874,17 +944,41 @@
+     // Join-only acknowledgements need the idle-link suppression in reconcile.
+     if (!commands.length) return;
+     const tips: RecordRef[] = [];
+-    for (const hash of A.getHeads(received)) {
++    const heads = A.getHeads(received);
++    if (
++      besideCapture &&
++      (!observed ||
++        commands.length !== delta.length ||
++        !previous ||
++        heads.length !== 2 ||
++        !heads.includes(observed.hash) ||
++        !heads.includes(previous.hash))
++    )
++      return;
++    for (const hash of heads) {
++      if (besideCapture && hash === observed?.hash) continue;
+       const cell = writtenRoot(received, hash);
+       if (!cell) return;
+       tips.push(cell.root);
+     }
+     // A capture may have committed the same pair as an incoming edit.
+     // Its label is then an ancestor of the edit. Settle only maximal labels.
+-    if (tips.length > 1 && hasCaptureTip(received)) return;
+-    const deferred = deferredPair(received);
++    // A valid peer may also have committed a standalone copy of the
++    // join folded into an incoming edit. Its native tip is not maximal
++    // in the semantic graph. Let cold replay compute the actual maxima.
++    if (
++      tips.length > 1 &&
++      (hasCaptureTip(received) ||
++        joins.some((join) => tips.some((tip) => sameRef(tip, join.ref))))
++    )
++      return;
++    // The captured label is an ancestor of the last command. Keep just
++    // that command as input, including when both wrote the same pair.
++    const deferred = besideCapture ? undefined : deferredPair(received);
+     const join =
+-      tips.length > 1 && !deferred ? joinRecord(received, tips) : undefined;
++      besideCapture || (tips.length > 1 && !deferred)
++        ? joinRecord(received, tips)
++        : undefined;
+     if (join) {
+       joins.push(join);
+       added.push(join);
+@@ -935,6 +1029,7 @@
+     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
+     this.activation = candidate.activation;
+     this.#verified = candidate.#verified;
++    this.#observed = candidate.#observed;
+   }
+
+   /** Performs complete layout, record, command, and native-provenance validation. */
+@@ -1008,9 +1103,35 @@
+       );
+     else validateImmutableRunCommandsV1(protocol, provider);
+     provider.finishRecovery();
++    const heads = A.getHeads(this.document);
++    this.#observed = undefined;
++    if (heads.length === 1) {
++      const hash = heads[0]!;
++      const writes = extractCellWrites(
++        A.inspectChange(this.document, hash)!,
++        this.document.captures,
++        "capture",
++      );
++      if (writes.size === 1) {
++        const token = writes.keys().next().value!;
++        const capture = this.readCapture(token)!;
++        this.#observed = {
++          hash,
++          root: capture.root,
++          heads: [...capture.heads].sort(),
++        };
++      }
++    }
+     this.#verified = staged;
+     this.#deferred = deferred;
+-    this.activation = Object.freeze({ root, entries, protocol, provider });
++    const reversiblePair = !!deferred && !protocol.routesAt(root).length;
++    this.activation = Object.freeze({
++      root,
++      entries,
++      protocol,
++      provider,
++      reversiblePair,
++    });
+     this.activeRunSourceUnits = protocol.runSourceUnits;
+     return this.activation;
+   }
+@@ -2275,34 +2396,40 @@
+   if (heads.length !== 2) return;
+   const tips: RecordRef[] = [];
+   for (const hash of heads) {
+-    const change = A.inspectChange(doc, hash)!;
+-    const records = decodeChangeMessageV1(change.message).flatMap(
+-      (p) => p.entries,
+-    );
+-    const manifest = records.find((e) => e.record[3] === "manifest");
+-    const body = manifest?.record[10];
+-    if (
+-      !manifest ||
+-      !body ||
+-      !isCommandBody(body) ||
+-      body[0] !== "apply" ||
+-      !body[4] ||
+-      body[6].length ||
+-      body[7].length ||
+-      body[5].some((row) => row[0] !== "payload")
+-    )
+-      return;
+-    const effect = records.find((e) => sameRef(e.ref, body[4]!));
+-    if (!effect || effect.record[3] !== "payload-effect-v2") return;
+-    const payloads = decodeImmutableRunPayloadOperationsV1(
+-      effect.record[10][2] as string,
+-    ).map((r) => r.operation);
+-    if (!isOrdinaryTextChange({ payloads })) return;
+-    requireRootWrite(change, doc, encodeRef(manifest.ref));
+-    tips.push(manifest.ref);
++    const tip = ordinaryTip(doc, hash);
++    if (!tip) return;
++    tips.push(tip);
+   }
+   if (sameRef(tips[0]!, tips[1]!)) return;
+   return joinRecord(doc, tips, heads);
++}
++
++function ordinaryTip(doc: A.Doc<NativeState>, hash: string) {
++  const change = A.inspectChange(doc, hash)!;
++  const records = decodeChangeMessageV1(change.message).flatMap(
++    (p) => p.entries,
++  );
++  const manifest = records.find((e) => e.record[3] === "manifest");
++  const body = manifest?.record[10];
++  if (
++    !manifest ||
++    !body ||
++    !isCommandBody(body) ||
++    body[0] !== "apply" ||
++    !body[4] ||
++    body[6].length ||
++    body[7].length ||
++    body[5].some((row) => row[0] !== "payload")
++  )
++    return;
++  const effect = records.find((e) => sameRef(e.ref, body[4]!));
++  if (!effect || effect.record[3] !== "payload-effect-v2") return;
++  const payloads = decodeImmutableRunPayloadOperationsV1(
++    effect.record[10][2] as string,
++  ).map((r) => r.operation);
++  if (!isOrdinaryTextChange({ payloads })) return;
++  requireRootWrite(change, doc, encodeRef(manifest.ref));
++  return manifest.ref;
+ }
+
+ // A retained writer can add a redundant dependency. Select the two overwritten
+@@ -2346,7 +2473,12 @@
+   const roots: RecordRef[] = [];
+   for (const dep of deps) {
+     const cell = writtenRoot(received, dep);
+-    if (!cell || !predecessors.includes(cell.id)) return false;
++    // Native concurrency alone cannot establish semantic independence for
++    // joins. An input label may also be folded into another input's ancestry,
++    // even if this settlement is buried inside the packet. Only command tips
++    // name independently authored effects. Reconcile all other inputs.
++    if (!cell || !predecessors.includes(cell.id) || !ordinaryTip(received, dep))
++      return false;
+     const outside = new Set(
+       A.getChangesMetaSince(received, [dep]).map(({ hash }) => hash),
+     );
+@@ -2425,13 +2557,15 @@
+   document: A.Doc<NativeState>,
+   maximalRoots: readonly RecordRef[],
+ ): A.Doc<NativeState> {
+-  // Concurrent folded captures can share one logical base with a successor.
+-  // Even if the native winner is the capture, publish the sole maximal label.
++  // A capture or standalone settlement can share one logical base with
++  // a successor. Publish the sole maximal label in either actor order
++  // whenever distinct native root cells still compete.
+   if (
+     maximalRoots.length > 1 ||
+     (maximalRoots.length === 1 &&
+       A.getHeads(document).length > 1 &&
+-      hasCaptureTip(document))
++      (hasCaptureTip(document) ||
++        A.getConflicts(document, "semanticRoot") !== undefined))
+   ) {
+     const join = joinRecord(document, maximalRoots);
+     return publishJoin(document, join);
+diff --git a/qualification/step3/immutableRuns/sourceIndex.ts b/qualification/step3/immutableRuns/sourceIndex.ts
+--- a/qualification/step3/immutableRuns/sourceIndex.ts
++++ b/qualification/step3/immutableRuns/sourceIndex.ts
+@@ -120,7 +120,7 @@
+   readonly #generation: RecordRef;
+   readonly #runs = new Map<string, Run>();
+   readonly #work: ImmutableRunIndexWork | undefined;
+-  // Only overlapping contributions since activation need multiplicity.
++  // Only overlapping contributions need multiplicity.
+   readonly #extraClocks = new Map<bigint, number>();
+   readonly #extraErases = new Map<Leaf, number>();
+   #root: Node | undefined;
+@@ -132,6 +132,7 @@
+   public constructor(
+     projection: ImmutableRunGenerationProjectionV1,
+     work?: ImmutableRunIndexWork,
++    recoverOverlaps = false,
+   ) {
+     this.#generation = refCopy(projection.generation);
+     this.#maximum = projection.maximumCounter;
+@@ -187,6 +188,24 @@
+     if (this.length !== projection.text.length)
+       throw new TypeError("Source projection length differs.");
+     if (this.#work) this.#work.rebuiltUnits += ordered.length;
++    if (recoverOverlaps) {
++      // A late writer can omit either branch of a saved pair. Reconstruct
++      // multiplicity once at open so the journal can hide just that branch.
++      const clocks = new Set<bigint>();
++      const erased = new Set<Leaf>();
++      function count<K>(seen: Set<K>, extra: Map<K, number>, key: K) {
++        if (seen.has(key)) extra.set(key, (extra.get(key) ?? 0) + 1);
++        else seen.add(key);
++      }
++      for (const run of projection.runs)
++        count(clocks, this.#extraClocks, run.counter);
++      for (const erase of projection.erasures) {
++        count(clocks, this.#extraClocks, erase.counter);
++        this.eachErased(erase, (leaf) =>
++          count(erased, this.#extraErases, leaf),
++        );
++      }
++    }
+   }
+
+   /** Visible UTF-16 length without materializing text. */
+diff --git a/qualification/step3/immutableRuns/automergeCarrier.ts b/qualification/step3/immutableRuns/automergeCarrier.ts
+--- a/qualification/step3/immutableRuns/automergeCarrier.ts
++++ b/qualification/step3/immutableRuns/automergeCarrier.ts
+@@ -610,10 +610,15 @@
+
+   /** Receive a native message without serializing an already synchronized peer. */
+   public receiveSyncMessage(
+-    ...args: Parameters<AutomergeImmutableRunDocument["stageSync"]>
++    state: Parameters<AutomergeImmutableRunDocument["stageSync"]>[0],
++    message: Parameters<AutomergeImmutableRunDocument["stageSync"]>[1],
+   ) {
+     this.assertDerivedState();
+-    const packet = this.native.stageSync(...args);
++    const packet = this.native.stageSync(
++      state,
++      message,
++      this.activation.reversiblePair,
++    );
+     const receipt = {
+       state: packet.state,
+       nativeReceivedAt: packet.nativeReceivedAt,
+@@ -960,7 +965,11 @@
+       );
+       this.sourceIndexes.set(
+         descriptor.generation[0],
+-        new ImmutableRunSourceIndex(projection),
++        new ImmutableRunSourceIndex(
++          projection,
++          undefined,
++          this.activation.reversiblePair,
++        ),
+       );
+     }
+   }
+diff --git a/scripts/step3-unit10-checkpoint.mjs b/scripts/step3-unit10-checkpoint.mjs
+--- a/scripts/step3-unit10-checkpoint.mjs
++++ b/scripts/step3-unit10-checkpoint.mjs
+@@ -3,7 +3,7 @@
+ import * as A from "@automerge/automerge";
+ import { performance } from "node:perf_hooks";
+
+-export const validatorVersion = "unit10-deferred-routing3-v1";
++export const validatorVersion = "unit10-deferred-routing3-v2";
+ const repository = {};
+
+ export function checkpoint({ nativeBytes, Native }) {
+diff --git a/scripts/step3-unit10-continuation.test.mjs b/scripts/step3-unit10-continuation.test.mjs
+new file mode 100644
+--- /dev/null
++++ b/scripts/step3-unit10-continuation.test.mjs
+@@ -0,0 +1,534 @@
++import { encodeChangeMessageV1 } from "../qualification/step3/immutableRuns/changeMessageRecords.ts";
++import { prepareRecordPacksV1 } from "../qualification/step3/immutableRuns/packedRecordStore.ts";
++import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
++import { beforeAll, expect, it } from "vitest";
++import * as A from "@automerge/automerge";
++import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
++import { AutomergeImmutableRunDocument as Native } from "../qualification/step3/immutableRuns/nativeDocument.ts";
++import { commitRecordV1 as commitRecord } from "../qualification/step3/immutableRuns/record.ts";
++import {
++  checkpoint,
++  recover,
++  validatorVersion,
++} from "./step3-unit10-checkpoint.mjs";
++import {
++  heads,
++  inline,
++  makeFixture,
++  material,
++} from "./step3-unit10-recovery-fixture.mjs";
++
++const compare = (a, b) => a.localeCompare(b);
++const factory = (openActor) =>
++  createAutomergeImmutableRunCarrierFactory(
++    { encode: (x) => x, decode: (x) => x },
++    { compare, comparePrimary: compare },
++    { openActor, purePositionDecoder: true, paragraphRoutingVersion: 3 },
++  );
++let f;
++beforeAll(() => {
++  f = makeFixture({ factory, Native, commitRecord });
++});
++const doc = (p) => p.native.document;
++const load = (bytes) => factory().load(bytes);
++function edit(p, id, offset = 0) {
++  p.applyOrdinaryChange(
++    {
++      context: { actorId: id, effectId: id },
++      payloads: [
++        {
++          kind: "insert-text",
++          inlineContentId: inline,
++          offset,
++          text: "x",
++          origin: { kind: "human", id },
++        },
++      ],
++    },
++    p.readOrdinaryTextRange(inline, 0, 0).revision,
++  );
++}
++
++const issue = (nativeBytes) => ({
++  bytes: checkpoint({ Native, nativeBytes }),
++  heads: heads(nativeBytes),
++  validatorVersion,
++});
++function open(nativeBytes, local, source = "local") {
++  const published = [];
++  const result = recover({
++    nativeBytes,
++    source,
++    checkpoint: local,
++    factory,
++    publish: (s) => published.push(s),
++  });
++  expect(published.length).toBe(result.status === "editable" ? 1 : 0);
++  return { ...result, ...published[0] };
++}
++function resume(bytes, local = issue(bytes)) {
++  const r = open(bytes, local);
++  expect(r.status, r.detail).toBe("editable");
++  expect(r.trace.reused).toEqual([
++    { heads: [...local.heads].sort(), validatorVersion },
++  ]);
++  expect(r.trace.generated).toEqual([]);
++  expect(material(r.carrier)).toEqual(material(load(bytes)));
++  expect(r.carrier.native.heads()).toEqual(heads(bytes));
++  return r;
++}
++function send(p, base, author) {
++  const packet = frozenPacket(base, doc(author));
++  return p.receiveSyncMessage(packet.state, packet.bytes).route;
++}
++
++it("reuses exactly two saved heads, with no join in the receipt or the saved history", () => {
++  const base = f.merged.bytes;
++  const local = issue(base);
++  expect(local.heads).toHaveLength(2);
++  const r = resume(base, { ...local, heads: [...local.heads].reverse() });
++  expect(r.trace.validated).toEqual([]);
++  const virtual = r.carrier.native.activate().root;
++  expect(
++    JSON.parse(new TextDecoder().decode(local.bytes)).records,
++  ).not.toContainEqual(virtual);
++  for (const capture of [false, true]) {
++    const p = load(base);
++    const saved = p.snapshot();
++    const token = capture ? p.captureHistoricalState() : edit(p, "first");
++    const next = resume(p.encode(), local);
++    expect(next.trace.validated).toHaveLength(1);
++    expect(next.trace.validated[0].deps.sort()).toEqual(local.heads);
++    expect(next.carrier.native.heads()).toHaveLength(1);
++    edit(next.carrier, "continue");
++    const cold = resume(next.carrier.encode(), local);
++    expect(cold.trace.validated).toHaveLength(2);
++    if (capture)
++      expect(cold.carrier.materializeHistoricalState(token)).toEqual(saved);
++    expect(material(cold.materialize(local.heads))).toEqual(f.merged.expected);
++  }
++});
++it("reconstructs a new pair if only one branch advances", () => {
++  const base = f.merged.bytes;
++  const local = issue(base);
++  const next = A.merge(A.load(base), A.load(f.middle.bytes));
++  const result = resume(A.save(next), local);
++  expect(result.trace.validated).toHaveLength(1);
++  expect(result.carrier.native.heads()).toEqual(
++    [...f.middle.heads, ...f.bob.heads].sort(),
++  );
++  expect(material(result.materialize(local.heads))).toEqual(f.merged.expected);
++  edit(result.carrier, "after");
++  expect(material(load(result.carrier.encode()))).toEqual(
++    material(result.carrier),
++  );
++});
++it("rejects incomplete, relabelled, corrupted and unrelated receipts without publishing", () => {
++  const base = f.merged.bytes;
++  const local = issue(base);
++  const altered = local.bytes.slice();
++  altered[altered.length - 1] ^= 1;
++  for (const invalid of [
++    { ...local, heads: local.heads.slice(0, 1) },
++    { ...local, heads: [local.heads[1], local.heads[1]] },
++    { ...local, validatorVersion: "previous" },
++    { ...local, bytes: altered },
++  ]) {
++    expect(open(base, invalid)).toMatchObject({
++      status: "recovery-error",
++      trace: { reused: [] },
++    });
++  }
++  // Identical bytes accepted locally already have a trusted digest. Use a
++  // distinct, valid pair issued only in another repository.
++  const foreign = A.save(A.merge(A.load(f.end.bytes), A.load(f.bob.bytes)));
++  const other = {
++    bytes: Native.checkpoint(foreign, {}, validatorVersion),
++    heads: heads(foreign),
++    validatorVersion,
++  };
++  expect(open(foreign, other)).toMatchObject({
++    status: "recovery-error",
++    trace: { reused: [] },
++  });
++  expect(open(f.prefix.bytes, local).status).toBe("recovery-error");
++  const imported = open(base, { ...local, bytes: altered }, "fresh-import");
++  expect(imported.status).toBe("editable");
++  expect(imported.trace.reused).toEqual([]);
++  expect(imported.trace.validated.length).toBe(
++    A.stats(A.load(base)).numChanges,
++  );
++  expect(() => issue(f.malformed)).toThrow(/Authored run differs/);
++});
++it("requires saving a generated wider join before issuing the checkpoint", () => {
++  const third = load(f.seed.bytes);
++  edit(third, "third");
++  const raw = A.save(A.merge(A.load(f.merged.bytes), A.load(third.encode())));
++  expect(heads(raw)).toHaveLength(3);
++  expect(() => issue(raw)).toThrow(/settled/);
++  const recovered = open(raw, issue(f.merged.bytes));
++  expect(recovered.status).toBe("editable");
++  expect(recovered.trace.generated).toHaveLength(1);
++  expect(resume(recovered.carrier.encode()).trace.validated).toEqual([]);
++});
++
++function erase(p, id, start, end) {
++  p.applyOrdinaryChange(
++    {
++      context: { actorId: id, effectId: id },
++      payloads: [{ kind: "delete-text", inlineContentId: inline, start, end }],
++    },
++    p.readOrdinaryTextRange(inline, 0, 0).revision,
++  );
++}
++const union = (a, b) => A.save(A.merge(A.load(a), A.load(b)));
++for (const [name, reopen] of [
++  ["full", load],
++  ["checkpoint", (bytes) => resume(bytes).carrier],
++]) {
++  it(
++    name +
++      " projects a third concurrent branch after open, settling the wider union once",
++    () => {
++      const p = reopen(f.merged.bytes);
++      const c = load(f.seed.bytes);
++      edit(c, "third", 3);
++      erase(c, "fourth", 1, 5);
++      const expected = load(union(f.merged.bytes, c.encode()));
++      expect(send(p, f.seed.bytes, c)).toBe("project");
++      expect(p.native.heads()).toEqual(expected.native.heads());
++      expect(p.native.heads()).toHaveLength(1);
++      expect(material(p)).toEqual(material(expected));
++      expect(send(p, f.seed.bytes, c)).toBe("unchanged");
++      edit(p, "next", 2);
++      expect(material(load(p.encode()))).toEqual(material(p));
++    },
++  );
++  it(
++    name + " retains shared deletions and clocks while replaying one branch",
++    () => {
++      const a = load(f.seed.bytes),
++        b = load(f.seed.bytes);
++      erase(a, "left", 1, 4);
++      erase(b, "right", 2, 5);
++      const left = a.encode(),
++        pair = union(left, b.encode());
++      const p = reopen(pair);
++      edit(a, "after", 2);
++      const expected = load(union(pair, a.encode()));
++      expect(send(p, left, a)).toBe("project");
++      expect(p.native.heads()).toEqual(expected.native.heads());
++      expect(p.native.heads()).toHaveLength(2);
++      expect(material(p)).toEqual(material(expected));
++      edit(p, "next", 1);
++      expect(material(load(p.encode()))).toEqual(material(p));
++    },
++  );
++  it(
++    name + " rolls back a bad branch before accepting the corrected packet",
++    () => {
++      const a = load(f.seed.bytes),
++        b = load(f.seed.bytes);
++      edit(a, "left", 1);
++      edit(b, "right", 2);
++      const pair = union(a.encode(), b.encode());
++      const p = reopen(pair),
++        before = material(p);
++      const bad = frozenPacket(f.seed.bytes, A.load(f.bad.bytes));
++      expect(() => p.receiveSyncMessage(bad.state, bad.bytes)).toThrow(
++        /Authored run differs/,
++      );
++      expect(p.native.heads()).toEqual(heads(pair));
++      expect(material(p)).toEqual(before);
++      expect(send(p, f.seed.bytes, load(f.bob.bytes))).toBe("project");
++      expect(material(p)).toEqual(material(load(union(pair, f.bob.bytes))));
++    },
++  );
++}
++for (const folded of [false, true]) {
++  for (const actor of ["11", "ff"]) {
++    for (const count of [1, 7]) {
++      it(
++        "settles a " +
++          (folded ? "pair" : "single") +
++          " Version beside " +
++          count +
++          " edits with capture actor " +
++          actor,
++        () => {
++          const base = folded ? f.merged.bytes : f.seed.bytes;
++          const c = factory(actor.repeat(16)).load(base);
++          const saved = c.snapshot(),
++            token = c.captureHistoricalState(),
++            captured = c.encode();
++          const e = factory("33".repeat(16)).load(base);
++          for (let i = 0; i < count; i++) edit(e, "remote-" + i, i);
++          const incoming = e.encode();
++          const oracle = load(union(captured, incoming));
++          for (const p of [c, load(captured), resume(captured).carrier]) {
++            expect(send(p, base, e)).toBe("project");
++            expect(p.native.heads()).toEqual(oracle.native.heads());
++            expect(p.native.heads()).toHaveLength(1);
++            expect(material(p)).toEqual(material(oracle));
++            expect(send(p, base, e)).toBe("unchanged");
++            expect(p.materializeHistoricalState(token)).toEqual(saved);
++            edit(p, "continue");
++            const reopened = resume(p.encode()).carrier;
++            expect(material(reopened)).toEqual(material(p));
++            expect(reopened.materializeHistoricalState(token)).toEqual(saved);
++          }
++          expect(send(e, base, load(captured))).toBe("reconcile");
++          expect(e.native.heads()).toEqual(oracle.native.heads());
++          expect(e.materializeHistoricalState(token)).toEqual(saved);
++        },
++      );
++    }
++  }
++}
++it("keeps full validation for a Version on a different branch", () => {
++  const p = load(f.prefix.bytes),
++    snapshot = p.snapshot(),
++    token = p.captureHistoricalState();
++  const expected = load(union(p.encode(), f.bob.bytes));
++  expect(send(p, f.seed.bytes, load(f.bob.bytes))).toBe("reconcile");
++  expect(material(p)).toEqual(material(expected));
++  expect(p.materializeHistoricalState(token)).toEqual(snapshot);
++});
++it("uses the unchanged native root when the observed head is another Version", () => {
++  const p = load(f.merged.bytes);
++  const saved = p.snapshot();
++  const tokens = [p.captureHistoricalState(), p.captureHistoricalState()];
++  const base = p.encode();
++  const c = load(base),
++    e = load(base);
++  tokens.push(c.captureHistoricalState());
++  const captured = c.encode();
++  edit(e, "sibling");
++  const expected = load(union(captured, e.encode()));
++  for (const receiver of [c, load(captured), resume(captured).carrier]) {
++    expect(send(receiver, base, e)).toBe("project");
++    expect(receiver.native.heads()).toEqual(expected.native.heads());
++    expect(material(receiver)).toEqual(material(expected));
++    edit(receiver, "continued");
++    const cold = load(receiver.encode());
++    expect(material(cold)).toEqual(material(receiver));
++    for (const token of tokens)
++      expect(cold.materializeHistoricalState(token)).toEqual(saved);
++  }
++});
++function reconnect(p, q) {
++  const peers = [p, q],
++    states = [A.initSyncState(), A.initSyncState()];
++  for (let round = 0; round < 12; round++) {
++    let count = 0;
++    for (const i of [0, 1]) {
++      const [next, message] = peers[i].native.generateSyncMessage(states[i]);
++      states[i] = next;
++      if (!message) continue;
++      count++;
++      const j = 1 - i;
++      states[j] = peers[j].receiveSyncMessage(states[j], message).state;
++    }
++    if (!count) {
++      expect(p.native.heads()).toEqual(q.native.heads());
++      expect(material(p)).toEqual(material(q));
++      return;
++    }
++  }
++  throw Error("Peers failed to idle");
++}
++it.each(["third", "capture"])(
++  "reconnects a %s race after the first key and resumes editing",
++  (scenario) => {
++    const p = resume(f.merged.bytes).carrier,
++      saved = p.snapshot();
++    const base = scenario === "third" ? f.seed.bytes : f.merged.bytes;
++    const token =
++      scenario === "capture" ? p.captureHistoricalState() : undefined;
++    const e = load(base);
++    edit(e, "remote", 2);
++    expect(send(p, base, e)).toBe("project");
++    edit(p, "local");
++    reconnect(p, e);
++    if (token) expect(e.materializeHistoricalState(token)).toEqual(saved);
++    edit(e, "returning");
++    reconnect(p, e);
++    const cold = load(p.encode());
++    expect(material(cold)).toEqual(material(p));
++    if (token) expect(cold.materializeHistoricalState(token)).toEqual(saved);
++  },
++);
++for (const folded of [false, true]) {
++  it(
++    "projects later packets on the same writer branch beside a " +
++      (folded ? "folded" : "single") +
++      " Version",
++    () => {
++      const base = folded ? f.merged.bytes : f.seed.bytes;
++      const c = load(base),
++        e = load(base),
++        saved = c.snapshot(),
++        token = c.captureHistoricalState();
++      const captured = c.encode();
++      const readers = [c, load(captured), resume(captured).carrier];
++      for (let j = 0; j < 3; j++) {
++        const prefix = e.encode();
++        edit(e, "edit-" + j, j);
++        for (const p of readers) {
++          const expected = load(union(p.encode(), e.encode()));
++          expect(send(p, prefix, e)).toBe("project");
++          expect(p.native.heads()).toEqual(expected.native.heads());
++          expect(material(p)).toEqual(material(expected));
++          const cold = load(p.encode());
++          expect(material(cold)).toEqual(material(expected));
++          expect(cold.materializeHistoricalState(token)).toEqual(saved);
++        }
++      }
++    },
++  );
++}
++it("selects the observed head when a retained writer supplies the same cell through two dependencies", () => {
++  const writer = load(f.merged.bytes);
++  edit(writer, "prior");
++  const [prior] = writer.native.heads();
++  const observer = load(writer.encode());
++  const saved = observer.snapshot();
++  const tokens = [observer.captureHistoricalState()];
++  for (let i = 0; i < 6; i++) {
++    tokens.push(observer.captureHistoricalState());
++    const base = observer.encode();
++    const sender = factory(A.getActorId(doc(writer))).load(base);
++    const [shared] = sender.native.heads();
++    const p = load(base),
++      token = p.captureHistoricalState();
++    edit(sender, "sibling");
++    const deps = A.inspectChange(doc(sender), sender.native.heads()[0]).deps;
++    expect([...deps].sort()).toEqual([prior, shared].sort());
++    const expected = load(union(p.encode(), sender.encode()));
++    expect(send(p, base, sender)).toBe("project");
++    expect(p.native.heads()).toEqual(expected.native.heads());
++    expect(material(p)).toEqual(material(expected));
++    const cold = load(p.encode());
++    for (const t of [...tokens, token])
++      expect(cold.materializeHistoricalState(t)).toEqual(saved);
++  }
++});
++it.each([false, true])(
++  "keeps the next split packet live across open after capturing (folded %s)",
++  (folded) => {
++    const base = folded ? f.merged.bytes : f.seed.bytes;
++    const p = load(base),
++      e = load(base);
++    const saved = p.snapshot(),
++      token = p.captureHistoricalState();
++    edit(e, "initial");
++    expect(send(p, base, e)).toBe("project");
++    const prefix = e.encode(),
++      stored = p.encode();
++    edit(e, "next");
++    const expected = load(union(stored, e.encode()));
++    for (const peer of [load(stored), resume(stored).carrier]) {
++      expect(send(peer, prefix, e)).toBe("project");
++      expect(peer.native.heads()).toEqual(expected.native.heads());
++      expect(material(peer)).toEqual(material(expected));
++      edit(peer, "after");
++      const cold = load(peer.encode());
++      expect(material(cold)).toEqual(material(peer));
++      expect(cold.materializeHistoricalState(token)).toEqual(saved);
++    }
++  },
++);
++it.each(["01", "ff"])(
++  "keeps only maximal labels when a standalone pair join also arrives inside an edit (actor %s)",
++  (actor) => {
++    const base = f.merged.bytes;
++    const join = load(base)
++      .native.activate()
++      .entries.find((e) => e.record[3] === "join");
++    const message = encodeChangeMessageV1(prepareRecordPacksV1([join]));
++    const settled = A.save(
++      A.change(
++        A.load(base, { actor: actor.repeat(16) }),
++        { message, time: 0 },
++        (draft) => {
++          draft.semanticRoot = { [JSON.stringify(join.ref)]: true };
++        },
++      ),
++    );
++    const writer = factory("33".repeat(16)).load(base);
++    edit(writer, "sibling");
++    const authored = writer.encode(),
++      wanted = material(writer);
++    for (const p of [load(settled), resume(settled).carrier]) {
++      const route = send(p, base, writer);
++      expect(material(load(p.encode()))).toEqual(wanted);
++      expect(route).toBe("reconcile");
++      const expected = load(union(settled, authored));
++      expect(p.native.heads()).toEqual(expected.native.heads());
++      const reverse = load(authored);
++      expect(send(reverse, base, load(settled))).toBe("reconcile");
++      expect(reverse.native.heads()).toEqual(expected.native.heads());
++      edit(p, "after");
++      const reopened = resume(p.encode()).carrier;
++      expect(material(reopened)).toEqual(material(p));
++    }
++  },
++);
++it("rejects a redundant parent inside an incoming settlement before publishing the packet", () => {
++  const base = f.merged.bytes;
++  const join = load(base)
++    .native.activate()
++    .entries.find((e) => e.record[3] === "join");
++  function settle(d, entry) {
++    return A.change(
++      d,
++      {
++        message: encodeChangeMessageV1(prepareRecordPacksV1([entry])),
++        time: 0,
++      },
++      (draft) => {
++        draft.semanticRoot = { [JSON.stringify(entry.ref)]: true };
++      },
++    );
++  }
++  const settled = settle(A.load(base), join);
++  const writer = load(base);
++  edit(writer, "sibling");
++  const child = writer.native.activate().root;
++  const merged = A.merge(A.clone(settled), A.load(writer.encode()));
++  function packet(inputs) {
++    const record = [...join.record];
++    record[2] = crypto.randomUUID();
++    record[10] = [
++      inputs.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
++    ];
++    return settle(A.clone(merged), commitRecord(record));
++  }
++  const invalid = packet([join.ref, child]);
++  const valid = packet([child]);
++  expect(() => load(A.save(invalid))).toThrow(/Join inputs differ/);
++  const expected = load(A.save(valid));
++  for (const p of [
++    load(base),
++    resume(base).carrier,
++    load(writer.encode()),
++    load(A.save(settled)),
++  ]) {
++    const before = p.encode(),
++      revision = p.readOrdinaryTextRange(inline, 0, 0).revision;
++    const bad = frozenPacket(base, invalid);
++    expect(() => p.receiveSyncMessage(bad.state, bad.bytes)).toThrow(
++      /Join inputs differ/,
++    );
++    expect(p.encode()).toEqual(before);
++    expect(p.readOrdinaryTextRange(inline, 0, 0).revision).toBe(revision);
++    const good = frozenPacket(base, valid);
++    expect(p.receiveSyncMessage(good.state, good.bytes).route).toBe(
++      "reconcile",
++    );
++    expect(p.native.heads()).toEqual(expected.native.heads());
++    expect(material(p)).toEqual(material(expected));
++    edit(p, "continued");
++    expect(material(load(p.encode()))).toEqual(material(p));
++  }
++});

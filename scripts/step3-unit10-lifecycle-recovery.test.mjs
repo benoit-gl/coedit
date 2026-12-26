@@ -1,5 +1,8 @@
 import { expect, it } from "vitest";
-import { bindQualificationCandidate } from "./step3-unit10-lifecycle-recovery.mjs";
+import {
+  bindQualificationCandidate,
+  qualificationCandidateSha256,
+} from "./step3-unit10-lifecycle-recovery.mjs";
 import { createAutomergeImmutableRunCarrierFactory } from "../qualification/step3/immutableRuns/automergeCarrier.ts";
 import { createAutomergeIntegratedDocumentCarrierFactory } from "../qualification/step3/integrated/automergeIntegratedDocumentCarrier.ts";
 
@@ -43,4 +46,19 @@ it("binds a published writer to the injected runtime, exact genesis and requeste
   expect(() => binding.verify(other, initialHeads)).toThrow(
     /different carrier implementation/,
   );
+});
+
+it("binds the long lifecycle prerequisites to the selected layout", () => {
+  const manifest = {
+    sources: [{ path: "qualification/fixture.ts", sha256: "same" }],
+  };
+  const guarded = qualificationCandidateSha256(
+    manifest,
+    "step3-immutable-runs-deferred-pair-v1",
+  );
+  const bytes = qualificationCandidateSha256(
+    manifest,
+    "step3-immutable-runs-command-bytes-v1",
+  );
+  expect(guarded).not.toBe(bytes);
 });

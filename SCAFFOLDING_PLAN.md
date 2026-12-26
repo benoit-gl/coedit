@@ -336,13 +336,25 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     found a native operation-column and object-index rewrite on a valid first edit by a newly loaded peer.
     A [scratch writable-open candidate](qualification/step3/comparison/evidence/immutable-runs/writable-open/REPORT.md)
     completed the long lifecycle and paced typing. It still misplaces concurrent edits across paragraph transitions.
-    Unit 10 remains in planning. The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
+    The [writer and delivery experiment](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery)
+    permits one-time local registration during first mutation. Exercise count-ordered actors, ordinary remote
+    feedback and bulk reconciliation separately under the revised verification plan. Retain prior failures.
+    The [guarded pair](qualification/step3/comparison/evidence/immutable-runs/guarded/REPORT.md) retains two
+    concurrent ordinary tips. Its [deferred work results](qualification/step3/comparison/evidence/immutable-runs/guarded/deferred-work/README.md)
+    show repeated copies of older changes after reopen, even with a registered writer. This fails the
+    [ordinary-edit criterion](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Unit 10 remains open.
+    The [native byte experiment](qualification/step3/comparison/evidence/immutable-runs/guarded/root-bytes/README.md)
+    reduces copying after oversized commands. Reopening still causes repeated copies of older small edits.
+    [Native bytes for every command](qualification/step3/comparison/evidence/immutable-runs/guarded/command-bytes/README.md)
+    avoid those payload copies in the matched runs. A separate native copy still grows with retained
+    change count, even during live input.
+    The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
     Another material design choice or change in unit scope requires a return to planning before implementation.
 
-11. **Final comparative qualification record.** After units 8-10 and their prerequisites land, run the common suites and
+11. **Final comparative qualification record.** With units 8 and 9 landed and unit 10 complete, run the common suites and
     all selectable carrier and allocator candidates against the final implementation revision under one recorded
     run-specific profile and method. Include Range, replacement policy, lifecycle, editor, clipboard, resource admission,
     structure and allocator workloads; use Loro only as the reference described in unit 9. Preserve partial failures,
@@ -368,8 +380,11 @@ Range lifecycle, replacement-policy feasibility, qualification-only attribution/
 application/editor behavior. The qualification-only context proves atomicity and attribution without implementing
 first-class History early. Those first seven units build and exercise the mandatory suites, but their development runs
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
-remaining browser/reference and eligibility work. Unit 11 runs the final comparison after units 8-10 land on `main`;
-unit 12 records Gate B. Do not create a deep stack merely to keep candidate files adjacent.
+remaining browser/reference and eligibility work. Unit 11 may branch from the verified unit 10 tip during review.
+Target the unit 10 branch so the comparison
+can be reviewed separately. Integrate unit 10 first by fast-forward. If it changes, rebase unit 11 and repeat
+affected measurements and checks before integration. Unit 12 records Gate B after unit 11 lands.
+Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`
 owns their source placement, qualification-helper privacy, production dependency boundary, and source verification

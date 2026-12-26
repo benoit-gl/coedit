@@ -1,0 +1,549 @@
+Unit 10 qualification-only change-message overlay for the count-ordered writer.
+Apply to a separate export of this revision, leaving the trie checkout intact.
+The two checkouts must share the qualification sources and pinned dependencies.
+From the export, substitute the absolute trie checkout path in the command below.
+
+node scripts/step3-unit10.mjs --trie-checkout /path/to/trie --adapter scripts/step3-unit10-checkpoint.mjs --native-trace --full-history --repetitions 2
+
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -43,7 +43,17 @@
+   type StructuralOutput,
+ } from "./record.js";
+
+-const LAYOUT = "step3-immutable-runs-v1";
++import {
++  CHANGE_MESSAGE_LAYOUT_V1 as LAYOUT,
++  ChangeMessageRecordIndexV1,
++  encodeChangeMessageV1,
++  decodeChangeMessageV1,
++} from "./changeMessageRecords.js";
++import { prepareRecordPacksV1 } from "./packedRecordStore.js";
++
++function recordMessage(entries: readonly CanonicalRecordEntry[]) {
++  return encodeChangeMessageV1(prepareRecordPacksV1(entries));
++}
+ const RUN_SOURCE_UNITS = 512;
+ const STRING_POSITION_CODEC: StructuralPositionCodec<string> = Object.freeze({
+   encode(position: string): string {
+@@ -241,7 +251,6 @@
+   layout: Cell;
+   lineage: Cell;
+   rootBlock: Cell;
+-  records: Record<string, unknown>;
+   captures: Registry;
+ }
+
+@@ -326,6 +335,7 @@
+  * native history and the complete record graph.
+  */
+ export class AutomergeImmutableRunDocument {
++  private messageIndex = new ChangeMessageRecordIndexV1();
+   // Only a completed activation advances this frontier. Warm local changes
+   // remain in the same untrusted suffix as incoming changes until admission.
+   #verified: VerifiedFrontier | undefined;
+@@ -371,22 +381,22 @@
+         encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
+       ],
+     ]);
+-    const records: Record<string, unknown> = {};
+-    appendPlainRecord(records, genesis);
+     const result = new AutomergeImmutableRunDocument(
+-      A.from<NativeState>(
+-        {
+-          layout: cell(LAYOUT),
+-          lineage: cell(lineage),
+-          rootBlock: cell(rootId),
+-          semanticRoot: cell(encodeRef(genesis.ref)),
+-          records,
+-          placements: {},
+-          owners: {},
+-          descriptors: {},
+-          captures: {},
++      A.change(
++        A.init<NativeState>({ actor: freshWriterActor(0) }),
++        { message: recordMessage([genesis]) },
++        (draft) => {
++          Object.assign(draft, {
++            layout: cell(LAYOUT),
++            lineage: cell(lineage),
++            rootBlock: cell(rootId),
++            semanticRoot: cell(encodeRef(genesis.ref)),
++            placements: {},
++            owners: {},
++            descriptors: {},
++            captures: {},
++          });
+         },
+-        { actor: freshWriterActor(0) },
+       ),
+     );
+     result.canonicalByUuid.set(genesis.record[2], genesis.canonical);
+@@ -521,18 +531,16 @@
+       pending.set(id, entry.canonical);
+     }
+     const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
++    const packs = this.messageIndex.prepare(command.entries);
+     try {
+       const next = A.change(
+         this.document,
+-        { message: `immutable-run:${encodeRef(command.manifest.ref)}` },
+-        (draft) => {
+-          for (const entry of command.entries)
+-            appendNativeRecord(draft.records, entry);
+-          writeMetadata(draft);
+-        },
++        { message: encodeChangeMessageV1(packs) },
++        writeMetadata,
+       );
+       this.document = next;
+       this.#relay = this.document;
++      this.messageIndex.adopt(A.getHeads(next)[0]!, packs);
+       this.activation = undefined;
+       for (const [id, canonical] of pending)
+         this.canonicalByUuid.set(id, canonical);
+@@ -558,13 +566,9 @@
+       [...A.getHeads(this.document)].sort(),
+     ]);
+     try {
+-      this.document = A.change(
+-        this.document,
+-        { message: "immutable-run:capture" },
+-        (draft) => {
+-          draft.captures[token] = cell(observation);
+-        },
+-      );
++      this.document = A.change(this.document, { message: "[]" }, (draft) => {
++        draft.captures[token] = cell(observation);
++      });
+       this.#relay = this.document;
+       this.activation = undefined;
+     } catch (error) {
+@@ -724,6 +728,17 @@
+         )
+           throw new TypeError("Delivery did not settle at its projected root.");
+         // Adopt the immutable namespace only after all fallible preparation.
++        const packs = batch.changes.map(({ hash, entries }) => ({
++          hash,
++          packs: this.messageIndex.prepare(entries),
++        }));
++        if (join)
++          packs.push({
++            hash: A.getHeads(settled)[0]!,
++            packs: this.messageIndex.prepare([join]),
++          });
++        for (const entry of packs)
++          this.messageIndex.adopt(entry.hash, entry.packs);
+         this.document = settled;
+         this.#relay = joins.length ? undefined : settled;
+         this.activation = undefined;
+@@ -862,6 +877,7 @@
+     this.document = candidate.document;
+     this.#relay = undefined;
+     this.canonicalByUuid = candidate.canonicalByUuid;
++    this.messageIndex = candidate.messageIndex;
+     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
+     this.activation = candidate.activation;
+     this.#verified = candidate.#verified;
+@@ -884,6 +900,7 @@
+   ): ImmutableRunNativeActivationV1 {
+     assertHeader(this.document);
+     const namespace = collectRecordNamespace(this.document);
++    this.messageIndex = namespace.index;
+     const entries = Object.freeze([...namespace.records.values()]);
+     const protocol = ImmutableRunProtocolV1.validate(entries);
+     validateIdentityFacts(
+@@ -917,7 +934,8 @@
+       this.document,
+       entries,
+       protocol,
+-      namespace.objectDepths,
++      new Map(),
++      namespace.byChange,
+       prefix,
+       recovery,
+     );
+@@ -963,10 +981,7 @@
+   private ensureOneNativeHead(): void {
+     if (A.getHeads(this.document).length <= 1) return;
+     this.document = settle(this.document, (fork) =>
+-      A.emptyChange(fork, {
+-        time: 0,
+-        message: "immutable-run:native-head-join",
+-      }),
++      A.emptyChange(fork, { time: 0, message: "[]" }),
+     );
+     this.activation = undefined;
+   }
+@@ -1025,10 +1040,10 @@
+     entries: readonly CanonicalRecordEntry[],
+     private readonly protocol: ImmutableRunProtocolV1,
+     recordDepths: ReadonlyMap<string, number>,
++    byChange: ReadonlyMap<string, readonly CanonicalRecordEntry[]>,
+     prefix?: VerifiedFrontier,
+     private recovery?: ImmutableRunRecovery,
+   ) {
+-    const entryByKey = new Map(entries.map((entry) => [entry.key, entry]));
+     const entryByRef = new Map(
+       entries.map((entry) => [encodeRef(entry.ref), entry]),
+     );
+@@ -1083,9 +1098,8 @@
+         }),
+         protocol,
+       );
+-      const manifests = recordKeysAuthoredBy(change)
+-        .map((key) => entryByKey.get(key))
+-        .filter((entry): entry is CanonicalRecordEntry => entry !== undefined);
++      const manifests = byChange.get(change.hash);
++      if (!manifests) throw new TypeError("Unaudited message");
+       const roots = manifests.filter(
+         (entry) => entry.record[3] === "manifest" || entry.record[3] === "join",
+       );
+@@ -1100,6 +1114,8 @@
+         if (root.record[3] === "manifest") {
+           const body = root.record[10];
+           if (body[0] === "genesis") {
++            if (manifests.length !== 1)
++              throw new TypeError("Unexpected genesis records");
+             if (change.deps.length !== 0 || dependencyLabels.length !== 0)
+               throw new TypeError("Native genesis has dependencies.");
+             if (typeof body[1] !== "string")
+@@ -1152,6 +1168,8 @@
+             );
+           }
+         } else {
++          if (manifests.length !== 1)
++            throw new TypeError("Unexpected join records");
+           const inputs = joinInputs(root);
+           if (!sameRefSets(inputs, dependencyLabels))
+             throw new TypeError(
+@@ -1161,6 +1179,8 @@
+         }
+         nextLabels = Object.freeze([root.ref]);
+       } else {
++        if (manifests.length)
++          throw new TypeError("Unexpected rootless records");
+         const tokens = validateRootlessChange(
+           change,
+           document,
+@@ -1497,7 +1517,7 @@
+   parseBlockId(readCell(document.rootBlock, "Root Block"));
+   if (
+     Object.keys(document).sort().join(",") !==
+-    "captures,descriptors,layout,lineage,owners,placements,records,rootBlock,semanticRoot"
++    "captures,descriptors,layout,lineage,owners,placements,rootBlock,semanticRoot"
+   )
+     throw new TypeError("Immutable-run native root fields are invalid.");
+ }
+@@ -1560,9 +1580,6 @@
+     descriptors: {},
+     captures: {},
+   };
+-  const records = {};
+-  appendPlainRecord(records, genesis);
+-  expected.records = records;
+   const pending = new Map<string, Record<string, unknown>>([
+     ["_root", expected],
+   ]);
+@@ -2075,153 +2092,32 @@
+ }
+
+ /** Collects the semantic record union and its native provenance at one frontier. */
+-function collectRecordNamespace(document: A.Doc<NativeState>): {
+-  readonly records: Map<string, CanonicalRecordEntry>;
+-  readonly objectDepths: ReadonlyMap<string, number>;
+-} {
+-  const result = new Map<string, CanonicalRecordEntry>();
+-  const objectDepths = new Map<string, number>();
+-  const heads = A.getHeads(document);
+-  const read = (visit: (root: Record<string, unknown>) => void): void => {
+-    const unchanged = A.change(document, (draft) =>
+-      visit(nativeMap(draft.records)),
++function collectRecordNamespace(document: A.Doc<NativeState>) {
++  const index = new ChangeMessageRecordIndexV1();
++  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
++  for (const bytes of A.getAllChanges(document)) {
++    const change = A.decodeChange(bytes);
++    const packs = decodeChangeMessageV1(change.message);
++    index.adopt(change.hash, packs);
++    byChange.set(
++      change.hash,
++      packs.flatMap((pack) => pack.entries),
+     );
+-    if (
+-      unchanged !== document ||
+-      JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
+-    )
+-      throw new Error("Read-only record traversal changed native state.");
+-  };
+-  const prefixes: string[] = [];
+-  read((root) => {
+-    const objectId = A.getObjectId(root);
+-    if (objectId === null)
+-      throw new TypeError("Record prefix lacks native identity.");
+-    objectDepths.set(objectId, 0);
+-    for (const key of Object.keys(root)) {
+-      if (!/^[0-9a-f]$/.test(key))
+-        throw new TypeError("Record prefix key is invalid.");
+-      prefixes.push(key);
+-    }
+-  });
+-  const collect = (
+-    pending: { readonly value: unknown; readonly path: string }[],
+-  ): void => {
+-    while (pending.length > 0) {
+-      const current = pending.pop()!;
+-      const node = nativeMap(current.value);
+-      const objectId = A.getObjectId(node);
+-      if (objectId === null)
+-        throw new TypeError("Record prefix lacks native identity.");
+-      const previousDepth = objectDepths.get(objectId);
+-      if (previousDepth !== undefined) {
+-        if (previousDepth !== current.path.length)
+-          throw new TypeError("Record prefix is reachable at multiple depths.");
+-        continue;
+-      }
+-      objectDepths.set(objectId, current.path.length);
+-      for (const key of Object.keys(node)) {
+-        const alternatives = recordAlternatives(node, key);
+-        if (current.path.length < 32) {
+-          if (!/^[0-9a-f]$/.test(key))
+-            throw new TypeError("Record prefix key is invalid.");
+-          for (const alternative of alternatives)
+-            pending.push({ value: alternative, path: current.path + key });
+-        } else {
+-          for (const marker of alternatives) {
+-            const entry = decodeRecordKeyV1(key, marker);
+-            if (digits(entry.record[2]) !== current.path)
+-              throw new TypeError("Record UUID differs from its native path.");
+-            const previous = result.get(entry.record[2]);
+-            if (
+-              previous !== undefined &&
+-              previous.canonical !== entry.canonical
+-            )
+-              throw new TypeError(
+-                "Immutable record UUID equivocation detected.",
+-              );
+-            result.set(entry.record[2], entry);
+-          }
+-        }
+-      }
+-    }
+-  };
+-  // Draft proxies cache their children. Keep only one first-level subtree's
+-  // proxies live at a time while retaining the validated union across reads.
+-  for (const prefix of prefixes) {
+-    read((root) => {
+-      collect(
+-        recordAlternatives(root, prefix).map((value) => ({
+-          value,
+-          path: prefix,
+-        })),
+-      );
+-    });
+-  }
+-  return { records: result, objectDepths };
+-}
+-
+-function recordAlternatives(
+-  node: Record<string, unknown>,
+-  key: string,
+-): unknown[] {
+-  const conflicts = A.getConflicts(node, key);
+-  return conflicts === undefined ? [node[key]] : Object.values(conflicts);
+-}
+-
+-function appendPlainRecord(
+-  root: Record<string, unknown>,
+-  entry: CanonicalRecordEntry,
+-): void {
+-  let node = root;
+-  for (const digit of digits(entry.record[2])) {
+-    const child = node[digit];
+-    if (child === undefined) node[digit] = {};
+-    node = plainMap(node[digit]);
+-  }
+-  node[entry.key] = true;
+-}
+-
+-function appendNativeRecord(
+-  root: Record<string, unknown>,
+-  supplied: CanonicalRecordEntry,
+-): void {
+-  const entry = decodeRecordKeyV1(supplied.key, true);
+-  let node = root;
+-  for (const digit of digits(entry.record[2])) {
+-    if (node[digit] === undefined) node[digit] = {};
+-    node = nativeMap(node[digit]);
+-  }
+-  node[entry.key] = true;
+-}
+-
+-// Read only the new immutable leaves. Verify every created trie node on
+-// the authored branch, including branches hidden in the merged native view.
++  }
++  const records = new Map(
++    index.entries().map((entry) => [entry.record[2], entry]),
++  );
++  return { records, index, byChange };
++}
++
+ function ordinaryRecords(
+   received: A.Doc<NativeState>,
+   change: A.DecodedChange,
+ ) {
+-  const entries: CanonicalRecordEntry[] = [];
+-  const branch = A.view(received, [change.hash]);
+-  const depths = new Map<string, number>();
+-  for (const op of change.ops) {
+-    if (op.obj === "_root" || op.action === "makeMap") continue;
+-    if (op.action !== "set" || op.pred.length) return;
+-    if (!/^[0-9a-f]{64}:/.test(op.key)) continue;
+-    const entry = decodeRecordKeyV1(op.key, op.value);
+-    let node = branch.records;
+-    let depth = 0;
+-    for (const digit of digits(entry.record[2])) {
+-      depths.set(A.getObjectId(node)!, depth++);
+-      node = nativeMap(node[digit]);
+-    }
+-    if (A.getObjectId(node) !== op.obj || node[op.key] !== true)
+-      throw new TypeError("Invalid incoming record path.");
+-    depths.set(op.obj, depth);
+-    entries.push(entry);
+-  }
+-  if (change.ops.some((op) => op.obj !== "_root" && op.pred.length)) return;
+-  return ordinaryManifest(received, change, entries, depths);
++  const entries = decodeChangeMessageV1(change.message).flatMap(
++    (pack) => pack.entries,
++  );
++  return ordinaryManifest(received, change, entries, new Map());
+ }
+
+ function ordinaryManifest(
+@@ -2327,14 +2223,9 @@
+   join: CanonicalRecordEntry,
+ ): A.Doc<NativeState> {
+   return settle(document, (fork) =>
+-    A.change(
+-      fork,
+-      { time: 0, message: `immutable-run:${encodeRef(join.ref)}` },
+-      (draft) => {
+-        appendNativeRecord(draft.records, join);
+-        draft.semanticRoot = cell(encodeRef(join.ref));
+-      },
+-    ),
++    A.change(fork, { time: 0, message: recordMessage([join]) }, (draft) => {
++      draft.semanticRoot = cell(encodeRef(join.ref));
++    }),
+   );
+ }
+
+diff --git a/scripts/step3-unit10.mjs b/scripts/step3-unit10.mjs
+--- a/scripts/step3-unit10.mjs
++++ b/scripts/step3-unit10.mjs
+@@ -19,7 +19,7 @@
+ const { values } = parseArgs({
+   options: {
+     out: { type: "string" },
+-    "message-checkout": { type: "string" },
++    "trie-checkout": { type: "string" },
+     adapter: { type: "string" },
+     "full-history": { type: "boolean" },
+     h500: { type: "boolean" },
+@@ -87,12 +87,12 @@
+ function paragraphs() {
+   const checks = [];
+   const layouts = [
+-    ["trie", root, "step3-immutable-runs-v1"],
+     [
+-      "message",
+-      values["message-checkout"] && resolve(values["message-checkout"]),
+-      "step3-immutable-runs-change-message-v1",
++      "trie",
++      values["trie-checkout"] && resolve(values["trie-checkout"]),
++      "step3-immutable-runs-v1",
+     ],
++    ["message", root, "step3-immutable-runs-change-message-v1"],
+   ];
+   for (const [layout, cwd, layoutId] of layouts) {
+     for (const operation of ["split", "join"]) {
+@@ -102,7 +102,7 @@
+           layout,
+           operation,
+           status: "blocked",
+-          detail: "Provide the reconstructed change-message checkout.",
++          detail: "Provide the trie checkout.",
+         });
+         continue;
+       }
+diff --git a/scripts/step3-unit10-checkpoint.mjs b/scripts/step3-unit10-checkpoint.mjs
+--- a/scripts/step3-unit10-checkpoint.mjs
++++ b/scripts/step3-unit10-checkpoint.mjs
+@@ -3,7 +3,7 @@
+ import * as A from "@automerge/automerge";
+ import { performance } from "node:perf_hooks";
+
+-export const validatorVersion = "unit10-trie-routing3-v1";
++export const validatorVersion = "unit10-message-routing3-v1";
+ const repository = {};
+
+ export function checkpoint({ nativeBytes, Native }) {
+diff --git a/scripts/step3-unit10-lifecycle.mjs b/scripts/step3-unit10-lifecycle.mjs
+--- a/scripts/step3-unit10-lifecycle.mjs
++++ b/scripts/step3-unit10-lifecycle.mjs
+@@ -78,8 +78,8 @@
+ const gated = revalidation?.status === "pass";
+ const useRecovery = gated ? [adapterFile] : [];
+ const candidate = gated
+-  ? "versioned trie with supplied checkpoint recovery"
+-  : "versioned trie with full replay";
++  ? "versioned change-message with supplied checkpoint recovery"
++  : "versioned change-message with full replay";
+ writeFileSync(
+   join(out, "profile.json"),
+   JSON.stringify(
+@@ -181,7 +181,7 @@
+   if (complete) {
+     assert.equal(
+       data.find((r) => r.kind === "setup").nativeLayout,
+-      "step3-immutable-runs-v1",
++      "step3-immutable-runs-change-message-v1",
+     );
+     assert.equal(
+       data.find((r) => r.kind === "header").configuration
+diff --git a/scripts/step3-unit10-lifecycle-recovery.mjs b/scripts/step3-unit10-lifecycle-recovery.mjs
+--- a/scripts/step3-unit10-lifecycle-recovery.mjs
++++ b/scripts/step3-unit10-lifecycle-recovery.mjs
+@@ -29,7 +29,7 @@
+   const genesis = protocol.genesisRoot;
+   const settings = Reflect.get(seed, "entries").get(JSON.stringify(genesis))
+     .record[10][2];
+-  assert.equal(native.layout, "step3-immutable-runs-v1");
++  assert.equal(native.layout, "step3-immutable-runs-change-message-v1");
+   assert.equal(settings[0], "settings");
+   assert.equal(settings[1], 3, "fixture lacks split-aware versioned genesis");
+   return {
+diff --git a/scripts/step3-immutable-runs.mjs b/scripts/step3-immutable-runs.mjs
+--- a/scripts/step3-immutable-runs.mjs
++++ b/scripts/step3-immutable-runs.mjs
+@@ -23,7 +23,9 @@
+ const here = dirname(fileURLToPath(import.meta.url)),
+   root = resolve(opt("--root", resolve(here, ".."))),
+   out = opt("--out");
+-const layout = readImmutableRunLayout(av);
++const layout = av.includes("--layout")
++  ? readImmutableRunLayout(av)
++  : "change-message";
+ const versioned = has("--unit10-versioned");
+ const recoveryModule = opt("--unit10-recovery")
+   ? await import("./step3-unit10-lifecycle-recovery.mjs")
+@@ -32,7 +34,7 @@
+   recoveryModule && (await recoveryModule.recoveryAt(opt("--unit10-recovery")));
+ if (adapter && !versioned)
+   throw Error("Recovery qualification requires --unit10-versioned");
+-if (layout !== "trie")
++if (layout !== "change-message")
+   throw Error(
+     `Lifecycle unavailable for ${layout}: this layout has no integrated carrier factory.`,
+   );

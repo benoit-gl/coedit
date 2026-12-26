@@ -124,3 +124,64 @@ it(
     }
   },
 );
+
+it("accepts the first keystroke when a different target advanced the receipt before focus", () => {
+  const factory = createAutomergeImmutableRunCarrierFactory(
+    localDensePositionAllocator,
+    localDensePositionAllocator,
+    { purePositionDecoder: true },
+  );
+  const other = parseInlineContentId("8e000000-0000-4000-8000-000000000003");
+  const seed = factory.create(root);
+  seed.applyChange({
+    context: { actorId: "seed", effectId: "pair" },
+    inlineContents: [target, other].map((inlineContentId) => ({
+      inlineContentId,
+      blockId: root,
+    })),
+    payloads: [target, other].map((inlineContentId) => ({
+      kind: "replace-text",
+      inlineContentId,
+      mediaType: "text/plain",
+      text: "abc",
+      origin: original,
+    })),
+  });
+  const bytes = seed.encode();
+  const local = factory.load(bytes),
+    peer = factory.load(bytes);
+  const element = document.createElement("div");
+  document.body.append(element);
+  const mounted = mountIncrementalProseMirrorEditor({
+    element,
+    carrier: local,
+    inlineContentId: other,
+    origin: editorOrigin,
+    refreshOnFocus: true,
+    nextContext: () => ({ actorId: "editor", effectId: "first" }),
+  });
+  try {
+    peer.applyChange({
+      context: { actorId: "peer", effectId: "different" },
+      payloads: [
+        {
+          kind: "insert-text",
+          inlineContentId: target,
+          offset: 1,
+          text: "!",
+          origin: remoteOrigin,
+        },
+      ],
+    });
+    const stale = mounted.view.state.tr.delete(0, 2);
+    local.mergeEncoded(peer.encode());
+    mounted.view.focus();
+    expect(() => mounted.view.dispatch(stale)).toThrow(/stale editor base/);
+    mounted.view.dispatch(mounted.view.state.tr.insertText("X", 1));
+    expect(local.projectEditorPayload(other)).toMatchObject({ text: "aXbc" });
+    expect(local.projectEditorPayload(target)).toMatchObject({ text: "a!bc" });
+  } finally {
+    mounted.unmount();
+    element.remove();
+  }
+});

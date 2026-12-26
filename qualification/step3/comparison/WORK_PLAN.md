@@ -42,8 +42,38 @@ experiments and final qualification obligations remain open; failures and inconc
    edit. Keep paragraph count, text, Origin, effect identity and retained Versions as independent oracles.
    The [unit 10 experiment plan](PARAGRAPH_DELIVERY_EXPERIMENT.md) gives the two-editor fixtures, passing results
    and order for the recovery and mounted-editor comparisons.
-4. After units 8-10 land, run and reconcile the unit 11 final comparison under one recorded profile, preserving raw
-   evidence and a durable requirement-by-requirement record.
+   The [checkpoint result](UNIT10_SCENARIOS.md#checkpoint-and-native-work-follow-up) answers the bounded
+   recovery cases. Retain the trie peer-load and registration failures as historical controls.
+   The [ordered writer results](UNIT10_SCENARIOS.md#ordered-writer-results) cover the change-message lifecycle
+   and separate registration from recurring work. The [live projection results](UNIT10_SCENARIOS.md#live-projection-results)
+   show lower ordinary remote latency during typing in the matched small cases. Account for the native
+   copies and per-join actors before qualifying recurring work. Count any ordinary reconciliation against
+   that workload, including the first edit after idle multi-peer sync.
+   Exercise [atomic delivery of ordinary edit batches](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#atomic-delivery-of-ordinary-edit-batches)
+   against the seven-edit return packet and check rollback, concurrent edits and independent cold replay.
+   The [batch results](UNIT10_SCENARIOS.md#ordinary-edit-batch-results) show both directions using live
+   projection. Account for two native forks and a new join actor even on repeat concurrent delivery.
+   The [settlement investigation](UNIT10_SCENARIOS.md#settlement-results) found that ordered replay saved
+   a fork but retained the join actor. Writer reuse moved work to later packets or lost expected joins.
+   The [deferred join results](UNIT10_SCENARIOS.md#deferred-join-results) remove the extra actor for two
+   ordinary tips. Account for staging copies, checkpoints on unsettled pairs, wider concurrent input and
+   reconciliation across Version capture or reopen before considering the alternative layout.
+   The [continuation results](UNIT10_SCENARIOS.md#resuming-a-deferred-pair) cover two-head receipts,
+   arrival after reopen and concurrent Version capture. Verify ordinary fallbacks, staging cost and the
+   [readiness contract](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#continuing-from-a-deferred-pair) before adoption.
+   Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
+   The [guarded qualification](evidence/immutable-runs/guarded/REPORT.md) identified copying on the first key.
+   The [deferred work comparison](evidence/immutable-runs/guarded/deferred-work/README.md) separates one-time
+   repacking from repeated buffer moves. Older changes in unrelated content still affect later keystrokes
+   after reopen. The [native byte experiment](evidence/immutable-runs/guarded/root-bytes/README.md)
+   reduces copying after large replacements. Retain the separate small-message History counterexample,
+   the incoming staging costs and the historical controls. Keep unit 11 gated on an exercised remedy.
+   The [all-command byte layout](evidence/immutable-runs/guarded/command-bytes/README.md) completes both
+   checkpoint lifecycles. Native buffer growth still moves older change hashes on ordinary edits.
+   Resolve this separately from the recurring cost of cloning on fresh open and staging peer delivery.
+4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
+   raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
+   changes, rebase and repeat affected evidence before integration.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.
 
 The checklist below organizes evidence, not an authorization to combine or split the merge units. The scaffolding plan

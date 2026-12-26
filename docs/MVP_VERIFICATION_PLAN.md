@@ -365,6 +365,46 @@ in section 6.5 and multiple InlineContents. Detect accidental whole-document sca
 keystroke; whole-document work on routine typing is disqualifying even when one test runner is fast enough to hide the
 cost.
 
+A native implementation may finish work from the preceding edit during the next local edit. Charge the extra
+work to the preceding edit only when all three conditions hold.
+
+1. The extra work occurs at most once for that edit. Saving and reopening must not charge it again.
+2. Its cost is at most proportional to the preceding edit’s size, independently of the rest of the document
+   and retained History. Size means the actual change, including its authored payload and metadata. Copying
+   unrelated state into a change cannot make that state part of the edit for this purpose.
+3. Subsequent ordinary edits return to their normal local cost. A succession of small edits cannot keep
+   paying for an earlier large one.
+
+Measure the full interaction where the work occurs, including its effect on visible feedback. Vary the preceding
+edit at fixed background state, then hold it fixed while varying unrelated content and History independently.
+Compare several following edits with and without intervening save and reopen. Include native buffer growth,
+copies and repacking. Keep unattributed growth visible. An unexplained result cannot establish eligibility.
+
+Separate one-time registration of a fresh local native writer from recurring edits. Measure the entire
+first interaction, including registration, through publication and visible feedback. Only work attributable
+to registration qualifies for the first-use exception. Exercise favourable and unfavourable actor order.
+Apply the preceding-edit conditions separately, including after delivery. All other ordinary work within
+the first and subsequent edits must remain local. A writer must not be repeatedly replaced to obtain this
+exception. Opening for reading preserves the saved frontier. An editor must accept the first input without
+a separate preparation action.
+
+Distinguish two incoming workloads by the changes delivered, independent of the transport or implementation.
+
+- **Ordinary remote editing.** On already synchronized peers, delivery of a routine typing or correction
+  change must be seamless for the local user, including a peer's first edit and concurrent local typing.
+  Measure receipt through native integration, validation, publication, projection and the first frame showing
+  the edit. Check local feedback, input backlog, selection and exact text and attribution during delivery.
+  A full reload or reconciliation performed internally for each such packet still counts as ordinary delivery.
+  Exercise growing unrelated state and retained History. A small passing example alone cannot establish
+  responsiveness at scale.
+- **Bulk synchronization and reconciliation.** Initial transfer, substantial catch-up, and structural
+  reconciliation may require additional work. Account for that work separately, including effects on ongoing
+  local input. Verify atomicity, exact History and convergence in both workloads.
+
+Keep the local feedback targets below on their specified interval. Report remote visibility separately.
+A timing miss requires investigation. Do not infer a new latency threshold or introduce speculative input
+buffering from these measurements.
+
 Measure whole-payload replacement separately for representative text and opaque payload values. Measure Block create,
 move, subtree move, delete, and structure-plus-multiple-InlineContent atomic changes separately. Characterize
 open/reload, carrier serialization, checkpoint-state capture, historical materialization, export, convergence workloads,

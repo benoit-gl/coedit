@@ -49,6 +49,7 @@ import {
   AutomergeImmutableRunDocument,
   ImmutableRunNativePublicationError,
   type ImmutableRunNativeActivationV1,
+  type ImmutableRunRecovery,
 } from "./nativeDocument.js";
 import {
   decodeImmutableRunPayloadOperationsV1,
@@ -60,6 +61,7 @@ import {
   ImmutableRunSourceIndex,
   type ImmutableRunIndexPosition,
 } from "./sourceIndex.js";
+import { prepareLiveProjection } from "./liveProjection.js";
 import type { ImmutableRunGenerationProjectionV1 } from "./protocol.js";
 
 /** Explicit logical scope used only by immutable-run transition fixtures. */
@@ -606,6 +608,57 @@ class AutomergeImmutableRunCarrier<
     return this.native.encode();
   }
 
+  /** Receive a native message without serializing an already synchronized peer. */
+  public receiveSyncMessage(
+    state: Parameters<AutomergeImmutableRunDocument["stageSync"]>[0],
+    message: Parameters<AutomergeImmutableRunDocument["stageSync"]>[1],
+  ) {
+    this.assertDerivedState();
+    const packet = this.native.stageSync(
+      state,
+      message,
+      this.activation.recoverOverlaps,
+    );
+    const receipt = {
+      state: packet.state,
+      nativeReceivedAt: packet.nativeReceivedAt,
+    };
+    if (packet.kind === "unchanged")
+      return { ...receipt, route: "unchanged" as const };
+    if (packet.kind === "project") {
+      const prepared = prepareLiveProjection(
+        {
+          view: this.view,
+          replicaUuid: this.replicaUuid,
+          runSourceUnits: this.native.runSourceUnits,
+          sourceIndexes: this.sourceIndexes,
+        },
+        this.entries,
+        packet,
+      );
+      if (prepared) {
+        const { patches, commands, ids } = prepared;
+        for (const patch of patches) patch.assertCurrent();
+        packet.commit();
+        try {
+          for (const patch of patches) patch.commit();
+          for (const command of commands) this.adopt(command);
+          for (const join of packet.joins)
+            this.entries.set(encodeRefValue(join.ref), join);
+          this.view.root = packet.root;
+          this.ordinaryRevision = Symbol("immutable-run-ordinary");
+        } catch (error) {
+          this.invalidateDerivedState();
+          throw error;
+        }
+        return { ...receipt, route: "project" as const, inlineContentIds: ids };
+      }
+    }
+    packet.reconcile();
+    this.coldRefresh();
+    return { ...receipt, route: "reconcile" as const };
+  }
+
   /** Merges and cold-validates same-bootstrap native state before adoption. */
   public mergeEncoded(encoded: Uint8Array): void {
     this.native.mergeEncoded(encoded);
@@ -912,7 +965,11 @@ class AutomergeImmutableRunCarrier<
       );
       this.sourceIndexes.set(
         descriptor.generation[0],
-        new ImmutableRunSourceIndex(projection),
+        new ImmutableRunSourceIndex(
+          projection,
+          undefined,
+          this.activation.recoverOverlaps,
+        ),
       );
     }
   }
@@ -1119,6 +1176,8 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
   options: IntegratedCarrierQualificationOptions & {
     /** Native writer identity for reproducible peer-ordering experiments. */
     readonly openActor?: string;
+    /** At creation, true stores oversized commands and "all" stores every command as bytes. Loads follow the saved layout. */
+    readonly nativeRecordBytes?: boolean | "all";
     /** Create a join-aware (setting 2) lineage when paragraphRoutingVersion is omitted. */
     readonly versionedParagraphJoins?: boolean;
     /** Bootstrap routing semantics for new documents: legacy (1), joins (2), or splits and joins (3). */
@@ -1135,13 +1194,18 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
           rootId,
           options.paragraphRoutingVersion ??
             (options.versionedParagraphJoins ? 2 : 1),
+          options.nativeRecordBytes,
         ),
         positionCodec,
         options,
       ),
-    load: (encoded: Uint8Array) =>
+    load: (encoded: Uint8Array, recovery?: ImmutableRunRecovery) =>
       new AutomergeImmutableRunCarrier(
-        AutomergeImmutableRunDocument.load(encoded, options.openActor),
+        AutomergeImmutableRunDocument.load(
+          encoded,
+          options.openActor,
+          recovery,
+        ),
         positionCodec,
         options,
       ),

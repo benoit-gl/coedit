@@ -426,7 +426,7 @@ describe("immutable-run Automerge carrier", () => {
     let forged = A.load<{
       placements: Record<string, Record<string, boolean>>;
     }>(bytes);
-    forged = A.change(forged, (draft) => {
+    forged = A.change(forged, { message: "[]" }, (draft) => {
       draft.placements["a1000000-0000-4000-8000-000000000099"] = {
         forged: true,
       };
@@ -960,7 +960,7 @@ describe("immutable-run Automerge carrier", () => {
     expect(carrier.encode()).toEqual(ambiguous);
   });
 
-  it("reopens concurrent native tips through one semantic join before ordinary edits", () => {
+  it("reopens concurrent native tips without writing their semantic join", () => {
     const factory = createAutomergeImmutableRunCarrierFactory(codec, ordering, {
       purePositionDecoder: true,
     });
@@ -998,9 +998,9 @@ describe("immutable-run Automerge carrier", () => {
 
     const recovered = factory.load(A.save(merged));
     const native = A.load(recovered.encode());
-    expect(A.getHeads(native)).toHaveLength(1);
+    expect(A.getHeads(native).sort()).toEqual(A.getHeads(merged).sort());
     expect(A.getAllChanges(native)).toHaveLength(
-      A.getAllChanges(merged).length + 1,
+      A.getAllChanges(merged).length,
     );
     expect(recovered.snapshot().payloads.get(inlineId)).toEqual({
       kind: "text",
@@ -1037,6 +1037,7 @@ describe("immutable-run Automerge carrier", () => {
 
     const forged = A.change(
       A.load<{ semanticRoot: Record<string, boolean> }>(left.encode()),
+      { message: "[]" },
       (draft) => {
         draft.semanticRoot = { forged: true };
       },
@@ -1051,7 +1052,7 @@ describe("immutable-run Automerge carrier", () => {
     let forged = A.load<{
       semanticRoot: Record<string, boolean>;
     }>(created().encode());
-    forged = A.change(forged, (draft) => {
+    forged = A.change(forged, { message: "[]" }, (draft) => {
       draft.semanticRoot = { forged: true };
     });
     const factory = createAutomergeImmutableRunCarrierFactory(codec, ordering);

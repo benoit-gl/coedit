@@ -1,4 +1,5 @@
 // Usage: node scripts/step3-unit10-recovery.mjs [--adapter ./checkpoint-candidate.mjs]
+// Both operations also receive the fixture factory and Native module from this Vite runtime.
 // The adapter ESM exports validatorVersion and two asynchronous functions:
 // checkpoint({nativeBytes, validatorVersion}) returns validated local checkpoint bytes.
 // recover({nativeBytes, checkpoint, validatorVersion, source, active, publish}) stages the
@@ -11,6 +12,7 @@
 // validated [{hash,deps}] (attempts at native changes, including rejection), reconstructed
 // [heads] (command dependency views built during recovery). An incompatible checkpoint
 // may cause typed refusal or full replay. An unfamiliar import requires full verification.
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert, { AssertionError } from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { readFileSync } from "node:fs";
@@ -218,7 +220,7 @@ function checkTrace(trace, input, checkpoint, mode, fork, rejectedHash) {
 
 async function recover(
   adapter,
-  factory,
+  { factory, Native },
   {
     label,
     activePoint,
@@ -264,6 +266,8 @@ async function recover(
   let result;
   try {
     result = await adapter.recover({
+      factory,
+      Native,
       nativeBytes: input.slice(),
       checkpoint,
       source,
@@ -339,6 +343,7 @@ async function recover(
     source,
     status: result.status,
     code: result.code,
+    detail: result.detail,
     publications: publications.length,
     checkpointBytes: checkpoint?.bytes.length ?? 0,
     checkpointHeads: checkpoint?.heads,
@@ -356,9 +361,11 @@ async function recover(
 
 async function run() {
   const args = process.argv.slice(2);
+  const nativeRecordBytes = args.at(-1) === "--all-bytes" ? "all" : false;
+  if (nativeRecordBytes) args.pop();
   assert.ok(
     !args.length || (args.length === 2 && args[0] === "--adapter"),
-    "Usage: node scripts/step3-unit10-recovery.mjs [--adapter PATH]",
+    "Usage: node scripts/step3-unit10-recovery.mjs [--adapter PATH] [--all-bytes]",
   );
   const server = await createServer({
     configFile: false,
@@ -381,17 +388,23 @@ async function run() {
       make(
         { encode: (x) => x, decode: (x) => x },
         { compare, comparePrimary: compare },
-        { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
+        {
+          purePositionDecoder: true,
+          paragraphRoutingVersion: 3,
+          openActor,
+          nativeRecordBytes,
+        },
       );
     const api = { factory, Native, commitRecord };
     const f = makeFixture(api);
-    api.providerPrototype = Object.getPrototypeOf(
-      Native.load(f.seed.bytes).activate().provider,
-    );
+    const opened = Native.load(f.seed.bytes);
+    assert.equal(opened.layout, expectedLayout(nativeRecordBytes));
+    api.providerPrototype = Object.getPrototypeOf(opened.activate().provider);
     const linear = [f.seed, f.prefix, f.middle, f.end],
       fork = [f.seed, f.prefix, f.bob, f.merged];
     emit({
       kind: "recovery-fixture",
+      nativeLayout: opened.layout,
       actors: f.actors,
       points: [...linear, f.bob, f.merged].map(({ name, heads, bytes }) => ({
         name,
@@ -466,6 +479,8 @@ async function run() {
         const { validatorVersion } = adapter;
         candidateOperation = "create validated checkpoint";
         const bytes = await adapter.checkpoint({
+          factory,
+          Native,
           nativeBytes: f.prefix.bytes.slice(),
           validatorVersion,
         });
@@ -484,7 +499,7 @@ async function run() {
         };
         const attempt = (label, options) => {
           candidateOperation = label;
-          return recover(adapter, factory, { ...base, ...options, label });
+          return recover(adapter, api, { ...base, ...options, label });
         };
         if (scenario === 2) await attempt("linear suffix", {});
         if (scenario === 3) {

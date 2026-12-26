@@ -13,7 +13,12 @@ import {
   validateImmutableRunCommandsV1,
   validateImmutableRunCommandsReferenceV1,
 } from "./commands.js";
-import { commitRecordV1, decodeRecordKeyV1 } from "./record.js";
+import {
+  decodeChangeMessageV1,
+  encodeChangeMessageV1,
+} from "./changeMessageRecords.js";
+import { prepareRecordPacksV1 } from "./packedRecordStore.js";
+import { commitRecordV1 } from "./record.js";
 
 type Cell = Record<string, boolean>;
 interface Raw extends Record<string, unknown> {
@@ -182,6 +187,7 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
         },
       ],
     });
+    const capturedRoot = native.activate().root;
     const future = carrier.captureHistoricalState();
     // This later token has the same semantic root as the command's base but
     // was never present at the command's actual native dependency frontier.
@@ -211,7 +217,7 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
     expect(
       accepted.provider.resolveReferent(sameRootFuture, manifest.ref),
     ).toBeUndefined();
-    expect(accepted.provider.captureRoot(future)).toEqual(accepted.root);
+    expect(accepted.provider.captureRoot(future)).toEqual(capturedRoot);
     expect(initial.provider.captureRoot(observed)).toBeUndefined();
     const descriptor = initial.provider.view(initial.root).descriptorOf(inline);
 
@@ -540,25 +546,39 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
     });
   });
 
-  it("rejects a semantic command split across two native changes", () => {
-    const fixture = nativeCommand();
-    const split = Math.floor(fixture.change.ops.length / 2);
-    const first = A.encodeChange({
-      ...fixture.change,
-      ops: fixture.change.ops.slice(0, split),
-    });
-    const second = A.encodeChange({
-      ...fixture.change,
-      seq: fixture.change.seq + 1,
-      startOp: fixture.change.startOp + split,
-      deps: [A.decodeChange(first).hash],
-      ops: fixture.change.ops.slice(split),
-    });
-    const [bad] = A.applyChanges(A.clone(fixture.previous), [first, second]);
-    expect(() => factory.load(A.save(bad))).toThrow(
-      /Rootless|one native change/,
-    );
-  });
+  it.each([
+    ["member", /Unexpected rootless records/],
+    ["manifest", /Command did not advance the native root exactly once/],
+  ] as const)(
+    "rejects a split semantic command with the %s first",
+    (part, error) => {
+      const fixture = nativeCommand();
+      const entries = decodeChangeMessageV1(fixture.change.message).flatMap(
+        (p) => p.entries,
+      );
+      // Canonical pack ordering depends on generated UUIDs. Select the first
+      // change by role so both malformed histories have a stable oracle.
+      const selected = entries.find(
+        (entry) => (entry.record[3] === "manifest") === (part === "manifest"),
+      )!;
+      expect(selected).toBeDefined();
+      const first = A.encodeChange({
+        ...fixture.change,
+        message: encodeChangeMessageV1(prepareRecordPacksV1([selected])),
+        ops: [],
+      });
+      const second = A.encodeChange({
+        ...fixture.change,
+        message: encodeChangeMessageV1(
+          prepareRecordPacksV1(entries.filter((entry) => entry !== selected)),
+        ),
+        seq: fixture.change.seq + 1,
+        deps: [A.decodeChange(first).hash],
+      });
+      const [bad] = A.applyChanges(A.clone(fixture.previous), [first, second]);
+      expect(() => factory.load(A.save(bad))).toThrow(error);
+    },
+  );
 
   it("rejects a command whose actual native dependencies exceed its claimed accepted base", () => {
     const fixture = nativeCommand();
@@ -579,26 +599,11 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
       A.load(fixture.before),
       A.load(fork.encode()),
     );
-    const entries = A.decodeChange(forkChanges[0]!)
-      .ops.filter(
-        (op) =>
-          op.action === "set" &&
-          op.value === true &&
-          /^[0-9a-f]{64}:\[/.test(op.key),
-      )
-      .map((op) => decodeRecordKeyV1(op.key, true));
+    const message = A.decodeChange(forkChanges[0]!).message!;
+    const entries = decodeChangeMessageV1(message).flatMap((p) => p.entries);
     const manifest = entries.find((entry) => entry.record[3] === "manifest")!;
-    // Public change supplies genuine newer native dependencies and overwrites
-    // the observed pointer, while these committed records claim the older root.
-    const bad = A.change(A.clone(fixture.good), (draft) => {
-      for (const entry of entries) {
-        let node = draft.records;
-        for (const digit of entry.record[2].replaceAll("-", "")) {
-          if (node[digit] === undefined) node[digit] = {};
-          node = node[digit] as Record<string, unknown>;
-        }
-        node[entry.key] = true;
-      }
+    // The change has real newer dependencies while its command claims the old root.
+    const bad = A.change(A.clone(fixture.good), { message }, (draft) => {
       draft.semanticRoot = { [JSON.stringify(manifest.ref)]: true };
     });
     const receiver = factory.load(A.save(fixture.good));
@@ -630,7 +635,7 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
         JSON.stringify(material),
         A.getHeads(raw).sort(),
       ]);
-      const bad = A.change(A.clone(raw), (draft) => {
+      const bad = A.change(A.clone(raw), { message: "[]" }, (draft) => {
         draft.captures[`unused-forged-${alter}`] = { [encoded]: true };
       });
       expect(() => factory.load(A.save(bad))).toThrow(
@@ -729,12 +734,11 @@ describe("immutable-run native provenance", { timeout: 120_000 }, () => {
     const bootstrap = A.decodeChange(changes[0]!);
     const bytes = A.encodeChange({
       ...bootstrap,
+      message: encodeChangeMessageV1(prepareRecordPacksV1([replacement])),
       ops: bootstrap.ops.map((op) =>
-        op.key === old.key
-          ? { ...op, key: replacement.key }
-          : op.key === JSON.stringify(old.ref)
-            ? { ...op, key: JSON.stringify(replacement.ref) }
-            : op,
+        op.key === JSON.stringify(old.ref)
+          ? { ...op, key: JSON.stringify(replacement.ref) }
+          : op,
       ),
     });
     const [changed] = A.applyChanges(A.init<Raw>(), [bytes]);

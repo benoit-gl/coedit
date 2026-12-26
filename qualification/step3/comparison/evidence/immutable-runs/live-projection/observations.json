@@ -1,0 +1,503 @@
+{
+  "profile": {
+    "host": "Linux 6.18.64, AMD EPYC 9V74, CPU quota 4, memory limit 16 GiB",
+    "runtime": {
+      "browser": "156.0.8078.4",
+      "node": "v24.19.0",
+      "os": "6.18.64",
+      "cpu": "AMD EPYC 9V74 80-Core Processor",
+      "packages": {
+        "@automerge/automerge": "3.4.1",
+        "playwright": "1.64.0",
+        "prosemirror-view": "1.42.6",
+        "vite": "7.3.6"
+      }
+    }
+  },
+  "scope": "Unit 10 opt-in qualification. Pinned Automerge 3.4.1. No production selection.",
+  "reproduction": [
+    "Use a clean checkout of the recorded tree per campaign. Apply that revision\u2019s checkpoint-message.patch to a separate export with the same pinned dependencies. See UNIT10_SCENARIOS.md for the commands. The unmodified checkout provides the trie controls.",
+    "For each journal decode base64, gunzip and parse JSON Lines. Each line contains the original nonempty file with relative path, UTF-8 content, size in bytes and SHA-256. Preserve warm-ups, incomplete cells, and failures. Match commit trees independently of publication metadata."
+  ],
+  "campaigns": [
+    {
+      "localCommit": "8a7dace41bdb1df0ca5e33ffc88fc93c2e8c2f1a",
+      "sourceTree": "8a5701dee3b919a3d3f5873336cdc234cbf48885",
+      "journals": [
+        "first-controls.jsonl.gz.b64",
+        "first-lifecycle.jsonl.gz.b64"
+      ],
+      "note": "Before deterministic settlement. Two-way packet delivery exposed repeated joins. These single-exchange controls do not cover that defect.",
+      "scenarios": ["pass", "pass", "pass", "pass", "pass", "blocked", "pass"],
+      "history": {
+        "history": 5000,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 68107.41792800001,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 1966220,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 5703352,
+        "verifiedEffects": 5023,
+        "phaseMs": {
+          "initial-load": 5054.307725999999,
+          "first-after-reopen": 3.8066600000020117,
+          "following-after-reopen": 1.8915280000001076,
+          "save": 512.3147229999959,
+          "lifecycle-load": 4612.640823000002,
+          "capture": 203.7662449999989,
+          "materialize": 0.21263099999487167,
+          "restore": 117.96451199999865,
+          "peer-load": 5224.688678999999,
+          "peer-edit": 1.4546880000052624,
+          "peer-save": 447.97853300000133,
+          "merge": 10076.937724999996,
+          "first-after-transition": 1.9482830000051763,
+          "following-edit": 0.7825319999974454
+        }
+      },
+      "ordinaryInbound": null
+    },
+    {
+      "localCommit": "650c39c1b84f0db3b36da8c68e27967ba92e7982",
+      "sourceTree": "c931cf9e5d44783cca328d9e28b46bcf01fa24d9",
+      "journals": [
+        "equal-roots-controls.jsonl.gz.b64",
+        "equal-roots-lifecycle.jsonl.gz.b64"
+      ],
+      "note": "The old independent-root fixture failed because the two receivers now derived identical joins. This prevented the long runs.",
+      "scenarios": [
+        "fail",
+        "pass",
+        "pass",
+        "pass",
+        "blocked",
+        "blocked",
+        "pass"
+      ],
+      "history": {
+        "history": 0,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 1525.422725,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 185488,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 24325,
+        "verifiedEffects": 23,
+        "phaseMs": {
+          "initial-load": 23.076814000000013,
+          "first-after-reopen": 2.5545019999999568,
+          "following-after-reopen": 1.4417339999999967,
+          "save": 2.906863999999814,
+          "lifecycle-load": 47.10337100000015,
+          "capture": 4.856604999999945,
+          "materialize": 0.1974480000001222,
+          "restore": 9.78696100000002,
+          "peer-load": 140.4462000000001,
+          "peer-edit": 2.7624459999999544,
+          "peer-save": 4.677895000000035,
+          "merge": 125.9635780000001,
+          "first-after-transition": 1.5470829999999296,
+          "following-edit": 1.0406799999998384
+        }
+      },
+      "ordinaryInbound": null
+    },
+    {
+      "localCommit": "1ccc65527ccff8b7937c5d53542575404b6434ed",
+      "sourceTree": "50b3a85920fc1f4b6a172bfb97d0a85d73772a1f",
+      "journals": [
+        "distinct-roots-controls.jsonl.gz.b64",
+        "distinct-roots-lifecycle.jsonl.gz.b64"
+      ],
+      "note": "Alice captures a private Version after freezing her packet. Distinct native histories now exercise the same independent-root assertions. Includes lifecycle and native controls, before the idle relay change.",
+      "scenarios": ["pass", "pass", "pass", "pass", "pass", "blocked", "pass"],
+      "history": {
+        "history": 5000,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 69221.157892,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 1943732,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 5702253,
+        "verifiedEffects": 5023,
+        "phaseMs": {
+          "initial-load": 4998.515652999995,
+          "first-after-reopen": 1.633043000001635,
+          "following-after-reopen": 1.1463389999989886,
+          "save": 591.661589000003,
+          "lifecycle-load": 5194.4144830000005,
+          "capture": 261.7162390000012,
+          "materialize": 0.385351000004448,
+          "restore": 146.4976020000031,
+          "peer-load": 5862.204586,
+          "peer-edit": 1.4052100000044447,
+          "peer-save": 471.9104139999981,
+          "merge": 12420.662615000001,
+          "first-after-transition": 2.2690220000076806,
+          "following-edit": 0.8898879999906057
+        }
+      },
+      "ordinaryInbound": [
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "unrelated-state",
+          "size": 0,
+          "registration": "lower",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "unrelated-state",
+          "size": 0,
+          "registration": "generated",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "unrelated-state",
+          "size": 4,
+          "registration": "lower",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "unrelated-state",
+          "size": 4,
+          "registration": "generated",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "unrelated-state",
+          "size": 16,
+          "registration": "lower",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "unrelated-state",
+          "size": 16,
+          "registration": "generated",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "target-history",
+          "size": 0,
+          "registration": "lower",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 29,
+          "dimension": "target-history",
+          "size": 0,
+          "registration": "generated",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 32,
+          "dimension": "target-history",
+          "size": 4,
+          "registration": "lower",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 32,
+          "dimension": "target-history",
+          "size": 4,
+          "registration": "generated",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 47,
+          "dimension": "target-history",
+          "size": 16,
+          "registration": "lower",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        },
+        {
+          "route": "project",
+          "nativeForks": 2,
+          "materializations": 0,
+          "indexVisits": 47,
+          "dimension": "target-history",
+          "size": 16,
+          "registration": "generated",
+          "validationInputRecords": 0,
+          "fullSnapshots": 0,
+          "enumeratedUnrelatedIds": 0
+        }
+      ]
+    }
+  ],
+  "mountedSource": {
+    "localCommit": "59d0450efbbf93bd075063076aa13f8f2912f1a1",
+    "sourceTree": "d0d06119b21716ea826697011bd2670abef19a6b"
+  },
+  "mounted": [
+    {
+      "file": "baseline.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 0,
+        "blocks": 0
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianRemoteFrameMs": 14.0,
+      "medianReceiptToNativeMs": 1.05,
+      "medianAdapterMs": 3.65,
+      "medianRefreshAndSelectionMs": 0.75,
+      "largestPending": 1,
+      "medianWorstDeadlineToKeydownMs": 3.42,
+      "coalesced": 0,
+      "absent": 0,
+      "rangeRemoteFrameMs": [7.6, 16.3],
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 5.25,
+      "medianDrainAfterLastDeadlineMs": 57.48,
+      "medianReturnBurstFrameMs": 46.25,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "blocks16.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 0,
+        "blocks": 16
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianRemoteFrameMs": 15.35,
+      "medianReceiptToNativeMs": 0.85,
+      "medianAdapterMs": 3.35,
+      "medianRefreshAndSelectionMs": 0.5,
+      "largestPending": 1,
+      "medianWorstDeadlineToKeydownMs": 3.0,
+      "coalesced": 0,
+      "absent": 0,
+      "rangeRemoteFrameMs": [7.2, 16.2],
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 15.72,
+      "medianDrainAfterLastDeadlineMs": 93.1,
+      "medianReturnBurstFrameMs": 82.2,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "history1024.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 1024,
+        "blocks": 0
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianRemoteFrameMs": 14.55,
+      "medianReceiptToNativeMs": 2.1,
+      "medianAdapterMs": 4.4,
+      "medianRefreshAndSelectionMs": 0.7,
+      "largestPending": 1,
+      "medianWorstDeadlineToKeydownMs": 3.14,
+      "coalesced": 0,
+      "absent": 0,
+      "rangeRemoteFrameMs": [8.6, 19.5],
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 18.72,
+      "medianDrainAfterLastDeadlineMs": 2772.06,
+      "medianReturnBurstFrameMs": 2696.5,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "history16.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 16,
+        "blocks": 0
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianRemoteFrameMs": 15.6,
+      "medianReceiptToNativeMs": 0.95,
+      "medianAdapterMs": 3.15,
+      "medianRefreshAndSelectionMs": 0.55,
+      "largestPending": 1,
+      "medianWorstDeadlineToKeydownMs": 2.55,
+      "coalesced": 0,
+      "absent": 0,
+      "rangeRemoteFrameMs": [13.3, 16.6],
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 4.26,
+      "medianDrainAfterLastDeadlineMs": 80.88,
+      "medianReturnBurstFrameMs": 71.5,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "history64-tail.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 40/40 passed",
+      "growth": {
+        "history": 64,
+        "blocks": 0
+      },
+      "measured": 40,
+      "passed": 40,
+      "warmupFailures": 0,
+      "medianRemoteFrameMs": 13.45,
+      "medianReceiptToNativeMs": 1.0,
+      "medianAdapterMs": 3.25,
+      "medianRefreshAndSelectionMs": 0.6,
+      "largestPending": 1,
+      "medianWorstDeadlineToKeydownMs": 2.5,
+      "coalesced": 1,
+      "absent": 0,
+      "rangeRemoteFrameMs": [4.2, 54.9],
+      "issueDeadlinesMissed": 360,
+      "maxDeadlineToKeydownMs": 49.16,
+      "medianDrainAfterLastDeadlineMs": 195.27,
+      "medianReturnBurstFrameMs": 180.65,
+      "localRanks": {
+        "p90": {
+          "within target in observed sample": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    },
+    {
+      "file": "history64.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 64,
+        "blocks": 0
+      },
+      "measured": 8,
+      "passed": 8,
+      "warmupFailures": 0,
+      "medianRemoteFrameMs": 14.0,
+      "medianReceiptToNativeMs": 1.05,
+      "medianAdapterMs": 3.65,
+      "medianRefreshAndSelectionMs": 0.65,
+      "largestPending": 1,
+      "medianWorstDeadlineToKeydownMs": 3.18,
+      "coalesced": 0,
+      "absent": 0,
+      "rangeRemoteFrameMs": [5.6, 26.2],
+      "issueDeadlinesMissed": 72,
+      "maxDeadlineToKeydownMs": 25.67,
+      "medianDrainAfterLastDeadlineMs": 224.87,
+      "medianReturnBurstFrameMs": 211.55,
+      "localRanks": {
+        "p90": {
+          "inconclusive": 24
+        },
+        "p99": {
+          "inconclusive": 24
+        }
+      }
+    }
+  ],
+  "limitations": [
+    "Mounted runs were sequential without another campaign or full suite. The separate 1,024-edit diagnostic could overlap a targeted review probe. Compare to ordered-writers descriptively. Different browser runs and machine sessions do not support a causal speedup estimate. Full campaign runs may overlap checks and are controls only.",
+    "Medians pool passing measured paced bursts across both cadences and delays. Each burst has one incoming insertion. The first frame is pre-paint. The return sample batches seven local edits after typing stops. Drain includes this reconciliation and persistence. The first interval includes selection capture and fork. Adapter time includes settlement. Refresh includes selection restoration. Individual medians need not add up. Pending includes scheduled inputs waiting on the driver. Local feedback ranks stay separate per operation, cadence and delivery delay in each raw journal.",
+    "Public native forks, retained join actors and projection of the touched editor remain costs. Automerge 3.4.1 documents clone as a full copy. No native byte counts. Scenario 6 stays open."
+  ]
+}

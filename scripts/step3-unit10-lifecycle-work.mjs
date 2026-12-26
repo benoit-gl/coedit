@@ -1,7 +1,14 @@
-// Untimed observations through the real version-2 writer, editor and cold validation paths.
+// Untimed observations through the real setting 3 writer, editor and native sync paths.
+import {
+  storageOptions,
+  selectStorage,
+  expectedLayout,
+} from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
+import { parseArgs } from "node:util";
 import { appendFileSync } from "node:fs";
 import * as A from "@automerge/automerge";
+import { frozenPacket } from "../qualification/step3/comparison/unit10Sync.mjs";
 import { createServer } from "vite";
 import {
   bindQualificationCandidate,
@@ -9,9 +16,44 @@ import {
   recoveryAt,
 } from "./step3-unit10-lifecycle-recovery.mjs";
 
-const [out, adapterFile] = process.argv.slice(2);
+const [out, adapterFile, mode, ...args] = process.argv.slice(2);
+if (
+  mode &&
+  ![
+    "--memory",
+    "--native-trace",
+    "--paired-batch-trace",
+    "--batch-trace",
+  ].includes(mode)
+)
+  throw Error("Unknown work probe mode");
+const nativeRecordBytes = selectStorage(
+  parseArgs({ args, options: storageOptions }).values,
+);
 const recovery = adapterFile ? await recoveryAt(adapterFile) : undefined;
 const emit = (row) => appendFileSync(out, JSON.stringify(row) + "\n");
+const memory =
+  mode === "--memory"
+    ? (await import("./step3-unit10-memory.mjs")).probe
+    : undefined;
+if (memory) {
+  const { sourceIdentity } =
+    await import("./step3-native-publication-worker.mjs");
+  emit({
+    kind: "memory-binding",
+    nativeRecordBytes,
+    ...memory.profile,
+    manifest: sourceIdentity(),
+  });
+}
+const paired = mode === "--paired-batch-trace";
+const batch = paired || mode === "--batch-trace";
+const nativeTrace =
+  mode === "--native-trace" || batch
+    ? await (
+        await import("./step3-unit10-native.mjs")
+      ).observeNativeEntries(emit)
+    : undefined;
 const server = await createServer({
   configFile: false,
   appType: "custom",
@@ -143,11 +185,37 @@ try {
   const factory = (openActor) =>
     make(codec, order, {
       openActor,
+      nativeRecordBytes,
       purePositionDecoder: true,
       paragraphRoutingVersion: 3,
     });
-  const actor = "00".repeat(16);
-  const peerActor = "ff".repeat(16);
+  const { decodeStoredPacksV1 } = await at(
+    "immutableRuns/changeMessageRecords",
+  );
+  const lower = "00".repeat(16);
+  const { freshWriterActor } = await at("immutableRuns/writerActor");
+  function actors(registration, original) {
+    // Continue the sole author of this disposable seed to separate the
+    // cost of the previous command from registering a fresh writer.
+    if (registration === "existing")
+      return { actor: A.getActorId(original), peerActor: "ff".repeat(16) };
+    if (!paired)
+      return {
+        actor: registration === "lower" ? lower : undefined,
+        peerActor: "ff".repeat(16),
+      };
+    // Both writers saw the same frontier. Exercise both possible orders
+    // without relying on a small random sample to include them.
+    const count = A.stats(original).numActors;
+    const [first, last] = [
+      freshWriterActor(count),
+      freshWriterActor(count),
+    ].sort();
+    assert.ok(first < last);
+    return registration === "peer-first"
+      ? { actor: last, peerActor: first }
+      : { actor: first, peerActor: last };
+  }
   const insert = (inlineContentId, offset, text, author) => ({
     kind: "insert-text",
     inlineContentId,
@@ -162,20 +230,47 @@ try {
     text,
     origin: origin("seed"),
   });
-  for (const dimension of ["unrelated-state", "target-history"]) {
-    for (const size of [0, 4, 16]) {
-      const coord = { dimension, size };
+  const registrations = paired
+    ? ["peer-first", "peer-last"]
+    : nativeTrace
+      ? ["lower", "generated"]
+      : ["lower"];
+  const dimensions = memory
+    ? {
+        "unrelated-state": [0, 16, 64],
+        "target-history": [0, 64, 512, 1024],
+        "target-length": [10000, 100000],
+      }
+    : { "unrelated-state": [0, 4, 16], "target-history": [0, 4, 16] };
+  for (const [dimension, sizes] of Object.entries(dimensions)) {
+    const cases = sizes.flatMap((size) =>
+      (memory ? ["existing", "generated"] : registrations).map(
+        (registration) => ({
+          size,
+          registration,
+        }),
+      ),
+    );
+    for (const { size, registration } of cases) {
+      const coord = { dimension, size, registration };
       const seed = factory().create(root);
-      const binding = recovery && bindQualificationCandidate(seed, factory);
+      const binding =
+        recovery &&
+        bindQualificationCandidate(
+          seed,
+          factory,
+          expectedLayout(nativeRecordBytes),
+        );
       const checkpoint = recovery && (await recovery.checkpoint(seed, binding));
+      const text = dimension === "target-length" ? "ab".repeat(size / 2) : "ab";
       seed.applyChange({
         context: { actorId: "seed", effectId: "target" },
         inlineContents: [{ inlineContentId: target, blockId: root }],
-        payloads: [payload(target, "ab")],
+        payloads: [payload(target, text)],
       });
       const unrelated = new Set();
       const effects = ["seed/target"];
-      for (let i = 0; i < size; i++) {
+      for (let i = 0; dimension !== "target-length" && i < size; i++) {
         const context = { actorId: "history", effectId: String(i) };
         if (dimension === "unrelated-state") {
           const blockId = id(100 + i * 2),
@@ -214,8 +309,9 @@ try {
       const baseline = seed.encode();
       const original = Reflect.get(seed, "native").document;
       const seedActor = A.getActorId(original);
+      const { actor, peerActor } = actors(registration, original);
       assert.ok(
-        actor < seedActor && seedActor < peerActor,
+        lower < seedActor && seedActor < peerActor,
         "fresh actors must sort on opposite sides of the baseline writer",
       );
       emit({
@@ -224,6 +320,8 @@ try {
         nativeLayout: Reflect.get(seed, "native").layout,
         paragraphRoutingVersion: 3,
         baselineBytes: baseline.length,
+        lastMessageUnits: A.inspectChange(original, A.getHeads(original)[0])
+          .message.length,
         sha256: sha256(baseline),
         heads: A.getHeads(original),
         seedActor,
@@ -248,11 +346,38 @@ try {
         A.getActorId(Reflect.get(peer, "native").document),
         peerActor,
       );
-      peer.applyChange({
-        context: { actorId: "peer", effectId: "suffix" },
-        payloads: [insert(target, 2, "!", "peer")],
-      });
-      const incoming = peer.encode();
+      // Same observed suffix, with the sender's intermediate edits still
+      // present in History. Freeze only after the complete correction.
+      function appendSuffix(offset, prefix) {
+        if (batch) {
+          const corrections = [
+            ...Array.from("abc", (key, i) =>
+              insert(target, offset + i, key, "peer"),
+            ),
+            ...[offset + 2, offset + 1, offset].map((start) => ({
+              kind: "delete-text",
+              inlineContentId: target,
+              start,
+              end: start + 1,
+            })),
+          ];
+          for (const [i, edit] of corrections.entries()) {
+            const effectId = prefix + "correction-" + i;
+            peer.applyChange({
+              context: { actorId: "peer", effectId },
+              payloads: [edit],
+            });
+            effects.push("peer/" + effectId);
+          }
+        }
+        peer.applyChange({
+          context: { actorId: "peer", effectId: prefix + "suffix" },
+          payloads: [insert(target, offset, "!", "peer")],
+        });
+        effects.push("peer/" + prefix + "suffix");
+      }
+      appendSuffix(text.length, "");
+      const incoming = frozenPacket(baseline, peer.native.document);
       // A separately imported recovery adapter can own a distinct module instance.
       // Observe its real implementation objects, including its pinned WASM binding.
       const native = Reflect.get(peer, "native");
@@ -266,11 +391,28 @@ try {
         unrelated,
       };
       async function measured(phase, run) {
-        const { result, counters } = await observe(run, probes);
+        const inbound = phase.endsWith("peer-merge");
+        let nativeEntries, memoryWork;
+        const tracked = /^(first|following)-/.test(phase) || inbound;
+        const action =
+          memory && tracked
+            ? () => {
+                const { work, value } = memory.record(run);
+                memoryWork = work;
+                return value;
+              }
+            : nativeTrace && tracked
+              ? () => {
+                  const measured = nativeTrace.record(run, inbound);
+                  nativeEntries = measured.entries;
+                  return measured.result;
+                }
+              : run;
+        const { result, counters } = await observe(action, probes);
         // Missing instrumentation (for example a second WASM package instance) cannot certify an empty interval.
         if (
           phase === "fresh-open" ||
-          phase === "peer-merge" ||
+          inbound ||
           phase.startsWith("first-") ||
           phase.startsWith("following-")
         )
@@ -280,19 +422,36 @@ try {
           );
         if (phase.startsWith("first-") || phase.startsWith("following-"))
           assert.equal(counters.nativePublications, 1, "ordinary publication");
-        emit({ kind: "interval", ...coord, phase, counters });
+        if (memoryWork && !inbound)
+          assert.equal(
+            Boolean(memoryWork.load_119),
+            registration === "generated" && phase === "first-after-reopen",
+            "unexpected writer registration",
+          );
+        const route = inbound ? result.route : undefined;
+        emit({
+          kind: "interval",
+          ...coord,
+          phase,
+          counters,
+          nativeEntries,
+          memoryWork,
+          route,
+          packetEdits: route ? (batch ? 7 : 1) : undefined,
+        });
         return result;
       }
       const live = await measured("fresh-open", () => localOpen(actor));
-      assert.equal(A.getActorId(Reflect.get(live, "native").document), actor);
+      const writer = () => A.getActorId(Reflect.get(live, "native").document);
+      const opened = writer();
+      if (actor) assert.equal(opened, actor);
+      else assert.ok(opened > seedActor, "sequential writer did not append");
+      emit({ kind: "writer", ...coord, actor: opened });
       let editor = await measured(
         "editor-activation-after-reopen",
         () => new Editor(live, target),
       );
-      const units = [
-        ["a", "seed"],
-        ["b", "seed"],
-      ];
+      const units = Array.from(text, (c) => [c, "seed"]);
       async function edit(phase, ch) {
         await measured(phase, () =>
           editor.apply(
@@ -319,15 +478,77 @@ try {
       }
       await edit("first-after-reopen", "1");
       await edit("following-after-reopen", "2");
-      await measured("peer-merge", () => live.mergeEncoded(incoming));
-      units.push(["!", "peer"]);
-      effects.push("peer/suffix");
-      editor = await measured(
-        "editor-activation-after-merge",
-        () => new Editor(live, target),
-      );
-      await edit("first-after-merge", "3");
-      await edit("following-after-merge", "4");
+      async function deliver(packet, phase) {
+        const before = A.stats(live.native.document).numActors;
+        const receipt = await measured(phase, () =>
+          live.receiveSyncMessage(packet.state, packet.bytes),
+        );
+        assert.equal(
+          receipt.route,
+          "project",
+          "ordinary packet fell back to reconciliation",
+        );
+        assert.ok(A.hasHeads(live.native.document, packet.heads));
+        assert.equal(writer(), opened, "ordinary delivery replaced the writer");
+        if (paired)
+          emit({
+            kind: "actors",
+            ...coord,
+            phase,
+            before,
+            after: A.stats(live.native.document).numActors,
+          });
+        units.push(["!", "peer"]);
+        editor = await measured(
+          "editor-activation-after-merge",
+          () => new Editor(live, target),
+        );
+      }
+      await deliver(incoming, "peer-merge");
+      if (paired) {
+        // Establish a shared frontier outside the interval. Both writers
+        // then edit again, so only settlement can introduce a new actor.
+        const shared = live.encode();
+        peer.mergeEncoded(shared);
+        assert.equal(A.getActorId(peer.native.document), peerActor);
+        assert.deepEqual(peer.native.heads(), live.native.heads());
+        appendSuffix(units.length, "repeat-");
+        const repeat = frozenPacket(shared, peer.native.document);
+        await edit("first-after-merge", "3");
+        await deliver(repeat, "repeat-peer-merge");
+        await edit("first-after-repeat", "4");
+      } else {
+        await edit("first-after-merge", "3");
+        await edit("following-after-merge", "4");
+      }
+      // Outside all measured intervals, count the physical entries too.
+      // The command counter alone excludes a join in its change message.
+      if (paired) {
+        for (const bytes of A.getAllChanges(live.native.document)) {
+          const change = A.decodeChange(bytes);
+          if (change.actor !== opened) continue;
+          const entries = decodeStoredPacksV1(
+            change,
+            live.native.layout,
+          ).flatMap((p) => p.entries);
+          const phase = entries.find((e) => e.record[3] === "manifest")
+            .record[7][1];
+          const joins = entries.filter((e) => e.record[3] === "join").length;
+          assert.equal(
+            joins,
+            Number(["first-after-merge", "first-after-repeat"].includes(phase)),
+          );
+          emit({
+            kind: "physical",
+            ...coord,
+            phase,
+            joins,
+            records: entries.length,
+            deps: change.deps.length,
+            bytes: bytes.length,
+          });
+        }
+      }
       const check = (carrier) => {
         const material = carrier.snapshot();
         assert.equal(material.rootId, root);
@@ -374,12 +595,14 @@ try {
       emit({
         kind: "verified",
         ...coord,
-        text: units.map(([c]) => c).join(""),
+        text: memory ? undefined : units.map(([c]) => c).join(""),
+        length: units.length,
         expectedEffects: effects.length,
       });
     }
   }
   emit({ kind: "complete" });
 } finally {
+  nativeTrace?.close();
   await server.close();
 }

@@ -51,9 +51,10 @@ async function run() {
   const versioned =
     splitContinuation || process.argv[2] === "--versioned-continuation";
   const writable = versioned || process.argv[2] === "--writable-continuation";
-  if (process.argv.length !== (writable ? 3 : 2))
+  const allBytes = versioned && process.argv[3] === "--all-bytes";
+  if (process.argv.length !== (allBytes ? 4 : writable ? 3 : 2))
     throw new Error(
-      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation | --versioned-continuation | --writable-split]",
+      "Usage: node scripts/step3-paragraph-delivery.mjs [--writable-continuation | --versioned-continuation | --writable-split] [--all-bytes]",
     );
   const {
     createAutomergeImmutableRunCarrierFactory: make,
@@ -72,6 +73,7 @@ async function run() {
       purePositionDecoder: true,
       openActor,
       paragraphRoutingVersion: versioned ? 3 : 1,
+      nativeRecordBytes: allBytes ? "all" : false,
     });
 
   function describe(snapshot, effects) {

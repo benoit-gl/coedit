@@ -1,0 +1,30 @@
+diff --git a/qualification/step3/immutableRuns/nativeDocument.ts b/qualification/step3/immutableRuns/nativeDocument.ts
+--- a/qualification/step3/immutableRuns/nativeDocument.ts
++++ b/qualification/step3/immutableRuns/nativeDocument.ts
+@@ -678,12 +678,23 @@
+     if (this.#pending.has(state)) return consume(() => {});
+     const accepted = this.document;
+     const heads = A.getHeads(accepted);
++    const count = A.stats(accepted).numChanges;
+     const actor = A.getActorId(accepted);
+     const restore = () => {
+       if (this.document !== accepted) return;
+-      // The old JS document can now share a mutated native handle.
+-      // Fork the original heads, not the new tip or its pending queue.
+-      this.document = A.clone(A.view(accepted, heads), { actor });
++      // Probe whether this build preserves the accepted change order on
++      // append. A fork at the same heads can reorder concurrent changes.
++      const changes = A.getAllChanges(accepted).slice(0, count);
++      let restored = A.init<NativeState>({ actor });
++      for (const change of changes)
++        [restored] = A.applyChanges(restored, [change]);
++      if (
++        A.stats(restored).numChanges !== count ||
++        !A.hasHeads(restored, heads) ||
++        A.getMissingDeps(restored, []).length
++      )
++        throw new Error("Rollback missed accepted changes");
++      this.document = restored;
+       if (this.#relay === accepted) this.#relay = this.document;
+     };
+     try {

@@ -75,6 +75,80 @@ const text = (index: ImmutableRunSourceIndex): string =>
     .join("");
 
 describe("immutable source-unit weighted AVL index", () => {
+  it("stages consecutive dependency reads without leaking a partial packet", () => {
+    const index = new ImmutableRunSourceIndex(initial());
+    const local = next(index, 3, 2, "!");
+    index.stage((i) => i.insert(2, local)).commit();
+
+    function batch(fail: boolean) {
+      return index.stage((preview) => {
+        const first = preview.atDependency([local], () =>
+          next(preview, 4, 1, "X"),
+        );
+        preview.integrate([first], [local]);
+        const second = preview.atDependency([local], () => {
+          expect(text(preview)).toBe("aXb");
+          if (fail) throw Error("later command failed");
+          return next(preview, 5, 2, "Y");
+        });
+        preview.integrate([second], [local]);
+        return preview.atDependency([], () =>
+          preview.stage((i) => i.insert(0, next(i, 6, 0))),
+        );
+      });
+    }
+
+    expect(() => batch(true)).toThrow("later command failed");
+    expect(text(index)).toBe("ab!");
+    expect(index.maximumCounter).toBe(2n);
+    const prepared = batch(false);
+    expect(text(index)).toBe("ab!");
+    expect(() => prepared.value.commit()).toThrow(/stale/);
+    prepared.commit();
+    expect(text(index)).toBe("aXYb!");
+    expect(() => prepared.commit()).toThrow(/consumed/);
+  });
+
+  it("orders a late sibling after the higher-ranked subtree and preserves overlapping erasures", () => {
+    const index = new ImmutableRunSourceIndex(initial());
+    const lower = next(index, 3, 1, "l");
+    const higher = next(index, 4, 1, "h");
+    index.stage((i) => i.insert(1, higher)).commit();
+    const child = next(index, 5, 2, "!");
+    index.stage((i) => i.insert(2, child)).commit();
+    const erased = {
+      erase: ref(6),
+      counter: 4n,
+      replicaUuid: uuid(8),
+      intervals: [{ run: ref(2), start: 1, end: 2 }],
+    };
+    index.stage((i) => i.erase(3, 4, 4n)).commit();
+    const concurrent = [child, higher, erased];
+    expect(() =>
+      index.atDependency(concurrent, () => {
+        expect(text(index)).toBe("ab");
+        expect(index.maximumCounter).toBe(1n);
+        throw Error("abort");
+      }),
+    ).toThrow("abort");
+    expect(text(index)).toBe("ah!");
+    const other = { ...erased, erase: ref(7), counter: 3n };
+    const patch = index.stage((i) => i.integrate([lower, other], concurrent));
+    expect(text(index)).toBe("ah!");
+    patch.commit();
+    expect(text(index)).toBe("ah!l");
+    index.atDependency(concurrent, () => {
+      expect(text(index)).toBe("al");
+      expect(index.maximumCounter).toBe(3n);
+    });
+    index.atDependency([...concurrent, lower, other], () => {
+      expect(text(index)).toBe("ab");
+      expect(index.maximumCounter).toBe(1n);
+    });
+    expect(text(index)).toBe("ah!l");
+    expect(index.maximumCounter).toBe(4n);
+  });
+
   it("anchors to a routed unit while keeping erasures and counters generation-local", () => {
     const base = initial("ab");
     const routed = {

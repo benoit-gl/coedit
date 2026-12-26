@@ -1,4 +1,5 @@
 // Opt-in qualification. Each process writes its own raw journal, including incomplete runs.
+import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { sourceIdentity } from "./step3-native-publication-worker.mjs";
@@ -19,10 +20,12 @@ import { parseArgs } from "node:util";
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
-    "message-checkout": { type: "string" },
+    "all-bytes": { type: "boolean" },
+    "trie-checkout": { type: "string" },
     adapter: { type: "string" },
     "full-history": { type: "boolean" },
     h500: { type: "boolean" },
+    "native-trace": { type: "boolean" },
     repetitions: { type: "string" },
   },
 });
@@ -31,7 +34,12 @@ const outputParent = resolve(values.out ?? join(root, "step3-evidence"));
 mkdirSync(outputParent, { recursive: true });
 const output = mkdtempSync(join(outputParent, "unit10-"));
 console.error("Unit 10 evidence:", output);
-const candidateSha256 = qualificationCandidateSha256(sourceIdentity());
+const byteArgs = values["all-bytes"] ? ["--all-bytes"] : [];
+const nativeLayout = expectedLayout(values["all-bytes"] ? "all" : false);
+const candidateSha256 = qualificationCandidateSha256(
+  sourceIdentity(),
+  nativeLayout,
+);
 const rows = [];
 const errors = [];
 
@@ -45,6 +53,7 @@ function record(row) {
     detail,
     checks,
     candidateSha256,
+    nativeLayout,
     adapterSha256,
     validatorVersion,
   };
@@ -83,15 +92,28 @@ function incomplete(name, error) {
   };
 }
 
+// PR 70 before promotion of the guarded layout (d1802941). Match every other source to the candidate.
+const trieSources = {
+  "scripts/step3-paragraph-delivery.mjs":
+    "af9f48b5365929f19b99e920c58d4c965dd6d4026b6b8ccf7461bf1057710eb4",
+  "qualification/step3/immutableRuns/automergeCarrier.ts":
+    "a950ca4103dac42e30a281c4728eb28e3c260276303c251330ef94148a916f78",
+  "qualification/step3/immutableRuns/changeMessageRecords.ts":
+    "587e4be5cbe7c46bc9fd34022009062e60eac5e0258d25ee9c1d8fa6b7e4a19a",
+  "qualification/step3/immutableRuns/nativeDocument.ts":
+    "ca4bed2fd7caedd4b2f80c86aa7f21bcfb44741e896300ee2e73864afe08d9ba",
+  "qualification/step3/immutableRuns/sourceIndex.ts":
+    "24dbbbee9ff278872d9eca95c2855e34d2a788f586598f50e87ce7f84bbbe16e",
+};
 function paragraphs() {
   const checks = [];
   const layouts = [
-    ["trie", root, "step3-immutable-runs-v1"],
     [
-      "message",
-      values["message-checkout"] && resolve(values["message-checkout"]),
-      "step3-immutable-runs-change-message-v1",
+      "trie",
+      values["trie-checkout"] && resolve(values["trie-checkout"]),
+      "step3-immutable-runs-v1",
     ],
+    [values["all-bytes"] ? "bytes" : "message", root, nativeLayout],
   ];
   for (const [layout, cwd, layoutId] of layouts) {
     for (const operation of ["split", "join"]) {
@@ -101,7 +123,7 @@ function paragraphs() {
           layout,
           operation,
           status: "blocked",
-          detail: "Provide the reconstructed change-message checkout.",
+          detail: "Provide the trie checkout.",
         });
         continue;
       }
@@ -111,7 +133,10 @@ function paragraphs() {
           name,
           cwd,
           "scripts/step3-paragraph-delivery.mjs",
-          [split ? "--writable-split" : "--versioned-continuation"],
+          [
+            split ? "--writable-split" : "--versioned-continuation",
+            ...(layout === "trie" ? [] : byteArgs),
+          ],
         );
         assert.equal(
           data.find((row) => row.kind === "carrier")?.layout,
@@ -120,8 +145,14 @@ function paragraphs() {
         );
         const profile = data.find((row) => row.kind === "profile");
         for (const [file, hash] of Object.entries(profile.sourceSha256)) {
-          if (file === "qualification/step3/immutableRuns/nativeDocument.ts")
+          if (layout === "trie" && Object.hasOwn(trieSources, file)) {
+            assert.equal(
+              hash,
+              trieSources[file],
+              "unexpected trie control: " + file,
+            );
             continue;
+          }
           assert.equal(
             createHash("sha256")
               .update(readFileSync(join(root, file)))
@@ -250,7 +281,10 @@ paragraphs();
 group(
   "recovery",
   [2, 3, 4],
-  values.adapter ? ["--adapter", resolve(values.adapter)] : [],
+  [
+    ...(values.adapter ? ["--adapter", resolve(values.adapter)] : []),
+    ...byteArgs,
+  ],
 );
 const prerequisites = join(output, "prerequisites.jsonl");
 writeFileSync(
@@ -261,11 +295,13 @@ group(
   "lifecycle",
   [5, 6],
   [
+    ...byteArgs,
     "--out",
     join(output, "lifecycle"),
     "--prerequisites",
     prerequisites,
     ...(values.adapter ? ["--adapter", resolve(values.adapter)] : []),
+    ...(values["native-trace"] ? ["--native-trace"] : []),
     ...(values.h500 ? ["--h500"] : []),
     ...(values["full-history"] ? ["--full-history"] : []),
   ],
@@ -273,7 +309,10 @@ group(
 group(
   "browser",
   [7],
-  values.repetitions ? ["--repetitions", values.repetitions] : [],
+  [
+    ...(values.repetitions ? ["--repetitions", values.repetitions] : []),
+    ...byteArgs,
+  ],
 );
 
 const profile = {

@@ -25,8 +25,14 @@ import { root, sourceIdentity } from "./step3-native-publication-worker.mjs";
 
 const args = process.argv.slice(2);
 const layout = readImmutableRunLayout(args);
-const packed = layout !== "trie";
-const layoutId = packed ? packedLayoutId(layout) : "step3-immutable-runs-v1";
+if (layout === "trie")
+  throw Error(
+    "Use the trie control checkout at d1802941 for this historical layout.",
+  );
+const packed = layout !== "deferred-pair";
+const layoutId = packed
+  ? packedLayoutId(layout)
+  : "step3-immutable-runs-deferred-pair-v1";
 const { values, tokens } = parseArgs({
   args,
   tokens: true,

@@ -1,4 +1,6 @@
 /* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
+import { expectedLayout } from "./unit10Storage.mjs";
+import { frozenPacket } from "./unit10Sync.mjs";
 import * as A from "@automerge/automerge";
 import { TextSelection } from "prosemirror-state";
 import { projectStructuralSnapshot } from "../../../src/carrier/index.ts";
@@ -13,16 +15,21 @@ const root = id(1);
 const left = { blockId: id(2), inlineContentId: id(4) };
 const right = { blockId: id(3), inlineContentId: id(5) };
 const names = ["alice", "bob"];
-const nativeActors = ["0".repeat(31) + "1", "f".repeat(31) + "e"];
+
 const origin = (id) => ({ id, kind: "human" });
 const context = (actorId, effectId) => ({ actorId, effectId });
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const ordering = { compare, comparePrimary: compare };
-const factory = (openActor) =>
+const factory = (openActor, nativeRecordBytes = false) =>
   createAutomergeImmutableRunCarrierFactory(
     { encode: (x) => x, decode: (x) => x },
     ordering,
-    { purePositionDecoder: true, paragraphRoutingVersion: 3, openActor },
+    {
+      purePositionDecoder: true,
+      paragraphRoutingVersion: 3,
+      nativeRecordBytes,
+      openActor,
+    },
   );
 const now = () => performance.now();
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
@@ -60,8 +67,12 @@ function restructure(carrier, split) {
   );
 }
 
-function makeBase(mode) {
-  const seed = factory().create(root);
+function unrelatedScope(i) {
+  return { blockId: id(100 + 2 * i), inlineContentId: id(101 + 2 * i) };
+}
+
+function makeBase(mode, growth, nativeRecordBytes) {
+  const seed = factory(undefined, nativeRecordBytes).create(root);
   seed.applyChange({
     context: context("alice", "seed"),
     inlineContents: [left],
@@ -79,6 +90,48 @@ function makeBase(mode) {
     ],
   });
   if (mode === "join") restructure(seed, true);
+  for (let i = 0; i < growth.blocks; i++) {
+    const scope = unrelatedScope(i);
+    seed.applyChange({
+      context: context("background", String(i)),
+      inlineContents: [scope],
+      placements: [
+        {
+          blockId: scope.blockId,
+          placement: { depth: 1, position: "u" + String(i).padStart(12, "0") },
+        },
+      ],
+      payloads: [
+        {
+          kind: "replace-text",
+          inlineContentId: scope.inlineContentId,
+          mediaType: "text/plain",
+          text: "u",
+          origin: origin("seed"),
+        },
+      ],
+    });
+  }
+  for (let i = 0; i < growth.history; i++) {
+    const inlineContentId = left.inlineContentId;
+    seed.applyOrdinaryChange(
+      {
+        context: context("background", String(i)),
+        payloads: [
+          i % 2 === 0
+            ? {
+                kind: "insert-text",
+                inlineContentId,
+                offset: 1,
+                text: "h",
+                origin: origin("seed"),
+              }
+            : { kind: "delete-text", inlineContentId, start: 1, end: 2 },
+        ],
+      },
+      seed.readOrdinaryTextRange(inlineContentId, 0, 0).revision,
+    );
+  }
   return seed.encode();
 }
 
@@ -158,41 +211,6 @@ function expectation(texts, effects, rightLive, paced = false) {
   };
 }
 
-// Synchronize two unedited views of the common base first. The next native
-// message carries precisely the frozen sender branch against this peer state.
-function frozenPacket(base, sender) {
-  const docs = [A.load(base), A.load(base)];
-  const states = [A.initSyncState(), A.initSyncState()];
-  for (let round = 0; round < 12; round++) {
-    let count = 0;
-    for (const src of [0, 1]) {
-      const dst = 1 - src;
-      const [next, packet] = A.generateSyncMessage(docs[src], states[src]);
-      states[src] = next;
-      if (packet) {
-        [docs[dst], states[dst]] = A.receiveSyncMessage(
-          docs[dst],
-          states[dst],
-          packet,
-        );
-        count++;
-      }
-    }
-    if (!count) {
-      const authored = A.load(sender.carrier.encode());
-      const [, packet] = A.generateSyncMessage(authored, states[0]);
-      check(packet, "native sync produced no branch packet");
-      return {
-        bytes: packet.slice(),
-        frozenAt: now(),
-        state: states[1],
-        heads: A.getHeads(authored),
-      };
-    }
-  }
-  throw Error("native sync base handshake did not quiesce");
-}
-
 function alignSelection(peer, id, anchor, head = anchor) {
   const view = peer.editors.get(id).view;
   view.focus();
@@ -222,6 +240,7 @@ function render(peer) {
       const element = document.createElement("div");
       editor = mountIncrementalProseMirrorEditor({
         element,
+        refreshOnFocus: true,
         carrier: peer.carrier,
         inlineContentId: id,
         origin: origin(peer.name),
@@ -235,6 +254,7 @@ function render(peer) {
       });
       peer.host.append(element);
       peer.editors.set(id, editor);
+      peer.byElement.set(editor.view.dom, [id, editor]);
     }
   }
 }
@@ -256,6 +276,12 @@ function currentDomSelection(view) {
 function deliver(s, peer, packet, visible, effects) {
   const trace = {
     receiver: peer.name,
+    workload:
+      s.mode === "pace" && effects.length === 1
+        ? "ordinary-remote-edit"
+        : s.mode === "pace"
+          ? "ordinary-remote-batch"
+          : "structural-reconciliation",
     packetFrozenAt: packet.frozenAt,
     senderPublications: effects.map((effect) => {
       const [name, id] = effect.split("/");
@@ -272,7 +298,7 @@ function deliver(s, peer, packet, visible, effects) {
     receiptAt: now(),
   };
   s.remote.push(trace);
-  const active = [...peer.editors].find(([, e]) => e.view.hasFocus());
+  const active = peer.byElement.get(document.activeElement);
   let stable;
   if (active && s.mode === "pace") {
     const [id, e] = active;
@@ -287,19 +313,25 @@ function deliver(s, peer, packet, visible, effects) {
       peer.carrier.createStableTextPosition(id, offset, "before"),
     );
   }
-  const [received] = A.receiveSyncMessage(
-    A.load(peer.carrier.encode()),
-    packet.state,
-    packet.bytes,
-  );
+  const delivery = peer.carrier.receiveSyncMessage(packet.state, packet.bytes);
+  trace.nativeReceivedAt = delivery.nativeReceivedAt;
+  trace.admittedAt = now();
+  trace.route = delivery.route;
   check(
-    A.hasHeads(received, packet.heads),
+    A.hasHeads(peer.carrier.native.document, packet.heads),
     "incoming native heads absent at receipt",
   );
-  trace.nativeReceivedAt = now();
-  peer.carrier.mergeEncoded(A.save(received)); // public cold validation / admission
-  trace.admittedAt = now();
-  render(peer);
+  if (delivery.route === "project") {
+    const affected = new Set(delivery.inlineContentIds);
+    // Refresh each affected editor once, including the current binding if
+    // another paragraph changed its document-wide revision.
+    if (active) affected.add(active[0]);
+    for (const id of affected) {
+      const target = peer.editors.get(id);
+      check(target, "projected scope missing");
+      target.refresh();
+    }
+  } else if (delivery.route === "reconcile") render(peer);
   if (stable) {
     const points = stable.map((p) => peer.carrier.resolveStableTextPosition(p));
     check(
@@ -357,15 +389,17 @@ function persistKey(s, peer, row) {
   s.stores.push(job);
 }
 
-async function openPeer(s, name, actor, expectedTexts) {
+async function openPeer(s, name, expectedTexts) {
   const trace = { peer: name, requestAt: now() };
   const host = document.getElementById(name);
-  const carrier = factory(actor).load(s.base);
+  const carrier = factory().load(s.base);
+  trace.actor = A.getActorId(carrier.native.document);
   const peer = {
     name,
     host,
     carrier,
     editors: new Map(),
+    byElement: new WeakMap(),
     active: null,
     latest: null,
     keys: [],
@@ -396,7 +430,7 @@ async function openPeer(s, name, actor, expectedTexts) {
             p.editors
               .get(left.inlineContentId)
               .view.dom.textContent.endsWith(" gr!een"),
-          ["bob/offline-insert"],
+          s.bobEffects,
         );
         s.bobVisible = true;
       })();
@@ -469,12 +503,20 @@ function observe(s, isFrame) {
 }
 
 let session;
-async function start({ mode, cadence = 0, delayed = false }) {
+async function start({
+  mode,
+  nativeRecordBytes = false,
+  batch = false,
+  cadence = 0,
+  delayed = false,
+  growth = { blocks: 0, history: 0 },
+}) {
   const s = {
     mode,
     cadence,
     delay: { persist: delayed ? 120 : 0, delivery: delayed ? 220 : 0 },
-    base: makeBase(mode),
+    growth,
+    base: makeBase(mode, growth, nativeRecordBytes),
     peers: {},
     errors: [],
     watch: [],
@@ -487,8 +529,14 @@ async function start({ mode, cadence = 0, delayed = false }) {
   session = s;
   if (mode === "pace") s.db = await openKeyStore();
   const texts = mode === "join" ? ["blue ", "green"] : ["blue green"];
-  for (const [i, name] of names.entries())
-    await openPeer(s, name, nativeActors[i], texts);
+  for (let i = 0; i < growth.blocks; i++) texts.push("u");
+  for (const name of names) {
+    await openPeer(s, name, texts);
+    check(
+      s.peers[name].carrier.native.layout === expectedLayout(nativeRecordBytes),
+      "loaded peer layout",
+    );
+  }
   const observer = new MutationObserver(() => observe(s, false));
   observer.observe(document.body, {
     childList: true,
@@ -521,7 +569,30 @@ async function start({ mode, cadence = 0, delayed = false }) {
       text: mode === "join" ? "gr!een" : "blue gr!een",
     },
   ];
+  if (batch && mode === "pace") {
+    // Same visible punctuation as the single-edit control, but six more
+    // native changes with authored dependencies and overlapping anchors.
+    const corrections = [
+      ["a", "a"],
+      ["b", "ab"],
+      ["c", "abc"],
+      ["Backspace", "ab"],
+      ["Backspace", "a"],
+      ["Backspace", ""],
+    ];
+    bob.plan.unshift(
+      ...corrections.map(([key, middle], i) => ({
+        key,
+        editing: true,
+        effect: "correction-" + (i + 1),
+        target: scope.inlineContentId,
+        text: "blue gr" + middle + "een",
+      })),
+    );
+  }
+  s.bobEffects = bob.plan.map(({ effect }) => "bob/" + effect);
   alignSelection(bob, scope.inlineContentId, mode === "join" ? 2 : 7);
+  return bob.plan.map(({ key }) => key);
 }
 
 // Input tape and per-step expected left word, derived before sending the keys.
@@ -543,10 +614,13 @@ async function prepare() {
   await frame();
   await frame();
   check(
-    bob.keys.length === 1 && bob.keys[0].publishedAt !== undefined,
-    "Bob keyboard did not publish",
+    bob.keys.length === bob.plan.length &&
+      bob.keys.every((k) => k.publishedAt !== undefined) &&
+      bob.editors.get(bob.plan.at(-1).target).view.dom.textContent ===
+        bob.plan.at(-1).text,
+    "Bob keyboard did not publish the expected corrections",
   );
-  s.bobPacket = frozenPacket(s.base, bob);
+  s.bobPacket = frozenPacket(s.base, bob.carrier.native.document);
   const privateEffects =
     s.mode === "join" ? ["alice/seed", "alice/split"] : ["alice/seed"];
   if (s.mode === "pace") {
@@ -575,7 +649,7 @@ async function prepare() {
     s.mode === "split",
   );
   // Both packets are frozen while their authors still hold private branches.
-  const alicePacket = frozenPacket(s.base, alice);
+  const alicePacket = frozenPacket(s.base, alice.carrier.native.document);
   s.privateBranches = names.map((name) => readPeer(s.peers[name]));
   s.privateExpected = [
     expectation(
@@ -610,11 +684,27 @@ async function finish() {
       .map((k) => "alice/" + k.effect);
     s.expected = expectation(
       ["blee gr!een"],
-      ["alice/seed", "bob/offline-insert", ...edits],
+      ["alice/seed", ...s.bobEffects, ...edits],
       null,
       true,
     );
-    const alicePacket = frozenPacket(s.base, alice);
+    // Include all unrelated paragraphs in both DOM and model oracles.
+    for (let i = 0; i < s.growth.blocks; i++) {
+      const scope = unrelatedScope(i);
+      s.expected.scopes.push(scope);
+      s.expected.payloads.push({
+        id: scope.inlineContentId,
+        text: "u",
+        spans: [["u", "human", "seed"]],
+      });
+    }
+    const extra = Array(s.growth.blocks).fill("u");
+    s.expected.dom = [...s.expected.dom, ...extra];
+    s.expected.ordinary = [...s.expected.ordinary, ...extra];
+    for (let i = 0; i < s.growth.blocks + s.growth.history; i++)
+      s.expected.effects.push("background/" + i);
+    s.expected.effects.sort();
+    const alicePacket = frozenPacket(s.base, alice.carrier.native.document);
     deliver(
       s,
       bob,
@@ -628,7 +718,7 @@ async function finish() {
     const storedKeys = await indexedRequest(
       s.db.transaction("keys").objectStore("keys").getAllKeys(),
     );
-    if (!equal(storedKeys, [...edits, "bob/offline-insert"].sort()))
+    if (!equal(storedKeys, [...edits, ...s.bobEffects].sort()))
       s.errors.push("IndexedDB native key change set mismatch");
     s.db.close();
     await indexedRequest(indexedDB.deleteDatabase(s.db.name));
@@ -641,12 +731,27 @@ async function finish() {
   const checks = Object.fromEntries(
     names.map((name, i) => [name, equal(observed[i], s.expected)]),
   );
+  // Replay is an untimed oracle. Compare the durable representation against
+  // the same independently derived expectations as the mounted projection.
+  checks.reopened = names.every((name) => {
+    const peer = s.peers[name];
+    const reopened = factory().load(peer.carrier.encode());
+    const { dom, ...actual } = readPeer({ ...peer, carrier: reopened });
+    const { dom: expectedDom, ...expected } = s.expected;
+    return equal(actual, expected) && equal(dom, expectedDom);
+  });
   if (s.privateExpected)
     checks.privateBranches = equal(s.privateBranches, s.privateExpected);
+  checks.writersRetained = names.every(
+    (name, i) =>
+      A.getActorId(s.peers[name].carrier.native.document) === s.open[i].actor,
+  );
   checks.remoteFrames =
     s.remote.length === 2 && s.remote.every((r) => r.frameAt !== undefined);
   if (s.mode === "pace") {
     const keys = alice.keys;
+    checks.ordinaryProjection = s.remote[0]?.route === "project";
+    checks.batchProjection = s.remote[1]?.route === "project";
     checks.keySequence =
       keys.length === motif.length &&
       keys.filter((k) => k.editing).every((k) => k.publishedAt !== undefined);
@@ -692,7 +797,8 @@ async function finish() {
     baseSha256: [...new Uint8Array(digest)]
       .map((n) => n.toString(16).padStart(2, "0"))
       .join(""),
-    nativeActors,
+    nativeActors: s.open.map((o) => o.actor),
+    nativeLayout: alice.carrier.native.layout,
     open: s.open,
     remote: s.remote,
     keys,
@@ -701,3 +807,19 @@ async function finish() {
   };
 }
 window.unit10 = { start, prepare, finish };
+
+// Share the same mounted editor, stable selection and delivery instrumentation
+// with the opt-in continuation probe.
+export {
+  alignSelection,
+  check,
+  deliver,
+  equal,
+  factory,
+  frame,
+  left,
+  makeBase,
+  now,
+  readPeer,
+  render,
+};

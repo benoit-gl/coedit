@@ -3,7 +3,7 @@ import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
 import type { QualificationEffectContext } from "../integrated/effectContext.js";
 import type { QualificationOrigin } from "../payload/carrier.js";
 import { EditorView } from "prosemirror-view";
-import type { Transaction } from "prosemirror-state";
+import { TextSelection, type Transaction } from "prosemirror-state";
 import {
   QualificationIncrementalEditor,
   type IncrementalEditorWork,
@@ -26,6 +26,8 @@ export interface IncrementalProseMirrorOptions<Position> {
   readonly origin: QualificationOrigin;
   /** Fresh effect identity per committed gesture. */
   readonly nextContext: () => QualificationEffectContext;
+  /** Re-activate an inactive binding on focus after another target advanced the receipt. */
+  readonly refreshOnFocus?: boolean;
   /** Optional passive counts of editor-index work. */
   readonly work?: IncrementalEditorWork;
 }
@@ -111,16 +113,34 @@ export function mountIncrementalProseMirrorEditor<Position>(
       timing.dispatchMs = performance.now() - start;
     },
   });
+  function refresh() {
+    if (!mounted) throw new TypeError("Incremental view is unmounted.");
+    editor.refresh();
+    state = initialState();
+    view.updateState(state);
+  }
+  function activate() {
+    if (editor.isCurrent()) return;
+    // Even equal text can have different source identities. Use a new
+    // editor document so transactions prepared before delivery stay stale.
+    editor.refresh();
+    const next = initialState();
+    const { anchor, head } = state.selection;
+    state = state.doc.eq(next.doc)
+      ? next.apply(
+          next.tr.setSelection(TextSelection.create(next.doc, anchor, head)),
+        )
+      : next;
+    view.updateState(state);
+  }
+  if (options.refreshOnFocus)
+    view.dom.addEventListener("focus", activate, true);
   return {
     view,
     timing,
-    refresh() {
-      if (!mounted) throw new TypeError("Incremental view is unmounted.");
-      editor.refresh();
-      state = initialState();
-      view.updateState(state);
-    },
+    refresh,
     unmount() {
+      view.dom.removeEventListener("focus", activate, true);
       view.destroy();
       mounted = false;
     },

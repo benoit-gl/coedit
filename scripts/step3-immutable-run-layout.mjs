@@ -8,14 +8,14 @@ export function readImmutableRunLayout(args) {
     strict: false,
     allowPositionals: true,
   });
-  if (values.layout === undefined) return "trie";
+  if (values.layout === undefined) return "deferred-pair";
   const [layout] = values.layout;
   if (
     values.layout.length !== 1 ||
-    !["trie", "packed", "change-message"].includes(layout)
+    !["deferred-pair", "trie", "packed", "change-message"].includes(layout)
   )
     throw new Error(
-      "--layout requires exactly one of trie, packed, or change-message",
+      "--layout requires exactly one of deferred-pair, trie, packed, or change-message",
     );
   return layout;
 }

@@ -1,0 +1,574 @@
+{
+  "finding": "Scenario 6 remains blocked. Generated IDs avoided the observed actor-column rewrite. Ordinary inbound work still grows with unrelated state and history. Functional success of paced bursts does not establish seamless feedback.",
+  "isolatedSource": "Same patched verifiedMerge tree. Both campaigns and the separate series predate the detached multi-head read and synthetic genesis context fixes. Rerun against those source trees for comparison.",
+  "supplemental": "supplemental.jsonl.gz.b64",
+  "supplementalLimits": "Exploratory only. Trie native work at tree a59afa13947f25030cec3fc5aec158daddb89b55 via node scripts/step3-unit10-lifecycle-work.mjs /tmp/ordered-trie.jsonl scripts/step3-unit10-checkpoint.mjs --native-trace. Earlier browser pilots used intermediate working copies and overlapping workloads. Excluded from comparisons.",
+  "scope": "Step 3 unit 10 qualification only. Automerge 3.4.1. No production selection.",
+  "reproduction": [
+    "Use the matching source tree for each campaign. In an isolated export, apply qualification/step3/comparison/evidence/immutable-runs/checkpoint-message.patch from that same tree using git apply. Install pinned dependencies. The unchanged checkout supplies the trie controls. Each lifecycle worker also needs Git metadata for the source revision and modified paths.",
+    "From the clean matching checkout use trie=$PWD && mkdir /tmp/message && git archive HEAD | tar -xC /tmp/message. In that shell cd /tmp/message and apply the patch. Use export GIT_DIR=\"$trie/.git\" GIT_WORK_TREE=\"$PWD\" GIT_INDEX_FILE=/tmp/message-index then git read-tree HEAD. Use a fresh directory and index per run.",
+    "node scripts/step3-unit10.mjs --trie-checkout /path/to/trie --adapter scripts/step3-unit10-checkpoint.mjs --native-trace --full-history --repetitions 2",
+    "For the separate mounted series run node scripts/step3-unit10-browser.mjs --repetitions 2 in the patched export, appending --blocks N or --history N for the indicated nonzero growth dimension. Split and join remain unscaled controls.",
+    "Decode each base64 journal, gunzip and read one JSON record per nonempty file. Verify the size and SHA-256 of UTF-8 content. Layout and binding hashes are in the lifecycle profiles. The trees below identify local source independently of GitHub author metadata."
+  ],
+  "limitations": [
+    "The first campaign used full merge validation, fixed browser writers and the original bootstrap checks. The second retained a trusted receiver frontier, checked closed genesis operations and used generated browser writers. Concurrent verification affected the campaign timings. Each length ran once per revision. No causal speedup or tail claim.",
+    "Selected native probes cover synchronous local editor commands. Count intervals with a call, not CPU time or total allocations. Lower-sorting registration is an adverse control. The other edits include the next key and first and following edits after delivery.",
+    "The ordinary inbound counters cover admission of one peer change at the headless merge boundary. A record can count more than once. These are not timing observations.",
+    "The isolated growth series uses sequential Chromium runs on this host. Statistics summarize passing measured bursts only, pooling cadences and delivery delays for diagnosis. Retain all failures and warm-ups. One pre-paint observation per remote insertion. The largest scheduled-to-keydown delay is per burst, including browser and driver delays. Sparse tails remain inconclusive."
+  ],
+  "fullMerge": {
+    "journals": [
+      "full-merge-controls.jsonl.gz.b64",
+      "full-merge-lifecycle.jsonl.gz.b64"
+    ],
+    "lifecycle": [
+      {
+        "history": 500,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 5720.100009000001,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 468784,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 592837,
+        "verifiedEffects": 523,
+        "phaseMs": {
+          "initial-load": 452.6651220000001,
+          "first-after-reopen": 2.119079000000056,
+          "following-after-reopen": 1.1457639999998719,
+          "save": 43.33696999999984,
+          "lifecycle-load": 637.702992,
+          "capture": 20.063736999999946,
+          "materialize": 0.21168799999986732,
+          "restore": 17.390628000000106,
+          "peer-load": 693.7781420000001,
+          "peer-edit": 1.6358989999998812,
+          "peer-save": 49.92994499999986,
+          "merge": 2043.9707560000002,
+          "first-after-transition": 2.236300999999912,
+          "following-edit": 0.9541440000002694
+        }
+      },
+      {
+        "history": 5000,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 299792.625846,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 1983964,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 5708012,
+        "verifiedEffects": 5023,
+        "phaseMs": {
+          "initial-load": 4489.831964999998,
+          "first-after-reopen": 1.8754209999970044,
+          "following-after-reopen": 1.1933639999988372,
+          "save": 457.10452500000247,
+          "lifecycle-load": 5056.939427999998,
+          "capture": 236.59759900000063,
+          "materialize": 0.2528660000025411,
+          "restore": 143.34363000000303,
+          "peer-load": 5317.311277000001,
+          "peer-edit": 1.5965310000028694,
+          "peer-save": 474.63580300000467,
+          "merge": 239073.41869999998,
+          "first-after-transition": 3.284341000020504,
+          "following-edit": 1.7385400000493973
+        }
+      }
+    ],
+    "native": {
+      "lower": {
+        "intervals": 6,
+        "registrations": 6,
+        "actorRewrites": 6
+      },
+      "generated": {
+        "intervals": 6,
+        "registrations": 6,
+        "actorRewrites": 0
+      },
+      "later": {
+        "intervals": 36,
+        "registrations": 0,
+        "actorRewrites": 0
+      }
+    },
+    "ordinaryInbound": [
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "lower",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "generated",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "lower",
+        "validationInputRecords": 143,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "generated",
+        "validationInputRecords": 143,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "lower",
+        "validationInputRecords": 383,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 16
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "generated",
+        "validationInputRecords": 383,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 16
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "lower",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "generated",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "lower",
+        "validationInputRecords": 119,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "generated",
+        "validationInputRecords": 119,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "lower",
+        "validationInputRecords": 287,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "generated",
+        "validationInputRecords": 287,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      }
+    ],
+    "browser": "split pass, join pass; paced bursts 8/8 passed",
+    "localCommit": "fec047e833b5b40eabc89c1eb12165659c3df243",
+    "tree": "f540e1602d8fa9f30d5033f415b4c800e341907d"
+  },
+  "verifiedMerge": {
+    "journals": [
+      "verified-merge-controls.jsonl.gz.b64",
+      "verified-merge-lifecycle.jsonl.gz.b64"
+    ],
+    "lifecycle": [
+      {
+        "history": 500,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 7066.512530000001,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 448648,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 589593,
+        "verifiedEffects": 523,
+        "phaseMs": {
+          "initial-load": 814.510182,
+          "first-after-reopen": 1.458462999999938,
+          "following-after-reopen": 0.9463820000000851,
+          "save": 100.57779299999993,
+          "lifecycle-load": 669.7125540000006,
+          "capture": 22.264186000000336,
+          "materialize": 0.19757699999991019,
+          "restore": 15.337354000000232,
+          "peer-load": 893.7246420000001,
+          "peer-edit": 1.4477260000003298,
+          "peer-save": 43.01981499999965,
+          "merge": 1559.7703380000003,
+          "first-after-transition": 1.6551939999999377,
+          "following-edit": 1.9129830000001675
+        }
+      },
+      {
+        "history": 5000,
+        "exit": 0,
+        "signal": null,
+        "wallMs": 90599.88769,
+        "complete": true,
+        "lastPhase": "retained-and-effect-oracles",
+        "peakRssKiB": 1966812,
+        "heapLimitBytes": 2348810240,
+        "encodedBytes": 5698339,
+        "verifiedEffects": 5023,
+        "phaseMs": {
+          "initial-load": 5700.157898999998,
+          "first-after-reopen": 2.297259999999369,
+          "following-after-reopen": 1.407995999994455,
+          "save": 550.9562430000005,
+          "lifecycle-load": 5529.047673999994,
+          "capture": 239.90716899999825,
+          "materialize": 0.20266900000569876,
+          "restore": 149.45138199999928,
+          "peer-load": 5452.570835000006,
+          "peer-edit": 1.91600599999947,
+          "peer-save": 561.1575000000012,
+          "merge": 15625.059469,
+          "first-after-transition": 2.6656379999913042,
+          "following-edit": 5.3403309999994235
+        }
+      }
+    ],
+    "native": {
+      "lower": {
+        "intervals": 6,
+        "registrations": 6,
+        "actorRewrites": 6
+      },
+      "generated": {
+        "intervals": 6,
+        "registrations": 6,
+        "actorRewrites": 0
+      },
+      "later": {
+        "intervals": 36,
+        "registrations": 0,
+        "actorRewrites": 0
+      }
+    },
+    "ordinaryInbound": [
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "lower",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 0,
+        "registration": "generated",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "lower",
+        "validationInputRecords": 143,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 4,
+        "registration": "generated",
+        "validationInputRecords": 143,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 4
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "lower",
+        "validationInputRecords": 383,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 16
+      },
+      {
+        "dimension": "unrelated-state",
+        "size": 16,
+        "registration": "generated",
+        "validationInputRecords": 383,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 16
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "lower",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 0,
+        "registration": "generated",
+        "validationInputRecords": 63,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "lower",
+        "validationInputRecords": 119,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 4,
+        "registration": "generated",
+        "validationInputRecords": 119,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "lower",
+        "validationInputRecords": 287,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      },
+      {
+        "dimension": "target-history",
+        "size": 16,
+        "registration": "generated",
+        "validationInputRecords": 287,
+        "fullSnapshots": 0,
+        "enumeratedUnrelatedIds": 0
+      }
+    ],
+    "browser": "split pass, join pass; paced bursts 8/8 passed",
+    "localCommit": "2eb46026fde5854b9f93d0818bc99607d4b64ded",
+    "tree": "c14f9091d047142aa5d58ead086424a185bc4da1"
+  },
+  "isolated": [
+    {
+      "journal": "baseline.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 0,
+        "blocks": 0
+      },
+      "layout": "step3-immutable-runs-change-message-v1",
+      "counts": {
+        "measured": 8,
+        "passing": 8,
+        "warmupFailures": 0
+      },
+      "remoteReceiptToFirstFrameMs": {
+        "median": 21.45,
+        "min": 15.6,
+        "max": 57.9
+      },
+      "nativeReceiptStageMs": {
+        "median": 2.5,
+        "min": 1.4,
+        "max": 6.0
+      },
+      "encodeAndAdmissionMs": {
+        "median": 15.8,
+        "min": 10.8,
+        "max": 53.7
+      },
+      "refreshAndSelectionMs": {
+        "median": 0.7,
+        "min": 0.6,
+        "max": 0.9
+      },
+      "maxPendingInputs": {
+        "median": 1.0,
+        "min": 1,
+        "max": 1
+      },
+      "worstDeadlineToKeydownMs": {
+        "median": 7.46,
+        "min": 2.29,
+        "max": 41.86
+      },
+      "missingFrames": 0,
+      "coalescedFrames": 0
+    },
+    {
+      "journal": "blocks16.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 0,
+        "blocks": 16
+      },
+      "layout": "step3-immutable-runs-change-message-v1",
+      "counts": {
+        "measured": 8,
+        "passing": 8,
+        "warmupFailures": 0
+      },
+      "remoteReceiptToFirstFrameMs": {
+        "median": 81.2,
+        "min": 70.8,
+        "max": 175
+      },
+      "nativeReceiptStageMs": {
+        "median": 5.15,
+        "min": 4.7,
+        "max": 9.6
+      },
+      "encodeAndAdmissionMs": {
+        "median": 70.4,
+        "min": 60.4,
+        "max": 161.4
+      },
+      "refreshAndSelectionMs": {
+        "median": 1.5,
+        "min": 0.9,
+        "max": 3.0
+      },
+      "maxPendingInputs": {
+        "median": 1.0,
+        "min": 1,
+        "max": 3
+      },
+      "worstDeadlineToKeydownMs": {
+        "median": 50.31,
+        "min": 3.94,
+        "max": 154.67
+      },
+      "missingFrames": 0,
+      "coalescedFrames": 1
+    },
+    {
+      "journal": "history16.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 16,
+        "blocks": 0
+      },
+      "layout": "step3-immutable-runs-change-message-v1",
+      "counts": {
+        "measured": 8,
+        "passing": 8,
+        "warmupFailures": 0
+      },
+      "remoteReceiptToFirstFrameMs": {
+        "median": 68.15,
+        "min": 51.5,
+        "max": 92.4
+      },
+      "nativeReceiptStageMs": {
+        "median": 4.4,
+        "min": 3.2,
+        "max": 13.6
+      },
+      "encodeAndAdmissionMs": {
+        "median": 59.7,
+        "min": 47.4,
+        "max": 77.2
+      },
+      "refreshAndSelectionMs": {
+        "median": 0.7,
+        "min": 0.5,
+        "max": 1.2
+      },
+      "maxPendingInputs": {
+        "median": 1.0,
+        "min": 1,
+        "max": 2
+      },
+      "worstDeadlineToKeydownMs": {
+        "median": 42.02,
+        "min": 3.08,
+        "max": 74.84
+      },
+      "missingFrames": 0,
+      "coalescedFrames": 0
+    },
+    {
+      "journal": "history64.jsonl.gz.b64",
+      "status": "pass",
+      "detail": "split pass, join pass; paced bursts 8/8 passed",
+      "growth": {
+        "history": 64,
+        "blocks": 0
+      },
+      "layout": "step3-immutable-runs-change-message-v1",
+      "counts": {
+        "measured": 8,
+        "passing": 8,
+        "warmupFailures": 0
+      },
+      "remoteReceiptToFirstFrameMs": {
+        "median": 179.8,
+        "min": 150.4,
+        "max": 228.8
+      },
+      "nativeReceiptStageMs": {
+        "median": 10.65,
+        "min": 8.3,
+        "max": 29.2
+      },
+      "encodeAndAdmissionMs": {
+        "median": 164.5,
+        "min": 139.2,
+        "max": 212.8
+      },
+      "refreshAndSelectionMs": {
+        "median": 0.65,
+        "min": 0.5,
+        "max": 0.9
+      },
+      "maxPendingInputs": {
+        "median": 2.5,
+        "min": 1,
+        "max": 4
+      },
+      "worstDeadlineToKeydownMs": {
+        "median": 154.12,
+        "min": 76.23,
+        "max": 206.75
+      },
+      "missingFrames": 0,
+      "coalescedFrames": 8
+    }
+  ]
+}

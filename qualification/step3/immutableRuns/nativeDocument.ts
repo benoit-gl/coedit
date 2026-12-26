@@ -1,4 +1,8 @@
 import * as A from "@automerge/automerge";
+import { digest } from "lib0/hash/sha256";
+
+import { isOrdinaryTextChange } from "../integrated/ordinaryEdit.js";
+import { freshWriterActor } from "./writerActor.js";
 
 import {
   parseBlockId,
@@ -21,6 +25,7 @@ import type { QualificationOriginKind } from "../payload/carrier.js";
 import { encodeEffectContext } from "../integrated/effectContext.js";
 import {
   validateImmutableRunCommandsV1,
+  validateImmutableRunSuffixV1,
   type ImmutableRunAuthoredOutputsV1,
   type ImmutableRunColdViewProviderV1,
   type ImmutableRunNativeDescriptorV1,
@@ -29,8 +34,8 @@ import {
 } from "./commands.js";
 import { ImmutableRunProtocolV1 } from "./protocol.js";
 import {
+  decodeImmutableRunPayloadOperationsV1,
   commitRecordV1,
-  decodeRecordKeyV1,
   type CanonicalRecordEntry,
   type CommandBody,
   type DescriptorOutput,
@@ -39,7 +44,24 @@ import {
   type StructuralOutput,
 } from "./record.js";
 
-const LAYOUT = "step3-immutable-runs-v1";
+import {
+  ChangeMessageRecordIndexV1,
+  encodeChangeMessageV1,
+  decodeChangeMessageV1,
+  commandStorageV1,
+  decodeStoredPacksV1,
+  COMMAND_BYTES_LAYOUT_V1,
+  ROOT_BYTES_LAYOUT_V1,
+  supportsRecordBytesV1,
+  ROOT_BYTES_TAG_V1,
+} from "./changeMessageRecords.js";
+import { prepareRecordPacksV1 } from "./packedRecordStore.js";
+
+function recordMessage(entries: readonly CanonicalRecordEntry[]) {
+  return encodeChangeMessageV1(prepareRecordPacksV1(entries));
+}
+// A folded join is not a valid command in the original message layout.
+const LAYOUT = "step3-immutable-runs-deferred-pair-v1";
 const RUN_SOURCE_UNITS = 512;
 const STRING_POSITION_CODEC: StructuralPositionCodec<string> = Object.freeze({
   encode(position: string): string {
@@ -70,6 +92,113 @@ interface ValidatedCommandProvenance {
   readonly outputs: ImmutableRunAuthoredOutputsV1;
 }
 
+/** Qualification-only recovery inputs and observations for one isolated open. */
+export interface ImmutableRunRecovery {
+  /** Trusted local repository identity, never supplied by a portable document. */
+  readonly repository: object;
+  /** Exact validator revision supported by this reader. */
+  readonly validatorVersion: string;
+  /** Local candidate only. Omit for full History verification. */
+  readonly checkpoint?: {
+    /** Detached local validation tables. */
+    readonly bytes: Uint8Array;
+    /** Native frontier covered by these tables. */
+    readonly heads: readonly string[];
+    /** Validator that issued the checkpoint. */
+    readonly validatorVersion: string;
+  };
+  /** Actual validation attempts and historical command views, including failed attempts. */
+  readonly trace: {
+    /** Incoming changes visited by the native validator. */
+    readonly validated: {
+      /** Native change ID. */
+      hash: string;
+      /** Authored dependency frontier. */
+      deps: string[];
+    }[];
+    /** Authored frontiers requiring a new historical view. */
+    readonly reconstructed: string[][];
+    /** Local readiness joins staged during recovery. */
+    readonly generated: {
+      /** Locally generated change ID. */
+      hash: string;
+      /** Input heads before reconciliation. */
+      deps: string[];
+    }[];
+    /** Checkpoints actually consumed by the validator. */
+    readonly reused: {
+      /** Exact native prefix frontier. */
+      heads: string[];
+      /** Compatible validator that issued the reused facts. */
+      validatorVersion: string;
+    }[];
+  };
+  /** Disjoint decode and dependency-view intervals within the staged open. */
+  readonly timings: {
+    /** Time to load native History in milliseconds. */
+    nativeDecodeMs: number;
+    /** Time constructing authored views in milliseconds. */
+    historicalViewMs: number;
+  };
+}
+
+interface Prefix extends VerifiedFrontier {
+  readonly validatorVersion: string;
+}
+
+interface VerifiedFrontier {
+  readonly heads: string[];
+  readonly records: RecordRef[];
+  readonly metadata: Map<string, NativeMetadataSnapshot>;
+  readonly provenance: Map<string, ValidatedCommandProvenance>;
+  readonly rootVersions: Map<string, readonly string[] | null>;
+}
+
+// Model the repository's trusted index separately from its untrusted byte store.
+// Only digests survive between opens. No provider, document or cursor is retained.
+const receipts = new WeakMap<object, Set<string>>();
+const fingerprint = (bytes: Uint8Array): string => digest(bytes).join(",");
+
+function requireCompleteHistory(document: A.Doc<NativeState>): void {
+  // Automerge can queue an out-of-order change without exposing it in the
+  // applied heads or change list. A saved document must stand on its own.
+  if (A.getMissingDeps(document, []).length !== 0)
+    throw new TypeError("Document has missing native dependencies.");
+}
+
+function readPrefix(
+  document: A.Doc<NativeState>,
+  recovery: ImmutableRunRecovery,
+): Prefix | undefined {
+  const { checkpoint, validatorVersion, repository } = recovery;
+  if (!checkpoint) return undefined;
+  const bytes = new Uint8Array(checkpoint.bytes);
+  if (!receipts.get(repository)?.has(fingerprint(bytes)))
+    throw new TypeError("Unverified local checkpoint bytes.");
+  // Exactly the private bytes emitted after successful validation in this
+  // repository. No external JSON or import can supply these derived tables.
+  const prefix = JSON.parse(
+    new TextDecoder().decode(bytes),
+    (_, value: unknown): unknown => {
+      if (!value || typeof value !== "object") return value;
+      if ("table" in value && Array.isArray(value.table))
+        return new Map(value.table as [string, unknown][]);
+      // The reviver visits children first. Restore the same immutability as
+      // cold validation for every exposed Ref and nested command output.
+      return Object.freeze(value);
+    },
+  ) as Prefix;
+  if (
+    checkpoint.validatorVersion !== validatorVersion ||
+    prefix.validatorVersion !== validatorVersion ||
+    JSON.stringify([...checkpoint.heads].sort()) !==
+      JSON.stringify(prefix.heads) ||
+    !A.hasHeads(document, prefix.heads)
+  )
+    throw new TypeError("Incompatible local checkpoint.");
+  return prefix;
+}
+
 /** Mutable native cells shared by the trie and packed command writers. */
 export interface ImmutableRunCommandMetadataV1 {
   /** Authored placements keyed by Block identity. */
@@ -79,20 +208,64 @@ export interface ImmutableRunCommandMetadataV1 {
   /** Payload descriptor keyed by InlineContent identity. */
   descriptors: Record<string, Record<string, boolean>>;
   /** Single cell naming the resulting semantic root. */
-  semanticRoot: Record<string, boolean>;
+  semanticRoot: Record<string, boolean | Uint8Array>;
 }
+
+/** One ordinary command and its difference from the receiver's staged prefix. */
+export interface NativeProjectionStep {
+  /** Received command manifest. */
+  readonly manifest: CanonicalRecordEntry;
+  /** Received records from this change only. */
+  readonly entries: readonly CanonicalRecordEntry[];
+  /** Earlier staged or local roots absent from the author's dependencies. */
+  readonly concurrent: readonly RecordRef[];
+}
+
+/** Private staged native receipt used only by the immutable-run adapter. */
+export type NativeReceipt = {
+  /** Next connection state. Advance the caller only on successful delivery. */
+  readonly state: ReturnType<typeof A.initSyncState>;
+  /** End of staged native receipt on the local monotonic clock. */
+  readonly nativeReceivedAt: number;
+} & (
+  | {
+      /** Acknowledgement, duplicate or a private wait for dependencies. */
+      readonly kind: "unchanged";
+    }
+  | {
+      /** Full staged validation required. */
+      readonly kind: "reconcile";
+      /** Adopt via the cold path. */
+      reconcile(): void;
+    }
+  | {
+      /** Candidate for local projection. */
+      readonly kind: "project";
+      /** Ordinary commands in native dependency order. */
+      readonly commands: readonly NativeProjectionStep[];
+      /** Incoming and locally required readiness records. */
+      readonly joins: readonly CanonicalRecordEntry[];
+      /** One semantic root after the entire packet. */
+      readonly root: RecordRef;
+      /** Publish after preparing the target index. */
+      commit(): void;
+      /** Use the cold path when the command shape is unsupported. */
+      reconcile(): void;
+    }
+);
 
 interface NativeState
   extends Record<string, unknown>, ImmutableRunCommandMetadataV1 {
   layout: Cell;
   lineage: Cell;
   rootBlock: Cell;
-  records: Record<string, unknown>;
   captures: Registry;
 }
 
 /** Detached cold state returned after validating a native document. */
 export interface ImmutableRunNativeActivationV1 {
+  /** An unrouted pair can rebuild the full overlap counts at open. */
+  readonly recoverOverlaps: boolean;
   /** Current single semantic readiness root. */
   readonly root: RecordRef;
   /** Validated immutable record entries. */
@@ -138,6 +311,7 @@ export class ImmutableRunNativePublicationError extends Error {
  */
 export function prepareImmutableRunCommandMetadataV1(
   command: Pick<PreparedImmutableRunCommandV1, "manifest" | "nativeDelta">,
+  marker: true | Uint8Array = true,
 ): (draft: ImmutableRunCommandMetadataV1) => void {
   const effect = command.manifest.record[7];
   if (effect === null) throw new TypeError("Command effect is missing.");
@@ -157,7 +331,7 @@ export function prepareImmutableRunCommandMetadataV1(
       draft.descriptors[output[1]] = cell(
         encodeDescriptor(output, replacementEffectId),
       );
-    draft.semanticRoot = cell(encodeRef(command.manifest.ref));
+    draft.semanticRoot = { [encodeRef(command.manifest.ref)]: marker };
   };
 }
 
@@ -166,22 +340,45 @@ export function prepareImmutableRunCommandMetadataV1(
  *
  * @remarks The native layout is deliberately not selected by production code.
  * Scalar metadata is represented by a one-entry native map whose key is the
- * value and whose marker is exactly `true`. Command publication appends record
- * markers, replaces only changed registry cells, and advances the semantic-root
- * cell in one native change. Cold activation is the only path that enumerates
- * native history and the complete record graph.
+ * value. Only a tagged command in the byte variant may replace the semantic-root
+ * marker with record bytes. Command publication replaces changed registry cells
+ * and advances the semantic-root cell in one native change. Cold activation
+ * enumerates native history and the complete record graph.
  */
 export class AutomergeImmutableRunDocument {
+  // Derived from the two current native tips. Never a physical record until
+  // a command or a capture actually observes that pair.
+  #deferred: CanonicalRecordEntry | undefined;
+  private messageIndex: ChangeMessageRecordIndexV1;
+  // Only a completed activation advances this frontier. Warm local changes
+  // remain in the same untrusted suffix as incoming changes until admission.
+  #verified: VerifiedFrontier | undefined;
+  // Keep only the observed frontier and root. Reading a capture's native
+  // change during delivery would also decode its full snapshot.
+  #observed: { hash: string; root: RecordRef; heads: string[] } | undefined;
   private canonicalByUuid = new Map<string, string>();
   private activation: ImmutableRunNativeActivationV1 | undefined;
+  // Cached sync frontier. May omit redundant acknowledgements of peer
+  // joins. Never consulted for reads, user edits, saves or validation.
+  #relay: A.Doc<NativeState> | undefined;
+  // Keep an incomplete native exchange with its own connection only. The
+  // caller replaces the opaque state on every send/receive. Dropping that
+  // state releases the temporary fork without touching the live document.
+  readonly #pending = new WeakMap<
+    ReturnType<typeof A.initSyncState>,
+    A.Doc<NativeState>
+  >();
   private activeRunSourceUnits = RUN_SOURCE_UNITS;
 
-  private constructor(private document: A.Doc<NativeState>) {}
+  private constructor(private document: A.Doc<NativeState>) {
+    this.messageIndex = new ChangeMessageRecordIndexV1(this.layout);
+  }
 
   /** Creates one lineage with its genesis record in the native bootstrap change. */
   public static create(
     rootId: BlockId,
     paragraphRoutingVersion: 1 | 2 | 3 = 1,
+    nativeRecordBytes: boolean | "all" = false,
   ): AutomergeImmutableRunDocument {
     parseBlockId(rootId);
     const lineage = crypto.randomUUID();
@@ -204,43 +401,112 @@ export class AutomergeImmutableRunDocument {
         encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
       ],
     ]);
-    const records: Record<string, unknown> = {};
-    appendPlainRecord(records, genesis);
     const result = new AutomergeImmutableRunDocument(
-      A.from<NativeState>({
-        layout: cell(LAYOUT),
-        lineage: cell(lineage),
-        rootBlock: cell(rootId),
-        semanticRoot: cell(encodeRef(genesis.ref)),
-        records,
-        placements: {},
-        owners: {},
-        descriptors: {},
-        captures: {},
-      }),
+      A.change(
+        A.init<NativeState>({ actor: freshWriterActor(0) }),
+        { message: recordMessage([genesis]) },
+        (draft) => {
+          Object.assign(draft, {
+            layout: cell(
+              nativeRecordBytes === "all"
+                ? COMMAND_BYTES_LAYOUT_V1
+                : nativeRecordBytes
+                  ? ROOT_BYTES_LAYOUT_V1
+                  : LAYOUT,
+            ),
+            lineage: cell(lineage),
+            rootBlock: cell(rootId),
+            semanticRoot: cell(encodeRef(genesis.ref)),
+            placements: {},
+            owners: {},
+            descriptors: {},
+            captures: {},
+          });
+        },
+      ),
     );
     result.canonicalByUuid.set(genesis.record[2], genesis.canonical);
     return result;
+  }
+
+  /**
+   * Cold-validate the exact saved local frontier before issuing a validation receipt.
+   * The returned bytes supplement the native History and cannot replace it.
+   */
+  public static checkpoint(
+    encoded: Uint8Array,
+    repository: object,
+    validatorVersion: string,
+  ): Uint8Array {
+    const document = A.load<NativeState>(encoded);
+    const saved = A.getHeads(document).sort();
+    const native = AutomergeImmutableRunDocument.activateLoaded(document);
+    // A pair's virtual join is derived on every open. Only the two real
+    // heads and committed records belong to the reusable prefix. Reject any
+    // recovery that needed to author an as-yet unsaved native change.
+    if (JSON.stringify(saved) !== JSON.stringify(native.heads()))
+      throw new TypeError(
+        "Save the settled native frontier before checkpointing.",
+      );
+    if (!native.#verified) throw new TypeError("Missing native provenance.");
+    const prefix: Prefix = { ...native.#verified, validatorVersion };
+    const bytes = new TextEncoder().encode(
+      JSON.stringify(prefix, (_, value: unknown): unknown =>
+        value instanceof Map ? { table: [...value] } : value,
+      ),
+    );
+    const accepted = receipts.get(repository) ?? new Set<string>();
+    accepted.add(fingerprint(bytes));
+    receipts.set(repository, accepted);
+    return bytes;
   }
 
   /** Loads bytes, reconciling concurrent readiness roots before cold activation. */
   public static load(
     encoded: Uint8Array,
     actor?: string,
+    recovery?: ImmutableRunRecovery,
   ): AutomergeImmutableRunDocument {
+    const start = recovery ? performance.now() : 0;
     const document = A.load<NativeState>(
       encoded,
       actor === undefined ? undefined : { actor },
     );
+    if (recovery) recovery.timings.nativeDecodeMs = performance.now() - start;
+    if (actor !== undefined)
+      return AutomergeImmutableRunDocument.activateLoaded(document, recovery);
+    // A fork can omit queued changes. Refuse missing dependencies before
+    // choosing a writer through the public clone API. No change is authored.
+    requireCompleteHistory(document);
+    const writer = A.clone(document, {
+      actor: freshWriterActor(A.stats(document).numActors),
+    });
+    return AutomergeImmutableRunDocument.activateLoaded(writer, recovery);
+  }
+
+  private static activateLoaded(
+    document: A.Doc<NativeState>,
+    recovery?: ImmutableRunRecovery,
+  ): AutomergeImmutableRunDocument {
+    requireCompleteHistory(document);
     const result = new AutomergeImmutableRunDocument(document);
-    if (A.getHeads(document).length > 1) {
+    const inputHeads = A.getHeads(document);
+    if (inputHeads.length > 1 && !deferredPair(document)) {
       assertHeader(document);
       const entries = collectRecords(document);
       const protocol = ImmutableRunProtocolV1.validate([...entries.values()]);
       result.document = reconcileSemanticRoots(document, protocol.maximalRoots);
+      // Capture-only branches can already agree on a semantic root. Settle
+      // their native heads before validation so the checked activation is
+      // exactly the one consumed by the writable carrier.
+      result.ensureOneNativeHead();
+      if (recovery && result.document !== document)
+        recovery.trace.generated.push({
+          hash: A.getHeads(result.document)[0]!,
+          deps: inputHeads,
+        });
     }
-    result.rebuildUuidIndex(result.activate().entries);
-    result.ensureOneNativeHead();
+    result.rebuildUuidIndex(result.activate(recovery).entries);
     return result;
   }
 
@@ -282,7 +548,10 @@ export class AutomergeImmutableRunDocument {
   public publish(command: PreparedImmutableRunCommandV1): void {
     command.cacheReplay.assertCurrent();
     const pending = new Map<string, string>();
-    for (const entry of command.entries) {
+    const entries = this.#deferred
+      ? [...command.entries, this.#deferred]
+      : command.entries;
+    for (const entry of entries) {
       const id = entry.record[2];
       const prior = pending.get(id) ?? this.canonicalByUuid.get(id);
       if (prior !== undefined && prior !== entry.canonical)
@@ -291,18 +560,22 @@ export class AutomergeImmutableRunDocument {
         throw new TypeError("Prepared command repeats a record UUID.");
       pending.set(id, entry.canonical);
     }
-    const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
+    const packs = this.messageIndex.prepare(entries);
+    const storage = commandStorageV1(this.layout, packs);
+    const writeMetadata = prepareImmutableRunCommandMetadataV1(
+      command,
+      storage.marker,
+    );
     try {
       const next = A.change(
         this.document,
-        { message: `immutable-run:${encodeRef(command.manifest.ref)}` },
-        (draft) => {
-          for (const entry of command.entries)
-            appendNativeRecord(draft.records, entry);
-          writeMetadata(draft);
-        },
+        { message: storage.message },
+        writeMetadata,
       );
       this.document = next;
+      this.#deferred = undefined;
+      this.#relay = this.document;
+      this.messageIndex.adopt(A.getHeads(next)[0]!, packs);
       this.activation = undefined;
       for (const [id, canonical] of pending)
         this.canonicalByUuid.set(id, canonical);
@@ -322,19 +595,27 @@ export class AutomergeImmutableRunDocument {
       throw new TypeError("Capture token is invalid.");
     if (this.readCapture(token) !== undefined)
       throw new TypeError("Capture token is already used.");
-    const observation = JSON.stringify([
-      decodeRef(readCell(this.document.semanticRoot, "Semantic root")),
-      material,
-      [...A.getHeads(this.document)].sort(),
-    ]);
+    const join = this.#deferred;
+    const packs = this.messageIndex.prepare(join ? [join] : []);
+    const root = join?.ref ?? decodeRef(readRoot(this.document));
+    const heads = [...A.getHeads(this.document)].sort();
+    const observation = JSON.stringify([root, material, heads]);
     try {
       this.document = A.change(
         this.document,
-        { message: "immutable-run:capture" },
+        { message: encodeChangeMessageV1(packs) },
         (draft) => {
+          if (join) draft.semanticRoot = cell(encodeRef(join.ref));
           draft.captures[token] = cell(observation);
         },
       );
+      this.#observed = { hash: A.getHeads(this.document)[0]!, root, heads };
+      if (join) {
+        this.messageIndex.adopt(A.getHeads(this.document)[0]!, packs);
+        this.canonicalByUuid.set(join.record[2], join.canonical);
+        this.#deferred = undefined;
+      }
+      this.#relay = this.document;
       this.activation = undefined;
     } catch (error) {
       this.activation = undefined;
@@ -359,46 +640,451 @@ export class AutomergeImmutableRunDocument {
     });
   }
 
+  private settlementParents(document: A.Doc<NativeState>, hash: string) {
+    const change = A.inspectChange(document, hash)!;
+    if (!change.ops.length) return change.deps;
+    // Never suppress a capture that also commits the observed pair.
+    if (change.deps.length < 2 || change.ops.length !== 2) return;
+    const root = writtenRoot(document, hash);
+    if (!root) return;
+    const canonical = this.canonicalByUuid.get(root.root[0]);
+    const record: unknown = canonical && JSON.parse(canonical);
+    return Array.isArray(record) && record[3] === "join"
+      ? change.deps
+      : undefined;
+  }
+
+  // Derive the same advertisement frontier after live delivery, full
+  // reconciliation and reopen. Otherwise one peer can advertise a join
+  // that its counterpart keeps requesting despite identical saved heads.
+  // Local commands and captures cache the full document directly.
+  // Only peel a join of joins. Keep the first settlement over an edit or
+  // capture, including every causal ancestor needed by a later real edit.
+  private syncSource(): A.Doc<NativeState> {
+    if (this.#deferred) return this.document;
+    if (this.#relay) return this.#relay;
+    const heads = A.getHeads(this.document);
+    const pending = [...heads];
+    const seen = new Set<string>();
+    const frontier: string[] = [];
+    while (pending.length) {
+      const hash = pending.pop()!;
+      if (seen.has(hash)) continue;
+      seen.add(hash);
+      const parents = this.settlementParents(this.document, hash);
+      if (
+        parents &&
+        parents.length > 1 &&
+        parents.every((h) => this.settlementParents(this.document, h))
+      )
+        pending.push(...parents);
+      else frontier.push(hash);
+    }
+    this.#relay =
+      frontier.length === heads.length && frontier[0] === heads[0]
+        ? this.document
+        : A.clone(A.view(this.document, frontier), {
+            actor: A.getActorId(this.document),
+          });
+    return this.#relay;
+  }
+
+  /** Generate the next native packet without echoing idle join acknowledgements. */
+  public generateSyncMessage(
+    state: ReturnType<typeof A.initSyncState>,
+  ): ReturnType<typeof A.generateSyncMessage> {
+    const pending = this.#pending.get(state);
+    const source = pending ?? this.syncSource();
+    const [next, message] = A.generateSyncMessage(source, state);
+    if (pending) this.#pending.set(next, pending);
+    else if (message && source !== this.document) {
+      // An unfiltered peer can offer joins omitted from our advertisement.
+      // Do not request acknowledgements we already hold. Include only those
+      // offered joins on this link, without echoing our own private joins.
+      const known = A.decodeSyncMessage(message).need.filter((hash) =>
+        A.hasHeads(this.document, [hash]),
+      );
+      if (known.length) {
+        const reply = A.clone(
+          A.view(this.document, [...A.getHeads(source), ...known]),
+        );
+        try {
+          return A.generateSyncMessage(reply, state);
+        } finally {
+          A.free(reply);
+        }
+      }
+    }
+    return [next, message];
+  }
+
   /**
-   * Merges same-bootstrap state, validates it cold, and creates a readiness join
+   * Stage one real peer packet on an isolated native fork. Never publish a
+   * queued dependency or infer the delivered records from sender-supplied IDs.
+   * The carrier checks and prepares the affected indexes before committing.
+   */
+  public stageSync(
+    state: ReturnType<typeof A.initSyncState>,
+    message: A.SyncMessage,
+    recoverOverlaps = false,
+  ): NativeReceipt {
+    const before = this.document;
+    // Suppression is outbound only. A complete incoming edit can depend
+    // on a locally saved join that we did not need to advertise.
+    const pending = this.#pending.get(state);
+    const fork = A.clone(pending ?? before, { actor: A.getActorId(before) });
+    // Preserve the native dependency queue while bringing a deferred link
+    // up to date with any intervening local edits or other peers' deliveries.
+    const [received, next] = A.receiveSyncMessage(
+      pending ? A.merge(fork, A.clone(before)) : fork,
+      state,
+      message,
+    );
+    const receipt = { state: next, nativeReceivedAt: performance.now() };
+    if (A.getMissingDeps(received, []).length) {
+      this.#pending.set(next, received);
+      return { ...receipt, kind: "unchanged" as const };
+    }
+    const delta = A.getChangesMetaSince(received, A.getHeads(before));
+    if (!delta.length) return { ...receipt, kind: "unchanged" as const };
+    const reconcile = () => {
+      if (this.document !== before) throw new Error("Stale native delivery.");
+      this.mergeEncoded(A.save(received));
+    };
+    const bulk = { ...receipt, kind: "reconcile" as const, reconcile };
+    const batch = this.projectableChanges(received, delta, recoverOverlaps);
+    if (!batch) return bulk;
+    const { commands, joins, added, root, join } = batch;
+    // Two concurrent successors of the same pair can carry the same
+    // semantic join. Only exact join duplicates can share an index slot.
+    const ids = new Map<string, string>();
+    for (const { record, canonical } of added) {
+      const prior = ids.get(record[2]) ?? this.canonicalByUuid.get(record[2]);
+      if (prior !== undefined && (record[3] !== "join" || prior !== canonical))
+        return bulk;
+      ids.set(record[2], canonical);
+    }
+    return {
+      ...receipt,
+      kind: "project" as const,
+      reconcile,
+      commands,
+      joins,
+      root,
+      commit: () => {
+        if (before !== this.document) throw new Error("Stale native delivery.");
+        const settled = join ? publishJoin(received, join) : received;
+        if (
+          !batch.deferred &&
+          (A.getHeads(settled).length !== 1 ||
+            readRoot(settled) !== encodeRef(root))
+        )
+          throw new TypeError("Delivery did not settle at its projected root.");
+        // Adopt the immutable namespace only after all fallible preparation.
+        const packs = batch.changes.map(({ hash, entries }) => ({
+          hash,
+          packs: this.messageIndex.prepare(entries),
+        }));
+        if (join)
+          packs.push({
+            hash: A.getHeads(settled)[0]!,
+            packs: this.messageIndex.prepare([join]),
+          });
+        for (const entry of packs)
+          this.messageIndex.adopt(entry.hash, entry.packs);
+        this.document = settled;
+        this.#deferred = batch.deferred;
+        this.#relay = joins.length ? undefined : settled;
+        this.activation = undefined;
+        for (const entry of added)
+          this.canonicalByUuid.set(entry.record[2], entry.canonical);
+      },
+    };
+  }
+
+  // Walk the new native changes in dependency order. Never settle a prefix:
+  // a later command may depend on a join already written by the sender.
+  private projectableChanges(
+    received: A.Doc<NativeState>,
+    delta: ReturnType<typeof A.getChangesMetaSince>,
+    recoverOverlaps: boolean,
+  ) {
+    const baseline = this.#verified;
+    if (!baseline) return;
+    const current = A.getHeads(this.document);
+    const observed =
+      current.length === 1 && current[0] === this.#observed?.hash
+        ? this.#observed
+        : undefined;
+    let besideCapture = false;
+    const remaining = new Set(delta.map(({ hash }) => hash));
+    const commands: NativeProjectionStep[] = [];
+    const joins: CanonicalRecordEntry[] = [];
+    const added: CanonicalRecordEntry[] = [];
+    const changes = [];
+    const effects = new Set<string>();
+    let previous:
+      { hash: string; concurrent: readonly RecordRef[] } | undefined;
+    const rootAt = (hash: string) => {
+      // A validated capture over one head did not write semanticRoot.
+      // Its unique native cell is still the parent's exact cell, even
+      // when that parent itself captured a Version after a folded join.
+      if (
+        observed?.heads.length === 1 &&
+        observed.heads[0] === hash &&
+        !A.getConflicts(this.document, "semanticRoot")
+      ) {
+        const id = A.getObjectId(this.document.semanticRoot);
+        if (id) return { id, root: observed.root };
+      }
+      const versions = baseline.rootVersions.get(hash);
+      const metadata = baseline.metadata.get(hash);
+      return metadata && versions?.length === 1
+        ? { id: versions[0]!, root: decodeRef(metadata.semanticRoot) }
+        : writtenRoot(received, hash);
+    };
+    for (const { hash, deps } of delta) {
+      if (!deps.length || deps.some((dep) => remaining.has(dep))) return;
+      const change = A.inspectChange(received, hash)!;
+      const write = change.ops.find(
+        (op) => op.obj === "_root" && op.key === "semanticRoot",
+      );
+      if (!write) return;
+      const packet = ordinaryRecords(received, change);
+      if (!packet) return;
+      const { manifest, entries, folded, physical } = packet;
+      changes.push({ hash, entries: physical });
+      for (const entry of physical) added.push(entry);
+
+      if (manifest.record[3] === "join") {
+        // Pure settlement writes no user effect. Its inputs must be the
+        // actual competing parent roots, with neither a hidden ancestor
+        // nor an extra overwrite. Unusual dependency shapes use cold replay.
+        if (!matchesIncomingJoin(received, change, write.pred, manifest))
+          return;
+        joins.push(manifest);
+        previous = undefined;
+      } else {
+        const body = manifest.record[10];
+        if (!isCommandBody(body)) return;
+        const effect = JSON.stringify(manifest.record[7]);
+        if (effects.has(effect)) return;
+        effects.add(effect);
+        let parents: string[];
+        if (folded) {
+          const pair = pairParents(received, change, folded);
+          // Two predecessor cells alone cannot prove that neither parent
+          // already includes the other. Cold replay checks maximal labels.
+          if (
+            !pair ||
+            !sameRef(body[1], folded.ref) ||
+            !concurrentParents(received, pair)
+          )
+            return;
+          parents = pair;
+        } else {
+          // A retained writer can also list its own earlier change.
+          // Both dependencies may carry the very same root object.
+          const shared =
+            observed?.heads.length === 1 ? observed.heads[0] : undefined;
+          const prior =
+            shared &&
+            deps.includes(shared) &&
+            rootAt(shared)?.id === write.pred[0]
+              ? shared
+              : deps.find((dep) => rootAt(dep)?.id === write.pred[0]);
+          if (
+            write.pred.length !== 1 ||
+            !prior ||
+            !sameRef(body[1], rootAt(prior)!.root)
+          )
+            return;
+          parents = [prior];
+        }
+        // Only a single linear branch from the exact observed frontier
+        // can ignore the local Version for text projection. The capture
+        // itself remains a native parent of the eventual settlement.
+        if (
+          observed &&
+          remaining.size === delta.length &&
+          sameRef(body[1], observed.root) &&
+          JSON.stringify([...parents].sort()) === JSON.stringify(observed.heads)
+        )
+          besideCapture = true;
+        if (
+          besideCapture &&
+          commands.length &&
+          (deps.length !== 1 || deps[0] !== previous?.hash)
+        )
+          return;
+        let concurrent: readonly RecordRef[];
+        if (previous && previous.hash === parents[0] && deps.length === 1) {
+          // Consecutive edits on the same branch inherit the same
+          // difference. Do not rediscover the remaining suffix per key.
+          concurrent = previous.concurrent;
+        } else {
+          const missing: RecordRef[] = [];
+          const doc =
+            commands.length || joins.length ? received : this.document;
+          for (const meta of A.getChangesMetaSince(doc, parents)) {
+            if (remaining.has(meta.hash)) continue;
+            // Roll back across activation only for an ordinary suffix
+            // with reconstructed counts. No structural or routed history.
+            if (deps.includes(meta.hash)) return;
+            // After the first settlement this same validated capture is
+            // an ancestor of our tip. It contributes no text facts. Keep
+            // checking every missing change on both sides of it.
+            if (
+              (!observed || besideCapture) &&
+              meta.hash === this.#observed?.hash
+            )
+              continue;
+            if (besideCapture) return;
+            if (baseline.metadata.has(meta.hash)) {
+              // A validated capture or pure settlement contributes no
+              // text of its own. Its command ancestors are visited
+              // separately. A join folded into an edit must still count.
+              if (
+                meta.message !== ROOT_BYTES_TAG_V1 &&
+                decodeChangeMessageV1(meta.message).every((pack) =>
+                  pack.entries.every((entry) => entry.record[3] === "join"),
+                )
+              )
+                continue;
+              if (!recoverOverlaps || !ordinaryTip(received, meta.hash)) return;
+            }
+            const other = writtenRoot(received, meta.hash);
+            if (!other) return;
+            missing.push(other.root);
+          }
+          concurrent = missing;
+        }
+        if (folded) joins.push(folded);
+        commands.push({ manifest, entries, concurrent });
+        previous = { hash, concurrent };
+      }
+      remaining.delete(hash);
+    }
+    // Join-only acknowledgements need the idle-link suppression in reconcile.
+    if (!commands.length) return;
+    const tips: RecordRef[] = [];
+    const heads = A.getHeads(received);
+    if (
+      besideCapture &&
+      (!observed ||
+        commands.length !== delta.length ||
+        !previous ||
+        heads.length !== 2 ||
+        !heads.includes(observed.hash) ||
+        !heads.includes(previous.hash))
+    )
+      return;
+    for (const hash of heads) {
+      if (besideCapture && hash === observed?.hash) continue;
+      const cell = writtenRoot(received, hash);
+      if (!cell) return;
+      tips.push(cell.root);
+    }
+    // A capture may have committed the same pair as an incoming edit.
+    // Its label is then an ancestor of the edit. Settle only maximal labels.
+    // A valid peer may also have committed a standalone copy of the
+    // join folded into an incoming edit. Its native tip is not maximal
+    // in the semantic graph. Let cold replay compute the actual maxima.
+    if (
+      tips.length > 1 &&
+      (hasCaptureTip(received) ||
+        joins.some((join) => tips.some((tip) => sameRef(tip, join.ref))))
+    )
+      return;
+    // The captured label is an ancestor of the last command. Keep just
+    // that command as input, including when both wrote the same pair.
+    const deferred = besideCapture ? undefined : deferredPair(received);
+    const join =
+      besideCapture || (tips.length > 1 && !deferred)
+        ? joinRecord(received, tips)
+        : undefined;
+    if (join) {
+      joins.push(join);
+      added.push(join);
+    }
+    return {
+      commands,
+      joins,
+      added,
+      changes,
+      root: deferred?.ref ?? join?.ref ?? tips[0]!,
+      deferred,
+      join,
+    };
+  }
+
+  /**
+   * Merges same-bootstrap state, validates its union and suffix, and joins heads
    * when more than one semantic root remains.
    */
   public mergeEncoded(encoded: Uint8Array): void {
     const remote = A.load<NativeState>(encoded);
+    requireCompleteHistory(remote);
     assertBootstrap(this.document, remote);
     const before = collectRecords(this.document);
-    const staged = A.merge(A.clone(this.document), remote);
+    // Staging must not turn each ordinary delivery into a new local writer.
+    const staged = A.merge(
+      A.clone(this.document, { actor: A.getActorId(this.document) }),
+      remote,
+    );
     const merged = collectRecords(staged);
     for (const [id, entry] of before) {
       if (merged.get(id)?.canonical !== entry.canonical)
         throw new TypeError("Merge removed or changed a committed record.");
     }
     const protocol = ImmutableRunProtocolV1.validate([...merged.values()]);
+    const deferred = deferredPair(staged);
     const candidate = new AutomergeImmutableRunDocument(
-      reconcileSemanticRoots(staged, protocol.maximalRoots),
+      deferred ? staged : reconcileSemanticRoots(staged, protocol.maximalRoots),
     );
-    candidate.rebuildUuidIndex(candidate.activate().entries);
-    candidate.ensureOneNativeHead();
+    if (!deferred) candidate.ensureOneNativeHead();
+    const accepted = candidate.#validate(undefined, this.#verified);
+    candidate.rebuildUuidIndex(accepted.entries);
     this.document = candidate.document;
+    this.#deferred = candidate.#deferred;
+    this.#relay = undefined;
     this.canonicalByUuid = candidate.canonicalByUuid;
+    this.messageIndex = candidate.messageIndex;
     this.activeRunSourceUnits = candidate.activeRunSourceUnits;
     this.activation = candidate.activation;
+    this.#verified = candidate.#verified;
+    this.#observed = candidate.#observed;
   }
 
   /** Performs complete layout, record, command, and native-provenance validation. */
-  public activate(): ImmutableRunNativeActivationV1 {
+  public activate(
+    recovery?: ImmutableRunRecovery,
+  ): ImmutableRunNativeActivationV1 {
     if (this.activation !== undefined) return this.activation;
+    return this.#validate(
+      recovery,
+      recovery && readPrefix(this.document, recovery),
+    );
+  }
+
+  #validate(
+    recovery: ImmutableRunRecovery | undefined,
+    prefix: VerifiedFrontier | undefined,
+  ): ImmutableRunNativeActivationV1 {
     assertHeader(this.document);
     const namespace = collectRecordNamespace(this.document);
-    const entries = Object.freeze([...namespace.records.values()]);
+    this.messageIndex = namespace.index;
+    const deferred = deferredPair(this.document);
+    const entries = Object.freeze([
+      ...namespace.records.values(),
+      ...(deferred ? [deferred] : []),
+    ]);
     const protocol = ImmutableRunProtocolV1.validate(entries);
     validateIdentityFacts(
       entries,
       readCell(this.document.rootBlock, "Root Block"),
     );
-    const root = decodeRef(
-      readCell(this.document.semanticRoot, "Semantic root"),
-    );
+    const root = deferred?.ref ?? decodeRef(readRoot(this.document));
     if (
       protocol.maximalRoots.length !== 1 ||
       !sameRef(protocol.maximalRoots[0]!, root)
@@ -406,16 +1092,68 @@ export class AutomergeImmutableRunDocument {
       throw new TypeError(
         "Native document is not at one exact readiness root.",
       );
+    if (prefix) {
+      if (!A.hasHeads(this.document, prefix.heads))
+        throw new TypeError("Validation frontier is not an ancestor.");
+      for (const ref of prefix.records) {
+        const current = namespace.records.get(ref[0]);
+        if (!current || !sameRef(current.ref, ref))
+          throw new TypeError("Checkpoint record changed or disappeared.");
+      }
+    }
+    let staged: VerifiedFrontier | undefined;
     const provider = new NativeProvider(
+      (frontier) => {
+        staged = frontier;
+      },
       this.document,
       entries,
       protocol,
-      namespace.objectDepths,
+      new Map(),
+      namespace.byChange,
+      deferred,
+      prefix,
+      recovery,
     );
     // Semantic outputs must be checked before a staged load/merge can become
     // the accepted native document, including writes hidden by later winners.
-    validateImmutableRunCommandsV1(protocol, provider);
-    this.activation = Object.freeze({ root, entries, protocol, provider });
+    if (prefix)
+      validateImmutableRunSuffixV1(
+        protocol,
+        provider,
+        new Set(prefix.provenance.keys()),
+      );
+    else validateImmutableRunCommandsV1(protocol, provider);
+    provider.finishRecovery();
+    const heads = A.getHeads(this.document);
+    this.#observed = undefined;
+    if (heads.length === 1) {
+      const hash = heads[0]!;
+      const writes = extractCellWrites(
+        A.inspectChange(this.document, hash)!,
+        this.document.captures,
+        "capture",
+      );
+      if (writes.size === 1) {
+        const token = writes.keys().next().value!;
+        const capture = this.readCapture(token)!;
+        this.#observed = {
+          hash,
+          root: capture.root,
+          heads: [...capture.heads].sort(),
+        };
+      }
+    }
+    this.#verified = staged;
+    this.#deferred = deferred;
+    const recoverOverlaps = !protocol.routesAt(root).length;
+    this.activation = Object.freeze({
+      root,
+      entries,
+      protocol,
+      provider,
+      recoverOverlaps,
+    });
     this.activeRunSourceUnits = protocol.runSourceUnits;
     return this.activation;
   }
@@ -444,12 +1182,11 @@ export class AutomergeImmutableRunDocument {
   }
 
   private ensureOneNativeHead(): void {
-    if (A.getHeads(this.document).length > 1) {
-      this.document = A.emptyChange(this.document, {
-        message: "immutable-run:native-head-join",
-      });
-      this.activation = undefined;
-    }
+    if (A.getHeads(this.document).length <= 1) return;
+    this.document = settle(this.document, (fork) =>
+      A.emptyChange(fork, { time: 0, message: "[]" }),
+    );
+    this.activation = undefined;
   }
 
   private rebuildUuidIndex(entries: readonly CanonicalRecordEntry[]): void {
@@ -494,36 +1231,75 @@ function validateIdentityFacts(
 }
 
 class NativeProvider implements ImmutableRunColdViewProviderV1 {
+  readonly #versions = new Map<string, readonly string[] | null>();
+  readonly #dependencies = new Map<string, string[]>();
   readonly #rootMetadata = new Map<string, NativeMetadataSnapshot>();
   readonly #metadataByChange = new Map<string, NativeMetadataSnapshot>();
   readonly #commandProvenance = new Map<string, ValidatedCommandProvenance>();
 
   public constructor(
+    stage: (frontier: VerifiedFrontier) => void,
     private readonly document: A.Doc<NativeState>,
     entries: readonly CanonicalRecordEntry[],
     private readonly protocol: ImmutableRunProtocolV1,
     recordDepths: ReadonlyMap<string, number>,
+    byChange: ReadonlyMap<string, readonly CanonicalRecordEntry[]>,
+    deferred: CanonicalRecordEntry | undefined,
+    prefix?: VerifiedFrontier,
+    private recovery?: ImmutableRunRecovery,
   ) {
-    const entryByKey = new Map(entries.map((entry) => [entry.key, entry]));
     const entryByRef = new Map(
       entries.map((entry) => [encodeRef(entry.ref), entry]),
     );
-    const rootVersions = new Map<string, readonly string[] | null>();
+    const rootVersions = this.#versions;
     const captureExpectedByRoot = new Map<
       string,
       IntegratedDocumentSnapshot<string>
     >();
     const labels = new Map<string, readonly RecordRef[]>();
     const captureTokens = new Set<string>();
-    for (const bytes of A.getAllChanges(document)) {
+    if (prefix) {
+      for (const [hash, metadata] of prefix.metadata) {
+        this.#metadataByChange.set(hash, metadata);
+        labels.set(hash, [decodeRef(metadata.semanticRoot)]);
+        this.#rootMetadata.set(metadata.semanticRoot, metadata);
+        for (const token of metadata.captures.keys()) captureTokens.add(token);
+      }
+      for (const [hash, versions] of prefix.rootVersions)
+        rootVersions.set(hash, versions);
+      for (const [ref, evidence] of prefix.provenance) {
+        this.#commandProvenance.set(ref, evidence);
+        const key = encodeRef(evidence.semanticRoot);
+        if (!this.#rootMetadata.has(key))
+          this.#rootMetadata.set(key, evidence.dependencyMetadata);
+      }
+      recovery?.trace.reused.push({
+        heads: [...prefix.heads],
+        validatorVersion: recovery.validatorVersion,
+      });
+    }
+    const changes = prefix
+      ? A.getChangesSince(document, prefix.heads)
+      : A.getAllChanges(document);
+    for (const bytes of changes) {
       const change = A.decodeChange(bytes);
+      if (
+        recovery &&
+        !recovery.trace.generated.some(({ hash }) => hash === change.hash)
+      )
+        recovery.trace.validated.push({
+          hash: change.hash,
+          deps: [...change.deps],
+        });
       rejectHeaderMutation(change, labels.size === 0);
-      const { metadata, dependencyMetadata } = this.projectMetadata(
+      const projected = this.projectMetadata(
         change,
         recordDepths,
         rootVersions,
       );
-      const dependencyLabels = maximalLabels(
+      const { metadata } = projected;
+      let { dependencyMetadata } = projected;
+      let dependencyLabels = maximalLabels(
         change.deps.flatMap((dependency) => {
           const values = labels.get(dependency);
           if (values === undefined)
@@ -532,9 +1308,28 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         }),
         protocol,
       );
-      const manifests = recordKeysAuthoredBy(change)
-        .map((key) => entryByKey.get(key))
-        .filter((entry): entry is CanonicalRecordEntry => entry !== undefined);
+      let manifests = byChange.get(change.hash);
+      if (!manifests) throw new TypeError("Unaudited message");
+      const folded =
+        manifests.length > 1
+          ? manifests.find((e) => e.record[3] === "join")
+          : undefined;
+      if (folded) {
+        if (
+          !manifests.some((e) => e.record[3] === "manifest") ||
+          !sameRefSets(dependencyLabels, joinInputs(folded)) ||
+          !pairParents(document, change, folded)
+        )
+          throw new TypeError("Folded join differs from the observed pair.");
+        manifests = manifests.filter((entry) => entry !== folded);
+        dependencyLabels = [folded.ref];
+        dependencyMetadata = Object.freeze({
+          ...dependencyMetadata,
+          semanticRoot: encodeRef(folded.ref),
+        });
+        this.#rootMetadata.set(encodeRef(folded.ref), dependencyMetadata);
+      }
+      let tokens: readonly string[] = [];
       const roots = manifests.filter(
         (entry) => entry.record[3] === "manifest" || entry.record[3] === "join",
       );
@@ -549,8 +1344,21 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         if (root.record[3] === "manifest") {
           const body = root.record[10];
           if (body[0] === "genesis") {
+            if (manifests.length !== 1)
+              throw new TypeError("Unexpected genesis records");
             if (change.deps.length !== 0 || dependencyLabels.length !== 0)
               throw new TypeError("Native genesis has dependencies.");
+            if (typeof body[1] !== "string")
+              throw new TypeError("Invalid genesis root.");
+            if (
+              body[3] !==
+              encodeEffectContext({
+                actorId: "bootstrap",
+                effectId: "bootstrap",
+              })
+            )
+              throw new TypeError("Invalid synthetic genesis context.");
+            assertGenesis(change, root, body[1], metadata);
           } else {
             if (!isCommandBody(body) || dependencyLabels.length !== 1)
               throw new TypeError(
@@ -571,6 +1379,15 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
               document,
               recordDepths,
             );
+            // Automerge has already deduplicated identical change hashes.
+            // A second authoring change cannot replace the first command's
+            // dependency evidence, even when the record bytes are identical.
+            if (this.#commandProvenance.has(encodeRef(root.ref)))
+              throw new TypeError(
+                "One manifest was authored by multiple native changes.",
+              );
+            if (recovery)
+              this.#dependencies.set(encodeRef(root.ref), [...change.deps]);
             this.#commandProvenance.set(
               encodeRef(root.ref),
               Object.freeze({
@@ -581,39 +1398,47 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
             );
           }
         } else {
+          if (manifests.length !== 1)
+            throw new TypeError("Unexpected join records");
           const inputs = joinInputs(root);
           if (!sameRefSets(inputs, dependencyLabels))
             throw new TypeError(
               "Join inputs differ from maximal native dependency labels.",
             );
-          validateCommandOps(change, document, [root], recordDepths, false);
+          if (change.ops.length === 2)
+            validateCommandOps(change, document, [root], recordDepths, false);
+          else {
+            if (!pairParents(document, change, root))
+              throw new TypeError(
+                "Capture join differs from the observed pair.",
+              );
+            tokens = validateRootlessChange(change, document, [root.ref], true);
+          }
         }
         nextLabels = Object.freeze([root.ref]);
       } else {
-        const tokens = validateRootlessChange(
-          change,
-          document,
-          dependencyLabels,
-        );
-        for (const token of tokens) {
-          if (captureTokens.has(token))
-            throw new TypeError(
-              "Native capture token was written more than once.",
-            );
-          captureTokens.add(token);
-          const encoded = metadata.captures.get(token);
-          if (encoded === undefined)
-            throw new TypeError("Native capture metadata is missing.");
-          const parsed: unknown = JSON.parse(encoded);
-          if (!Array.isArray(parsed) || parsed.length !== 3)
-            throw new TypeError("Capture metadata is invalid.");
-          this.validateCaptureMaterial(
-            parsed[1],
-            decodeRefValue(parsed[0]),
-            dependencyMetadata,
-            captureExpectedByRoot,
+        if (manifests.length)
+          throw new TypeError("Unexpected rootless records");
+        tokens = validateRootlessChange(change, document, dependencyLabels);
+      }
+      for (const token of tokens) {
+        if (captureTokens.has(token))
+          throw new TypeError(
+            "Native capture token was written more than once.",
           );
-        }
+        captureTokens.add(token);
+        const encoded = metadata.captures.get(token);
+        if (encoded === undefined)
+          throw new TypeError("Native capture metadata is missing.");
+        const parsed: unknown = JSON.parse(encoded);
+        if (!Array.isArray(parsed) || parsed.length !== 3)
+          throw new TypeError("Capture metadata is invalid.");
+        this.validateCaptureMaterial(
+          parsed[1],
+          decodeRefValue(parsed[0]),
+          dependencyMetadata,
+          captureExpectedByRoot,
+        );
       }
       labels.set(change.hash, nextLabels);
       if (nextLabels.length !== 1)
@@ -627,6 +1452,21 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         );
       this.#rootMetadata.set(encodeRef(nextLabels[0]!), metadata);
     }
+    if (deferred) {
+      const heads = A.getHeads(document);
+      const first = this.#metadataByChange.get(heads[0]!)!;
+      const union = applyMetadataPatches(
+        first,
+        A.diff(document, [heads[0]!], heads),
+      );
+      this.#rootMetadata.set(
+        encodeRef(deferred.ref),
+        Object.freeze({
+          ...union,
+          semanticRoot: encodeRef(deferred.ref),
+        }),
+      );
+    }
     const authored = new Set([
       ...this.#commandProvenance.keys(),
       encodeRef(protocol.genesisRoot),
@@ -639,6 +1479,18 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
         !this.#rootMetadata.has(encodeRef(entry.ref))
       )
         throw new TypeError("Semantic root record lacks native provenance.");
+    stage({
+      heads: A.getHeads(document).sort(),
+      records: entries.filter((e) => e !== deferred).map((entry) => entry.ref),
+      metadata: this.#metadataByChange,
+      provenance: this.#commandProvenance,
+      rootVersions: this.#versions,
+    });
+  }
+
+  public finishRecovery(): void {
+    this.recovery = undefined;
+    this.#dependencies.clear();
   }
 
   public view(root: RecordRef): ImmutableRunNativeViewV1 {
@@ -656,9 +1508,25 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
       this.requireProvenance(manifest);
     if (!sameRef(decodeRef(dependencyMetadata.semanticRoot), semanticRoot))
       throw new TypeError("Command dependency view has a different root cell.");
+    const construct = (): ImmutableRunNativeViewV1 => {
+      if (!this.recovery) return this.viewAt(semanticRoot, dependencyMetadata);
+      const start = performance.now();
+      const view = this.viewAt(semanticRoot, dependencyMetadata);
+      this.recovery.timings.historicalViewMs += performance.now() - start;
+      const deps = this.#dependencies.get(encodeRef(manifest));
+      if (deps) this.recovery.trace.reconstructed.push([...deps]);
+      return view;
+    };
+    // Full replay times the complete authoredBase call. Only the suffix
+    // cursor can avoid constructing a view on exact ordinary continuations.
+    if (!this.recovery?.checkpoint)
+      return Object.freeze({ semanticRoot, view: construct() });
+    let view: ImmutableRunNativeViewV1 | undefined;
     return Object.freeze({
       semanticRoot,
-      view: this.viewAt(semanticRoot, dependencyMetadata),
+      get view() {
+        return (view ??= construct());
+      },
     });
   }
 
@@ -672,9 +1540,9 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
   }
 
   public captureRoot(token: string): RecordRef | undefined {
-    const value = this.#metadataByChange
-      .get(A.getHeads(this.document)[0] ?? "")
-      ?.captures.get(token);
+    const value = A.getHeads(this.document)
+      .map((h) => this.#metadataByChange.get(h)?.captures.get(token))
+      .find((v) => v !== undefined);
     if (value === undefined) return undefined;
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) throw new TypeError("Capture is invalid.");
@@ -891,14 +1759,15 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
 }
 
 function assertHeader(document: A.Doc<NativeState>): void {
-  if (readCell(document.layout, "Layout") !== LAYOUT)
+  const layout = readCell(document.layout, "Layout");
+  if (layout !== LAYOUT && !supportsRecordBytesV1(layout))
     throw new TypeError("Immutable-run native layout is invalid.");
   const lineage = readCell(document.lineage, "Lineage");
   if (!isUuid(lineage)) throw new TypeError("Native lineage is invalid.");
   parseBlockId(readCell(document.rootBlock, "Root Block"));
   if (
     Object.keys(document).sort().join(",") !==
-    "captures,descriptors,layout,lineage,owners,placements,records,rootBlock,semanticRoot"
+    "captures,descriptors,layout,lineage,owners,placements,rootBlock,semanticRoot"
   )
     throw new TypeError("Immutable-run native root fields are invalid.");
 }
@@ -935,12 +1804,45 @@ function bootstrapHashes(document: A.Doc<NativeState>): readonly string[] {
   return hashes.sort();
 }
 
-function recordKeysAuthoredBy(change: A.DecodedChange): readonly string[] {
-  return change.ops
-    .filter(
-      (operation) => operation.action === "set" && operation.value === true,
-    )
-    .map((operation) => operation.key);
+// Validate the founding transaction itself. Inspecting only the latest native
+// state would miss forged initial registries and writes obscured by successors.
+function assertGenesis(
+  change: A.DecodedChange,
+  genesis: CanonicalRecordEntry,
+  rootBlock: string,
+  metadata: NativeMetadataSnapshot,
+): void {
+  const expected: Record<string, unknown> = {
+    layout: cell(metadata.layout),
+    lineage: cell(metadata.lineage),
+    rootBlock: cell(rootBlock),
+    semanticRoot: cell(encodeRef(genesis.ref)),
+    placements: {},
+    owners: {},
+    descriptors: {},
+    captures: {},
+  };
+  const pending = new Map<string, Record<string, unknown>>([
+    ["_root", expected],
+  ]);
+  for (const [index, op] of change.ops.entries()) {
+    const parent = pending.get(op.obj);
+    if (!parent || !Object.hasOwn(parent, op.key) || op.pred.length !== 0)
+      throw new TypeError("Unexpected native genesis write.");
+    const value = parent[op.key];
+    delete parent[op.key];
+    if (value === true) {
+      if (op.action !== "set" || op.value !== true)
+        throw new TypeError("Invalid native genesis marker.");
+    } else {
+      if (op.action !== "makeMap")
+        throw new TypeError("Invalid native genesis map.");
+      pending.set(`${change.startOp + index}@${change.actor}`, plainMap(value));
+    }
+  }
+  for (const map of pending.values())
+    if (Object.keys(map).length)
+      throw new TypeError("Incomplete native genesis.");
 }
 
 function rejectHeaderMutation(
@@ -1014,15 +1916,35 @@ function validateRootlessChange(
   change: A.DecodedChange,
   document: A.Doc<NativeState>,
   dependencyLabels: readonly RecordRef[],
+  folded = false,
 ): readonly string[] {
   if (change.ops.length === 0) return [];
   const writes = extractCellWrites(change, document.captures, "capture");
-  if (change.ops.length !== writes.size * 2)
+  if (
+    change.ops.length !== writes.size * 2 + (folded ? 2 : 0) ||
+    (folded && writes.size !== 1)
+  )
     throw new TypeError("Rootless native change contains non-capture writes.");
   if (dependencyLabels.length !== 1)
     throw new TypeError(
       "Capture metadata lacks one semantic dependency label.",
     );
+  // A retained writer can follow a different actor's settlement. Automerge
+  // includes the writer's previous change in deps even when it is already
+  // reachable from the observed head. Verify the maximal frontier, removing
+  // only parents whose ancestry the native change graph actually proves.
+  const heads = new Set(change.deps);
+  if (heads.size > 1) {
+    for (const parent of change.deps) {
+      if (!heads.has(parent)) continue;
+      const outside = new Set(
+        A.getChangesMetaSince(document, [parent]).map(({ hash }) => hash),
+      );
+      for (const dep of heads)
+        if (dep !== parent && !outside.has(dep)) heads.delete(dep);
+    }
+  }
+  const expected = JSON.stringify([...heads].sort());
   for (const encoded of writes.values()) {
     const parsed: unknown = JSON.parse(encoded);
     if (
@@ -1031,8 +1953,7 @@ function validateRootlessChange(
       !sameRef(decodeRefValue(parsed[0]), dependencyLabels[0]!) ||
       typeof parsed[1] !== "string" ||
       !isStringArray(parsed[2]) ||
-      JSON.stringify([...parsed[2]].sort()) !==
-        JSON.stringify([...change.deps].sort())
+      JSON.stringify([...parsed[2]].sort()) !== expected
     )
       throw new TypeError(
         "Capture metadata differs from its actual native frontier.",
@@ -1280,6 +2201,27 @@ function requireCellWrite(
     throw new TypeError("Native cell value differs from the manifest output.");
 }
 
+// Read only the accepted change's root write. A full historical A.view
+// would materialize the entire document just to recover this register.
+function writtenRoot(document: A.Doc<NativeState>, hash: string) {
+  const change = A.inspectChange(document, hash)!;
+  const index = change.ops.findIndex(
+    (op) => op.obj === "_root" && op.key === "semanticRoot",
+  );
+  if (index < 0) return;
+  const id = `${change.startOp + index}@${change.actor}`;
+  const marker = change.ops.find((op) => op.obj === id);
+  return marker ? { id, root: decodeRef(marker.key) } : undefined;
+}
+
+// Only meaningful after the authored partition has been decoded and checked.
+// Automerge exposes the scalar differently in decoded operations and in views.
+function rootMarker(change: A.DecodedChange, value: unknown): boolean {
+  return change.message === ROOT_BYTES_TAG_V1
+    ? Array.isArray(value)
+    : value === true;
+}
+
 function requireRootWrite(
   change: A.DecodedChange,
   document: A.Doc<NativeState>,
@@ -1303,7 +2245,7 @@ function requireRootWrite(
   if (
     values.length !== 1 ||
     values[0]!.key !== encoded ||
-    values[0]!.value !== true
+    !rootMarker(change, values[0]!.value)
   )
     throw new TypeError("Command native root differs from its manifest.");
   void document;
@@ -1391,7 +2333,14 @@ function allowCellOps(
         ({ operation }) =>
           operation.action === "set" && operation.obj === childId,
       );
-    if (children.length !== 1 || children[0]!.operation.value !== true) return;
+    if (children.length !== 1) return;
+    const value = children[0]!.operation.value;
+    if (
+      parentId === "_root" && key === "semanticRoot"
+        ? !rootMarker(change, value)
+        : value !== true
+    )
+      return;
     allowed.add(index);
     allowed.add(children[0]!.childIndex);
   }
@@ -1404,158 +2353,287 @@ function collectRecords(
 }
 
 /** Collects the semantic record union and its native provenance at one frontier. */
-function collectRecordNamespace(document: A.Doc<NativeState>): {
-  readonly records: Map<string, CanonicalRecordEntry>;
-  readonly objectDepths: ReadonlyMap<string, number>;
-} {
-  const result = new Map<string, CanonicalRecordEntry>();
-  const objectDepths = new Map<string, number>();
-  const heads = A.getHeads(document);
-  const read = (visit: (root: Record<string, unknown>) => void): void => {
-    const unchanged = A.change(document, (draft) =>
-      visit(nativeMap(draft.records)),
+function collectRecordNamespace(document: A.Doc<NativeState>) {
+  const layout = readCell(document.layout, "Layout");
+  const index = new ChangeMessageRecordIndexV1(layout);
+  const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
+  for (const bytes of A.getAllChanges(document)) {
+    const change = A.decodeChange(bytes);
+    const packs = decodeStoredPacksV1(change, layout);
+    index.adopt(change.hash, packs);
+    byChange.set(
+      change.hash,
+      packs.flatMap((pack) => pack.entries),
     );
-    if (
-      unchanged !== document ||
-      JSON.stringify(A.getHeads(unchanged)) !== JSON.stringify(heads)
-    )
-      throw new Error("Read-only record traversal changed native state.");
-  };
-  const prefixes: string[] = [];
-  read((root) => {
-    const objectId = A.getObjectId(root);
-    if (objectId === null)
-      throw new TypeError("Record prefix lacks native identity.");
-    objectDepths.set(objectId, 0);
-    for (const key of Object.keys(root)) {
-      if (!/^[0-9a-f]$/.test(key))
-        throw new TypeError("Record prefix key is invalid.");
-      prefixes.push(key);
-    }
+  }
+  const records = new Map(
+    index.entries().map((entry) => [entry.record[2], entry]),
+  );
+  return { records, index, byChange };
+}
+
+function ordinaryRecords(
+  received: A.Doc<NativeState>,
+  change: A.DecodedChange,
+) {
+  const entries = decodeStoredPacksV1(
+    change,
+    readCell(received.layout, "Layout"),
+  ).flatMap((pack) => pack.entries);
+  const folded =
+    entries.length > 1
+      ? entries.find((e) => e.record[3] === "join")
+      : undefined;
+  const logical = folded ? entries.filter((e) => e !== folded) : entries;
+  const packet = ordinaryManifest(received, change, logical, new Map());
+  if (!packet || (folded && packet.manifest.record[3] !== "manifest")) return;
+  return { ...packet, folded, physical: entries };
+}
+
+function ordinaryManifest(
+  document: A.Doc<NativeState>,
+  change: A.DecodedChange,
+  entries: readonly CanonicalRecordEntry[],
+  depths: ReadonlyMap<string, number>,
+) {
+  const only = entries[0];
+  if (entries.length === 1 && only?.record[3] === "join") {
+    if (change.ops.length !== 2) return; // Capture with folded join.
+    requireRootWrite(change, document, encodeRef(only.ref));
+    validateCommandOps(change, document, entries, depths, false);
+    return { manifest: only, entries };
+  }
+  const manifest = entries.find((entry) => entry.record[3] === "manifest");
+  const body = manifest?.record[10];
+  if (
+    !manifest ||
+    !body ||
+    !isCommandBody(body) ||
+    body[0] !== "apply" ||
+    !body[4] ||
+    body[6].length ||
+    body[7].length ||
+    body[5].some((row) => row[0] !== "payload")
+  )
+    return;
+  const byRef = new Map(entries.map((entry) => [encodeRef(entry.ref), entry]));
+  if (!sameEntries(commandEntries(manifest, byRef), entries))
+    throw new TypeError("Incoming command members differ.");
+  requireRootWrite(change, document, encodeRef(manifest.ref));
+  validateCommandOps(change, document, entries, depths, false);
+  return { manifest, entries };
+}
+
+// Only two directly authored typing/correction tips are eligible. A capture,
+// structural command or wider union keeps the original recovery path.
+function deferredPair(doc: A.Doc<NativeState>, heads = A.getHeads(doc)) {
+  if (heads.length !== 2) return;
+  const tips: RecordRef[] = [];
+  for (const hash of heads) {
+    const tip = ordinaryTip(doc, hash);
+    if (!tip) return;
+    tips.push(tip);
+  }
+  if (sameRef(tips[0]!, tips[1]!)) return;
+  return joinRecord(doc, tips, heads);
+}
+
+function ordinaryTip(doc: A.Doc<NativeState>, hash: string) {
+  const change = A.inspectChange(doc, hash)!;
+  const records = decodeStoredPacksV1(
+    change,
+    readCell(doc.layout, "Layout"),
+  ).flatMap((p) => p.entries);
+  const manifest = records.find((e) => e.record[3] === "manifest");
+  const body = manifest?.record[10];
+  if (
+    !manifest ||
+    !body ||
+    !isCommandBody(body) ||
+    body[0] !== "apply" ||
+    !body[4] ||
+    body[6].length ||
+    body[7].length ||
+    body[5].some((row) => row[0] !== "payload")
+  )
+    return;
+  const effect = records.find((e) => sameRef(e.ref, body[4]!));
+  if (!effect || effect.record[3] !== "payload-effect-v2") return;
+  const payloads = decodeImmutableRunPayloadOperationsV1(
+    effect.record[10][2] as string,
+  ).map((r) => r.operation);
+  if (!isOrdinaryTextChange({ payloads })) return;
+  requireRootWrite(change, doc, encodeRef(manifest.ref));
+  return manifest.ref;
+}
+
+// A retained writer can add a redundant dependency. Select the two overwritten
+// native root cells, then check the observed labels and the exact pair ID.
+function pairParents(
+  doc: A.Doc<NativeState>,
+  change: A.DecodedChange,
+  join: CanonicalRecordEntry,
+) {
+  const pred = change.ops.find(
+    (op) => op.obj === "_root" && op.key === "semanticRoot",
+  )?.pred;
+  if (pred?.length !== 2) return;
+  const parents = change.deps.filter((h) => {
+    const cell = writtenRoot(doc, h);
+    return cell && pred.includes(cell.id);
   });
-  const collect = (
-    pending: { readonly value: unknown; readonly path: string }[],
-  ): void => {
-    while (pending.length > 0) {
-      const current = pending.pop()!;
-      const node = nativeMap(current.value);
-      const objectId = A.getObjectId(node);
-      if (objectId === null)
-        throw new TypeError("Record prefix lacks native identity.");
-      const previousDepth = objectDepths.get(objectId);
-      if (previousDepth !== undefined) {
-        if (previousDepth !== current.path.length)
-          throw new TypeError("Record prefix is reachable at multiple depths.");
-        continue;
-      }
-      objectDepths.set(objectId, current.path.length);
-      for (const key of Object.keys(node)) {
-        const alternatives = recordAlternatives(node, key);
-        if (current.path.length < 32) {
-          if (!/^[0-9a-f]$/.test(key))
-            throw new TypeError("Record prefix key is invalid.");
-          for (const alternative of alternatives)
-            pending.push({ value: alternative, path: current.path + key });
-        } else {
-          for (const marker of alternatives) {
-            const entry = decodeRecordKeyV1(key, marker);
-            if (digits(entry.record[2]) !== current.path)
-              throw new TypeError("Record UUID differs from its native path.");
-            const previous = result.get(entry.record[2]);
-            if (
-              previous !== undefined &&
-              previous.canonical !== entry.canonical
-            )
-              throw new TypeError(
-                "Immutable record UUID equivocation detected.",
-              );
-            result.set(entry.record[2], entry);
-          }
-        }
-      }
-    }
-  };
-  // Draft proxies cache their children. Keep only one first-level subtree's
-  // proxies live at a time while retaining the validated union across reads.
-  for (const prefix of prefixes) {
-    read((root) => {
-      collect(
-        recordAlternatives(root, prefix).map((value) => ({
-          value,
-          path: prefix,
-        })),
-      );
-    });
-  }
-  return { records: result, objectDepths };
+  // A third independent capture need not have written a root cell at all.
+  // An extra dependency is harmless only if the pair already covers it.
+  if (
+    parents.length !== 2 ||
+    (change.deps.length > 2 &&
+      A.getChangesMetaSince(doc, parents).some(({ hash }) =>
+        change.deps.includes(hash),
+      ))
+  )
+    return;
+  return deferredPair(doc, parents)?.canonical === join.canonical
+    ? parents
+    : undefined;
 }
 
-function recordAlternatives(
-  node: Record<string, unknown>,
-  key: string,
-): unknown[] {
-  const conflicts = A.getConflicts(node, key);
-  return conflicts === undefined ? [node[key]] : Object.values(conflicts);
+function matchesIncomingJoin(
+  received: A.Doc<NativeState>,
+  change: A.DecodedChange,
+  predecessors: readonly string[],
+  manifest: CanonicalRecordEntry,
+): boolean {
+  const { deps } = change;
+  if (deps.length < 2 || deps.length !== predecessors.length) return false;
+  const roots: RecordRef[] = [];
+  for (const dep of deps) {
+    const cell = writtenRoot(received, dep);
+    // Native concurrency alone cannot establish semantic independence for
+    // joins. An input label may also be folded into another input's ancestry,
+    // even if this settlement is buried inside the packet. Only command tips
+    // name independently authored effects. Reconcile all other inputs.
+    if (!cell || !predecessors.includes(cell.id) || !ordinaryTip(received, dep))
+      return false;
+    roots.push(cell.root);
+  }
+  return (
+    sameRefSets(roots, joinInputs(manifest)) &&
+    concurrentParents(received, deps)
+  );
 }
 
-function appendPlainRecord(
-  root: Record<string, unknown>,
-  entry: CanonicalRecordEntry,
-): void {
-  let node = root;
-  for (const digit of digits(entry.record[2])) {
-    const child = node[digit];
-    if (child === undefined) node[digit] = {};
-    node = plainMap(node[digit]);
-  }
-  node[entry.key] = true;
+function concurrentParents(
+  received: A.Doc<NativeState>,
+  parents: readonly string[],
+): boolean {
+  return parents.every((parent) => {
+    const outside = new Set(
+      A.getChangesMetaSince(received, [parent]).map(({ hash }) => hash),
+    );
+    return parents.every((other) => other === parent || outside.has(other));
+  });
 }
 
-function appendNativeRecord(
-  root: Record<string, unknown>,
-  supplied: CanonicalRecordEntry,
-): void {
-  const entry = decodeRecordKeyV1(supplied.key, true);
-  let node = root;
-  for (const digit of digits(entry.record[2])) {
-    if (node[digit] === undefined) node[digit] = {};
-    node = nativeMap(node[digit]);
+// Simultaneous receivers must author byte-identical settlement. Otherwise
+// each peer answers the other's join with another join indefinitely. Derive
+// a private, one-change actor and a v4-shaped record ID from the exact native
+// frontier. Neither one represents a user. Version the encoding with the layout.
+function settlementIdentity(
+  document: A.Doc<NativeState>,
+  heads = A.getHeads(document),
+) {
+  const seed = JSON.stringify([
+    "coedit-settlement-1",
+    readCell(document.layout, "Layout"),
+    [...heads].sort(),
+  ]);
+  const bytes = digest(new TextEncoder().encode(seed));
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join(
+    "",
+  );
+  const actor =
+    A.stats(document).numActors.toString(16).padStart(14, "0") + hex;
+  const uuid = [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    "4" + hex.slice(13, 16),
+    ((bytes[8]! & 0x3f) | 0x80).toString(16) + hex.slice(18, 20),
+    hex.slice(20, 32),
+  ].join("-");
+  return { actor, uuid };
+}
+
+// Keep the editing actor on the live document. The transient fork is only
+// a public-API change builder and never becomes the carrier's writer.
+function settle(
+  document: A.Doc<NativeState>,
+  author: (fork: A.Doc<NativeState>) => A.Doc<NativeState>,
+): A.Doc<NativeState> {
+  const { actor } = settlementIdentity(document);
+  const fork = A.clone(document, { actor });
+  try {
+    const change = A.getLastLocalChange(author(fork));
+    if (!change) throw new Error("Native settlement produced no change.");
+    return A.applyChanges(document, [change])[0];
+  } finally {
+    A.free(fork);
   }
-  node[entry.key] = true;
+}
+
+function publishJoin(
+  document: A.Doc<NativeState>,
+  join: CanonicalRecordEntry,
+): A.Doc<NativeState> {
+  return settle(document, (fork) =>
+    A.change(fork, { time: 0, message: recordMessage([join]) }, (draft) => {
+      draft.semanticRoot = cell(encodeRef(join.ref));
+    }),
+  );
+}
+
+function hasCaptureTip(doc: A.Doc<NativeState>) {
+  const registry = A.getObjectId(doc.captures);
+  return A.getHeads(doc).some((h) =>
+    A.inspectChange(doc, h)!.ops.some((op) => op.obj === registry),
+  );
 }
 
 function reconcileSemanticRoots(
   document: A.Doc<NativeState>,
   maximalRoots: readonly RecordRef[],
 ): A.Doc<NativeState> {
-  if (maximalRoots.length > 1) {
-    const join = joinRecord(maximalRoots);
-    return A.change(
-      document,
-      { message: `immutable-run:${encodeRef(join.ref)}` },
-      (draft) => {
-        appendNativeRecord(draft.records, join);
-        draft.semanticRoot = cell(encodeRef(join.ref));
-      },
-    );
+  // A capture or standalone settlement can share one logical base with
+  // a successor. Publish the sole maximal label in either actor order
+  // whenever distinct native root cells still compete.
+  if (
+    maximalRoots.length > 1 ||
+    (maximalRoots.length === 1 &&
+      A.getHeads(document).length > 1 &&
+      (hasCaptureTip(document) ||
+        A.getConflicts(document, "semanticRoot") !== undefined))
+  ) {
+    const join = joinRecord(document, maximalRoots);
+    return publishJoin(document, join);
   }
   const [root] = maximalRoots;
-  if (
-    root !== undefined &&
-    readCell(document.semanticRoot, "Semantic root") !== encodeRef(root)
-  )
+  if (root !== undefined && readRoot(document) !== encodeRef(root))
     throw new TypeError("Native semantic root is not a maximal root.");
   return document;
 }
 
-function joinRecord(inputs: readonly RecordRef[]): CanonicalRecordEntry {
+function joinRecord(
+  document: A.Doc<NativeState>,
+  inputs: readonly RecordRef[],
+  heads = A.getHeads(document),
+): CanonicalRecordEntry {
+  const { uuid } = settlementIdentity(document, heads);
   const sorted = [...inputs].sort((left, right) =>
     encodeRef(left).localeCompare(encodeRef(right)),
   );
   return commitRecordV1([
     "coedit-step3-record",
     1,
-    crypto.randomUUID(),
+    uuid,
     "join",
     ["document"],
     null,
@@ -1660,6 +2738,18 @@ function cell(value: string): Cell {
   return { [value]: true };
 }
 
+function readRoot(document: A.Doc<NativeState>): string {
+  const root = nativeMap(document.semanticRoot);
+  const keys = Object.keys(root);
+  if (
+    keys.length === 1 &&
+    root[keys[0]!] instanceof Uint8Array &&
+    supportsRecordBytesV1(readCell(document.layout, "Layout"))
+  )
+    return keys[0]!;
+  return readCell(root, "Semantic root");
+}
+
 function readCell(value: unknown, label: string): string {
   const candidate = nativeMap(value);
   const keys = Object.keys(candidate);
@@ -1718,7 +2808,11 @@ function projectCompleteRootOverwrite(
   const leaves = change.ops.filter((candidate) => candidate.obj === objectId);
   if (leaves.length !== 1) return undefined;
   const leaf = leaves[0]!;
-  if (leaf.action !== "set" || leaf.value !== true || leaf.pred.length !== 0)
+  if (
+    leaf.action !== "set" ||
+    !rootMarker(change, leaf.value) ||
+    leaf.pred.length !== 0
+  )
     return undefined;
   if (
     change.ops.some(
@@ -1826,7 +2920,11 @@ function applyMetadataPatches(
       if (root === "layout" && value === true) layout = key;
       else if (root === "lineage" && value === true) lineage = key;
       else if (root === "rootBlock" && value === true) rootBlock = key;
-      else if (root === "semanticRoot" && value === true) semanticRoot = key;
+      else if (
+        root === "semanticRoot" &&
+        (value === true || value instanceof Uint8Array)
+      )
+        semanticRoot = key;
       else if (isMapPatchValue(value)) {
         if (root === "placements") writablePlacements().set(key, "");
         else if (root === "owners") writableOwners().set(key, "");
@@ -2060,10 +3158,6 @@ function decodeRefValue(value: unknown): RecordRef {
   )
     throw new TypeError("Record Ref is invalid.");
   return Object.freeze([value[0], value[1]]);
-}
-
-function digits(id: string): string {
-  return id.replaceAll("-", "");
 }
 
 function isUuid(value: unknown): value is string {
