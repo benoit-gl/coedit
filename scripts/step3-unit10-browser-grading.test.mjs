@@ -1,3 +1,4 @@
+import { drive } from "./step3-unit10-browser-driver.mjs";
 import { expect, it } from "vitest";
 import {
   invokeFixture,
@@ -9,7 +10,6 @@ import {
   frameRanks,
   frameSummary,
   finishTrial,
-  collectTrial,
 } from "./step3-unit10-browser-grading.mjs";
 
 const connectedPage = { evaluate: (fn, input) => fn(input) };
@@ -106,19 +106,47 @@ it("detects pending browser keydowns independently of dispatch backlog", () => {
   expect(() => inputQueue([...keys].reverse(), driver)).toThrow();
 });
 
+it("keeps the schedule and stops after a rejected in-flight dispatch", async () => {
+  const run = { mode: "pace", cadence: 60 };
+  const keys = ["x", "y", "z"].map((key, i) => ({
+    key,
+    op: "type",
+    effect: "key-" + (i + 1),
+  }));
+  let calls = 0;
+  const page = { evaluate: async () => 0 };
+  const cdp = {
+    send: async () => {
+      if (++calls === 3) throw Error("lost browser");
+    },
+  };
+  const error = await drive(page, cdp, keys, 60, run).catch((e) => e);
+  expect(error.message).toContain("lost browser");
+  Object.assign(run, interruptedTrial(error));
+  expect(run.status).toBe("blocked");
+  expect(run.calibration.rtt).toBeGreaterThanOrEqual(0);
+  expect(calls).toBe(4);
+  expect(run.driver).toHaveLength(3);
+  expect(run.driver[0].issuedAt).toBeTypeOf("number");
+  expect(run.driver[1].keyDownError).toContain("lost browser");
+  expect(run.driver[2].issuedAt).toBeUndefined();
+  expect(frameRanks([run], 1).map((group) => group.missing)).toEqual([1, 2]);
+});
+
 it("retains issued input when finish or pairing fails", async () => {
-  const driver = [{ key: "x", scheduledAt: 10, issuedAt: 11 }];
   const run = {};
-  const page = { evaluate: () => Promise.reject(Error("lost browser")) };
-  const error = await collectTrial(page, run, {
-    driver,
-    calibration: { offset: 2 },
-  }).catch((e) => e);
+  const page = { evaluate: async () => 0 };
+  await drive(page, { send: async () => {} }, [{ key: "x" }], 60, run);
+  const { driver, calibration } = run;
+  const disconnected = {
+    evaluate: () => Promise.reject(Error("lost browser")),
+  };
+  const error = await invokeFixture(disconnected, "finish").catch((e) => e);
   Object.assign(run, interruptedTrial(error));
   expect(run).toMatchObject({
     status: "blocked",
     driver,
-    calibration: { offset: 2 },
+    calibration,
   });
   const errors = [];
   const result = { driver };

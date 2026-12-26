@@ -7,8 +7,7 @@ import { chromium } from "playwright";
 import { createServer } from "vite";
 import { cpus, release } from "node:os";
 import { resolve } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { performance } from "node:perf_hooks";
+import { drive } from "./step3-unit10-browser-driver.mjs";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
@@ -20,7 +19,6 @@ import {
   inputQueue,
   frameRanks,
   finishTrial,
-  collectTrial,
 } from "./step3-unit10-browser-grading.mjs";
 
 const { values } = parseArgs({
@@ -40,54 +38,6 @@ const nativeRecordBytes = selectStorage(values);
 const repetitions = Number(values.repetitions);
 if (!Number.isSafeInteger(repetitions) || repetitions < 1)
   throw Error("--repetitions expects a positive integer");
-
-async function drive(page, cdp, keys, cadence) {
-  const clock = [];
-  for (let i = 0; i < 9; i++) {
-    const before = performance.now();
-    const browser = await page.evaluate(() => window.performance.now());
-    const after = performance.now();
-    clock.push({ offset: browser - (before + after) / 2, rtt: after - before });
-  }
-  const calibration = clock.sort((a, b) => a.rtt - b.rtt)[0];
-  const start = performance.now() + 50,
-    driver = [],
-    pending = [];
-  for (const [i, { key, shift, op, effect }] of keys.entries()) {
-    const deadline = start + i * cadence;
-    while (performance.now() < deadline)
-      await sleep(Math.max(0, deadline - performance.now() - 1));
-    const issued = performance.now();
-    const letter = key.length === 1;
-    const code = letter ? "Key" + key.toUpperCase() : key;
-    const virtual = letter
-      ? key.toUpperCase().charCodeAt(0)
-      : { ArrowLeft: 37, Backspace: 8, Delete: 46 }[key];
-    const p = {
-      key,
-      code,
-      windowsVirtualKeyCode: virtual,
-      modifiers: shift ? 8 : 0,
-    };
-    pending.push(
-      cdp.send("Input.dispatchKeyEvent", {
-        ...p,
-        type: letter ? "keyDown" : "rawKeyDown",
-        ...(letter ? { text: key, unmodifiedText: key } : {}),
-      }),
-    );
-    pending.push(cdp.send("Input.dispatchKeyEvent", { ...p, type: "keyUp" }));
-    driver.push({
-      key,
-      op,
-      effect,
-      scheduledAt: deadline + calibration.offset,
-      issuedAt: issued + calibration.offset,
-    });
-  }
-  await Promise.all(pending);
-  return { calibration, driver };
-}
 
 function summarize(record, driver) {
   const issued = driver.map((r) => r.issuedAt),
@@ -252,10 +202,8 @@ try {
           });
           for (const key of remoteKeys) await page.keyboard.press(key);
           const keys = await invokeFixture(page, "prepare");
-          const timing = keys.length
-            ? await drive(page, cdp, keys, config.cadence)
-            : null;
-          record = await collectTrial(page, run, timing);
+          if (keys.length) await drive(page, cdp, keys, config.cadence, run);
+          record = await invokeFixture(page, "finish");
         } catch (error) {
           Object.assign(run, interruptedTrial(error, errors));
           if (index < trials.length - 1) {

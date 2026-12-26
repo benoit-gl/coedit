@@ -95,11 +95,6 @@ export function inputQueue(keys, driver) {
   };
 }
 
-export async function collectTrial(page, run, timing) {
-  if (timing) Object.assign(run, timing);
-  return invokeFixture(page, "finish");
-}
-
 // Keep the completed schedule even if finish, key pairing or backlog
 // accounting fails. A timing gap must not hide a failed semantic check.
 export function finishTrial(run, record, summarize, runnerErrors) {
