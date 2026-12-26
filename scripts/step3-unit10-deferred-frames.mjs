@@ -13,7 +13,7 @@ import { sourceIdentity } from "./step3-native-publication-worker.mjs";
 // Uninstrumented companion to the isolated deferred work trace.
 const emit = (row) => console.log(JSON.stringify(row));
 const { values, positionals } = parseArgs({
-  options: storageOptions,
+  options: { ...storageOptions, boundary: { type: "boolean", default: false } },
   allowPositionals: true,
 });
 if (positionals.length > 1) throw Error("Expected one repetition count");
@@ -54,15 +54,21 @@ try {
     os: release(),
     cpu: cpus()[0].model,
     repetitions,
+    boundary: values.boundary,
     manifest: sourceIdentity(),
   });
-  for (const [targetUnits, otherUnits, history] of [
-    [100, 0, 0],
-    [100, 1, 0],
-    [100000, 0, 0],
-    [100, 100000, 0],
-    [100, 1, 128],
-  ]) {
+  // With 252 unrelated edits, one target and one background command,
+  // key 1 brings the native document to 256 changes including genesis.
+  const cases = values.boundary
+    ? [[100, 1, 252]]
+    : [
+        [100, 0, 0],
+        [100, 1, 0],
+        [100000, 0, 0],
+        [100, 100000, 0],
+        [100, 1, 128],
+      ];
+  for (const [targetUnits, otherUnits, history] of cases) {
     const shape = { targetUnits, otherUnits, history };
     for (const route of ["live", "once", "reopen", "fresh"]) {
       const page = await browser.newPage();
