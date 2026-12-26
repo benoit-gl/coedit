@@ -48,6 +48,10 @@ import {
   ChangeMessageRecordIndexV1,
   encodeChangeMessageV1,
   decodeChangeMessageV1,
+  commandStorageV1,
+  decodeStoredPacksV1,
+  ROOT_BYTES_LAYOUT_V1,
+  ROOT_BYTES_TAG_V1,
 } from "./changeMessageRecords.js";
 import { prepareRecordPacksV1 } from "./packedRecordStore.js";
 
@@ -202,7 +206,7 @@ export interface ImmutableRunCommandMetadataV1 {
   /** Payload descriptor keyed by InlineContent identity. */
   descriptors: Record<string, Record<string, boolean>>;
   /** Single cell naming the resulting semantic root. */
-  semanticRoot: Record<string, boolean>;
+  semanticRoot: Record<string, boolean | Uint8Array>;
 }
 
 /** One ordinary command and its difference from the receiver's staged prefix. */
@@ -305,6 +309,7 @@ export class ImmutableRunNativePublicationError extends Error {
  */
 export function prepareImmutableRunCommandMetadataV1(
   command: Pick<PreparedImmutableRunCommandV1, "manifest" | "nativeDelta">,
+  marker: true | Uint8Array = true,
 ): (draft: ImmutableRunCommandMetadataV1) => void {
   const effect = command.manifest.record[7];
   if (effect === null) throw new TypeError("Command effect is missing.");
@@ -324,7 +329,7 @@ export function prepareImmutableRunCommandMetadataV1(
       draft.descriptors[output[1]] = cell(
         encodeDescriptor(output, replacementEffectId),
       );
-    draft.semanticRoot = cell(encodeRef(command.manifest.ref));
+    draft.semanticRoot = { [encodeRef(command.manifest.ref)]: marker };
   };
 }
 
@@ -333,16 +338,16 @@ export function prepareImmutableRunCommandMetadataV1(
  *
  * @remarks The native layout is deliberately not selected by production code.
  * Scalar metadata is represented by a one-entry native map whose key is the
- * value and whose marker is exactly `true`. Command publication appends record
- * markers, replaces only changed registry cells, and advances the semantic-root
- * cell in one native change. Cold activation is the only path that enumerates
- * native history and the complete record graph.
+ * value. Only a tagged command in the byte variant may replace the semantic-root
+ * marker with record bytes. Command publication replaces changed registry cells
+ * and advances the semantic-root cell in one native change. Cold activation
+ * enumerates native history and the complete record graph.
  */
 export class AutomergeImmutableRunDocument {
   // Derived from the two current native tips. Never a physical record until
   // a command or a capture actually observes that pair.
   #deferred: CanonicalRecordEntry | undefined;
-  private messageIndex = new ChangeMessageRecordIndexV1();
+  private messageIndex: ChangeMessageRecordIndexV1;
   // Only a completed activation advances this frontier. Warm local changes
   // remain in the same untrusted suffix as incoming changes until admission.
   #verified: VerifiedFrontier | undefined;
@@ -363,12 +368,15 @@ export class AutomergeImmutableRunDocument {
   >();
   private activeRunSourceUnits = RUN_SOURCE_UNITS;
 
-  private constructor(private document: A.Doc<NativeState>) {}
+  private constructor(private document: A.Doc<NativeState>) {
+    this.messageIndex = new ChangeMessageRecordIndexV1(this.layout);
+  }
 
   /** Creates one lineage with its genesis record in the native bootstrap change. */
   public static create(
     rootId: BlockId,
     paragraphRoutingVersion: 1 | 2 | 3 = 1,
+    nativeRecordBytes = false,
   ): AutomergeImmutableRunDocument {
     parseBlockId(rootId);
     const lineage = crypto.randomUUID();
@@ -397,7 +405,7 @@ export class AutomergeImmutableRunDocument {
         { message: recordMessage([genesis]) },
         (draft) => {
           Object.assign(draft, {
-            layout: cell(LAYOUT),
+            layout: cell(nativeRecordBytes ? ROOT_BYTES_LAYOUT_V1 : LAYOUT),
             lineage: cell(lineage),
             rootBlock: cell(rootId),
             semanticRoot: cell(encodeRef(genesis.ref)),
@@ -544,12 +552,16 @@ export class AutomergeImmutableRunDocument {
         throw new TypeError("Prepared command repeats a record UUID.");
       pending.set(id, entry.canonical);
     }
-    const writeMetadata = prepareImmutableRunCommandMetadataV1(command);
     const packs = this.messageIndex.prepare(entries);
+    const storage = commandStorageV1(this.layout, packs);
+    const writeMetadata = prepareImmutableRunCommandMetadataV1(
+      command,
+      storage.marker,
+    );
     try {
       const next = A.change(
         this.document,
-        { message: encodeChangeMessageV1(packs) },
+        { message: storage.message },
         writeMetadata,
       );
       this.document = next;
@@ -577,9 +589,7 @@ export class AutomergeImmutableRunDocument {
       throw new TypeError("Capture token is already used.");
     const join = this.#deferred;
     const packs = this.messageIndex.prepare(join ? [join] : []);
-    const root =
-      join?.ref ??
-      decodeRef(readCell(this.document.semanticRoot, "Semantic root"));
+    const root = join?.ref ?? decodeRef(readRoot(this.document));
     const heads = [...A.getHeads(this.document)].sort();
     const observation = JSON.stringify([root, material, heads]);
     try {
@@ -759,8 +769,7 @@ export class AutomergeImmutableRunDocument {
         if (
           !batch.deferred &&
           (A.getHeads(settled).length !== 1 ||
-            readCell(settled.semanticRoot, "Projected root") !==
-              encodeRef(root))
+            readRoot(settled) !== encodeRef(root))
         )
           throw new TypeError("Delivery did not settle at its projected root.");
         // Adopt the immutable namespace only after all fallible preparation.
@@ -928,6 +937,7 @@ export class AutomergeImmutableRunDocument {
               // text of its own. Its command ancestors are visited
               // separately. A join folded into an edit must still count.
               if (
+                meta.message !== ROOT_BYTES_TAG_V1 &&
                 decodeChangeMessageV1(meta.message).every((pack) =>
                   pack.entries.every((entry) => entry.record[3] === "join"),
                 )
@@ -1066,9 +1076,7 @@ export class AutomergeImmutableRunDocument {
       entries,
       readCell(this.document.rootBlock, "Root Block"),
     );
-    const root =
-      deferred?.ref ??
-      decodeRef(readCell(this.document.semanticRoot, "Semantic root"));
+    const root = deferred?.ref ?? decodeRef(readRoot(this.document));
     if (
       protocol.maximalRoots.length !== 1 ||
       !sameRef(protocol.maximalRoots[0]!, root)
@@ -1743,7 +1751,8 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
 }
 
 function assertHeader(document: A.Doc<NativeState>): void {
-  if (readCell(document.layout, "Layout") !== LAYOUT)
+  const layout = readCell(document.layout, "Layout");
+  if (layout !== LAYOUT && layout !== ROOT_BYTES_LAYOUT_V1)
     throw new TypeError("Immutable-run native layout is invalid.");
   const lineage = readCell(document.lineage, "Lineage");
   if (!isUuid(lineage)) throw new TypeError("Native lineage is invalid.");
@@ -1796,7 +1805,7 @@ function assertGenesis(
   metadata: NativeMetadataSnapshot,
 ): void {
   const expected: Record<string, unknown> = {
-    layout: cell(LAYOUT),
+    layout: cell(metadata.layout),
     lineage: cell(metadata.lineage),
     rootBlock: cell(rootBlock),
     semanticRoot: cell(encodeRef(genesis.ref)),
@@ -2197,6 +2206,14 @@ function writtenRoot(document: A.Doc<NativeState>, hash: string) {
   return marker ? { id, root: decodeRef(marker.key) } : undefined;
 }
 
+// Only meaningful after the authored partition has been decoded and checked.
+// Automerge exposes the scalar differently in decoded operations and in views.
+function rootMarker(change: A.DecodedChange, value: unknown): boolean {
+  return change.message === ROOT_BYTES_TAG_V1
+    ? Array.isArray(value)
+    : value === true;
+}
+
 function requireRootWrite(
   change: A.DecodedChange,
   document: A.Doc<NativeState>,
@@ -2220,7 +2237,7 @@ function requireRootWrite(
   if (
     values.length !== 1 ||
     values[0]!.key !== encoded ||
-    values[0]!.value !== true
+    !rootMarker(change, values[0]!.value)
   )
     throw new TypeError("Command native root differs from its manifest.");
   void document;
@@ -2308,7 +2325,14 @@ function allowCellOps(
         ({ operation }) =>
           operation.action === "set" && operation.obj === childId,
       );
-    if (children.length !== 1 || children[0]!.operation.value !== true) return;
+    if (children.length !== 1) return;
+    const value = children[0]!.operation.value;
+    if (
+      parentId === "_root" && key === "semanticRoot"
+        ? !rootMarker(change, value)
+        : value !== true
+    )
+      return;
     allowed.add(index);
     allowed.add(children[0]!.childIndex);
   }
@@ -2322,11 +2346,12 @@ function collectRecords(
 
 /** Collects the semantic record union and its native provenance at one frontier. */
 function collectRecordNamespace(document: A.Doc<NativeState>) {
-  const index = new ChangeMessageRecordIndexV1();
+  const layout = readCell(document.layout, "Layout");
+  const index = new ChangeMessageRecordIndexV1(layout);
   const byChange = new Map<string, readonly CanonicalRecordEntry[]>();
   for (const bytes of A.getAllChanges(document)) {
     const change = A.decodeChange(bytes);
-    const packs = decodeChangeMessageV1(change.message);
+    const packs = decodeStoredPacksV1(change, layout);
     index.adopt(change.hash, packs);
     byChange.set(
       change.hash,
@@ -2343,9 +2368,10 @@ function ordinaryRecords(
   received: A.Doc<NativeState>,
   change: A.DecodedChange,
 ) {
-  const entries = decodeChangeMessageV1(change.message).flatMap(
-    (pack) => pack.entries,
-  );
+  const entries = decodeStoredPacksV1(
+    change,
+    readCell(received.layout, "Layout"),
+  ).flatMap((pack) => pack.entries);
   const folded =
     entries.length > 1
       ? entries.find((e) => e.record[3] === "join")
@@ -2406,9 +2432,10 @@ function deferredPair(doc: A.Doc<NativeState>, heads = A.getHeads(doc)) {
 
 function ordinaryTip(doc: A.Doc<NativeState>, hash: string) {
   const change = A.inspectChange(doc, hash)!;
-  const records = decodeChangeMessageV1(change.message).flatMap(
-    (p) => p.entries,
-  );
+  const records = decodeStoredPacksV1(
+    change,
+    readCell(doc.layout, "Layout"),
+  ).flatMap((p) => p.entries);
   const manifest = records.find((e) => e.record[3] === "manifest");
   const body = manifest?.record[10];
   if (
@@ -2509,7 +2536,7 @@ function settlementIdentity(
 ) {
   const seed = JSON.stringify([
     "coedit-settlement-1",
-    LAYOUT,
+    readCell(document.layout, "Layout"),
     [...heads].sort(),
   ]);
   const bytes = digest(new TextEncoder().encode(seed));
@@ -2581,10 +2608,7 @@ function reconcileSemanticRoots(
     return publishJoin(document, join);
   }
   const [root] = maximalRoots;
-  if (
-    root !== undefined &&
-    readCell(document.semanticRoot, "Semantic root") !== encodeRef(root)
-  )
+  if (root !== undefined && readRoot(document) !== encodeRef(root))
     throw new TypeError("Native semantic root is not a maximal root.");
   return document;
 }
@@ -2706,6 +2730,18 @@ function cell(value: string): Cell {
   return { [value]: true };
 }
 
+function readRoot(document: A.Doc<NativeState>): string {
+  const root = nativeMap(document.semanticRoot);
+  const keys = Object.keys(root);
+  if (
+    keys.length === 1 &&
+    root[keys[0]!] instanceof Uint8Array &&
+    readCell(document.layout, "Layout") === ROOT_BYTES_LAYOUT_V1
+  )
+    return keys[0]!;
+  return readCell(root, "Semantic root");
+}
+
 function readCell(value: unknown, label: string): string {
   const candidate = nativeMap(value);
   const keys = Object.keys(candidate);
@@ -2764,7 +2800,11 @@ function projectCompleteRootOverwrite(
   const leaves = change.ops.filter((candidate) => candidate.obj === objectId);
   if (leaves.length !== 1) return undefined;
   const leaf = leaves[0]!;
-  if (leaf.action !== "set" || leaf.value !== true || leaf.pred.length !== 0)
+  if (
+    leaf.action !== "set" ||
+    !rootMarker(change, leaf.value) ||
+    leaf.pred.length !== 0
+  )
     return undefined;
   if (
     change.ops.some(
@@ -2872,7 +2912,11 @@ function applyMetadataPatches(
       if (root === "layout" && value === true) layout = key;
       else if (root === "lineage" && value === true) lineage = key;
       else if (root === "rootBlock" && value === true) rootBlock = key;
-      else if (root === "semanticRoot" && value === true) semanticRoot = key;
+      else if (
+        root === "semanticRoot" &&
+        (value === true || value instanceof Uint8Array)
+      )
+        semanticRoot = key;
       else if (isMapPatchValue(value)) {
         if (root === "placements") writablePlacements().set(key, "");
         else if (root === "owners") writableOwners().set(key, "");
