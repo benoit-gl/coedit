@@ -2,8 +2,8 @@
 
 **Status:** Steps 0–2 and Step 3 units 1–11 are complete.
 The [comparative record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies gaps to close before Gate B.
-The [Yjs command-byte comparison](qualification/step3/comparison/WORK_PLAN.md#yjs-command-bytes)
-is planned next.
+The [Yjs command-byte results](qualification/step3/comparison/evidence/unit10b/README.md)
+extend the ordinary-edit comparison.
 
 **Target branch:** `main`
 
@@ -328,7 +328,10 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
    gate and production dependencies. Close this unit with reproducible observations and explicit limitations, not a
    carrier selection. It builds on the landed qualification fixtures and may proceed alongside unit 10 when independent.
 
-10. **Production-compatible ordinary-edit eligibility.** The [ordinary-edit investigation](qualification/step3/comparison/ORDINARY_EDIT_RESULT.md)
+10. **Production-compatible ordinary-edit eligibility.**
+
+    **10a. Original layouts and the Automerge command-byte path.** The
+    [ordinary-edit investigation](qualification/step3/comparison/ORDINARY_EDIT_RESULT.md)
     found disqualifying whole-document work in the unrestricted representations. PR 54 landed the shared
     [public-API representation design](qualification/step3/comparison/ORDINARY_EDIT_REPRESENTATION_DESIGN.md), and PR 55
     landed the immutable-run implementation and trie checkpoint with unresolved long-history lifecycle evidence.
@@ -358,13 +361,20 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     show fewer interruptions during delivery after reusing local command references. Even local input alone
     paused for several key intervals on the shared host. The
     [desktop assessment](qualification/step3/comparison/evidence/immutable-runs/guarded/desktop/README.md)
-    closes unit 10 for the exercised all-command byte path. It retains the shared-host interruptions,
+    closes unit 10a for the exercised all-command byte path. It retains the shared-host interruptions,
     native costs and separate opening delay. No carrier is selected.
     The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
     Closure requires an exercised path meeting the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
     Another material design choice or change in unit scope requires a return to planning before implementation.
+
+    **10b. Yjs command bytes.** Revisit the retained-client growth from the scalar probe using immutable
+    binary commands. Exercise atomic publication, recovery, convergence and continuous typing with and
+    without ordinary remote edits. Compare the two byte layouts on the same host and account for the
+    remaining custom machinery. The [work plan](qualification/step3/comparison/WORK_PLAN.md#yjs-command-bytes)
+    and [observations](qualification/step3/comparison/evidence/unit10b/README.md) bound the investigation.
+    Eligibility still requires the applicable common suites on the exact proposed representation.
 
 11. **Final comparative qualification record.** With units 8 and 9 landed and unit 10 complete, run the common suites and
     all selectable carrier and allocator candidates against the final implementation revision under one recorded
@@ -378,15 +388,7 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     synthetic lifecycle operation. Complete this unit only when requirements and selection questions are auditable;
     mandatory failures remain failures, not waived limitations.
 
-    **Supplement before Gate B (planned).** Test whether Yjs v13 can store immutable commands as native byte
-    values and sustain uninterrupted typing as retained client count grows. Compare against the Automerge
-    command-byte path on the same machine under
-    [verification §6.6](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
-    Follow the [work plan](qualification/step3/comparison/WORK_PLAN.md#yjs-command-bytes).
-    Record the outcome separately from units 10 and 11. Any candidate advanced for selection must pass the
-    applicable common qualification on that representation.
-
-12. **Gate B decision.** After unit 11, the supplement and resolution of the mandatory gaps, record the selected
+12. **Gate B decision.** After unit 11 and resolution of the mandatory gaps, record the selected
     carrier and allocator in a deliberately small decision change. Include the
     observable concurrent-replacement winner rule, mixed replacement/edit semantics, selected carrier string domain,
     payload/carrier resource-admission behavior, private-clipboard guards, rejected candidates, and rationale. Every
@@ -401,8 +403,9 @@ Range lifecycle, replacement-policy feasibility, qualification-only attribution/
 application/editor behavior. The qualification-only context proves atomicity and attribution without implementing
 first-class History early. Those first seven units build and exercise the mandatory suites, but their development runs
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
-remaining browser/reference and eligibility work. Unit 10 landed on `main` at `32ac391`.
-Unit 11 uses that merged implementation. Preserve its scoped commits with fast-forward updates.
+remaining browser/reference and eligibility work. Unit 10a's implementation landed on `main` at `32ac391`.
+The original unit 11 campaign used that revision with additional qualification fixtures. PR 72 adds unit 10b
+on top of that work and incorporates its results into unit 11. Preserve its scoped commits with fast-forward updates.
 The maintainer's planned fast-forward into `main` requires an exception to the
 [squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.

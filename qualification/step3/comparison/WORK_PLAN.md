@@ -33,7 +33,7 @@ reconciles those results. Failures and inconclusive outcomes retain their status
    parallel with unit 10 when the fixtures and dependencies permit. The bounded observations and method are now
    recorded in the [browser/reference results](BROWSER_REFERENCE_RESULTS.md); eligibility and final comparison remain
    separate obligations.
-3. Unit 10 passed the [desktop assessment](evidence/immutable-runs/guarded/desktop/README.md).
+3. Unit 10a passed the [desktop assessment](evidence/immutable-runs/guarded/desktop/README.md).
    The following investigation began after the [writable-open experiments](evidence/immutable-runs/writable-open/REPORT.md).
    Keep the flat-map, trie and fresh-actor first-edit counterexamples. Two questions now distinguish the next candidates.
    Can two editors split or join adjoining paragraphs while a concurrent edit reaches its intended surviving text?
@@ -79,10 +79,11 @@ reconciles those results. Failures and inconclusive outcomes retain their status
    reusing local manifest references cuts the cost of repeated delivery. The queues drain, but interruptions
    remained even without peer delivery on the shared host. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
    separates dispatch, publication, callback gaps and drain. The command-byte path passed there.
-4. Unit 11 ran on the landed unit 10 implementation under one [profile](profile.json).
-   The [measurement record](UNIT11_MEASUREMENTS.md) identifies raw evidence and committed summaries.
+4. Unit 10b exercised [Yjs command bytes](#yjs-command-bytes) under the current continuous-input criterion.
+   The [results](evidence/unit10b/README.md) extend the ordinary-edit evidence.
+5. Unit 11 combines the [original campaign](UNIT11_MEASUREMENTS.md) under the [recorded profile](profile.json)
+   with the separately measured unit 10b comparison. Keep their host profiles and intervals distinct.
    Repeat affected evidence if the underlying implementation changes.
-5. Run the [supplementary Yjs comparison](#yjs-command-bytes) and record its disposition.
 6. Resolve mandatory gaps for any proposed selection. Record carrier, allocator and policy selections separately
    in unit 12, Gate B, using already exercised mechanisms.
 
@@ -248,6 +249,55 @@ methodology are recorded, not that production eligibility or final comparative q
       outside the selectable candidates, common correctness gate and production
       dependencies.
 
+## Yjs command bytes
+
+**Unit 10b.** Can Yjs keep local feedback uninterrupted with one immutable
+byte value per authored command as the number of retained client IDs grows? The
+[integrated text investigation](ORDINARY_EDIT_RESULT.md) used native text. The later
+[scalar-marker probe](IMMUTABLE_RUN_RESULTS.md#disposition) found work proportional to retained clients
+and stopped before editor integration. Neither tested this layout during continuous typing.
+Under [verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification), count that
+work and measure its effect on the user. Preserve both earlier results.
+
+The [unit 10b record](evidence/unit10b/README.md) identifies the runs, checks and remaining limits.
+Checked items mean the investigation has an observed disposition. Carrier eligibility remains open.
+
+- [x] **Isolate native costs.** On pinned Yjs 13.6.32, repeat the
+      [scalar control](immutableRecordWork.test.ts) alongside a fixed-size command in a `Y.Map<Uint8Array>`.
+      Hold 128 prior records and one active writer fixed while varying retained client IDs across 1, 8, 32
+      and 128. With one client, vary prior records across 1, 128 and 1,024. Observe the update listener,
+      incremental bytes, synchronization to a peer and cold reopen. Measure native visits separately from
+      uninstrumented timings. A visit count alone cannot end the experiment.
+- [x] **Verify the command path.** Use public Yjs APIs with a private `Y.Doc`. Append owned canonical
+      command bytes under distinct keys. Keep the authored bytes separate from the Yjs updates that carry them.
+      Reuse Coedit's immutable-run ordering, visibility, attribution and projection. Exercise actual edits.
+      Preserve the [Yjs publication and recovery rules](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#yjs)
+      while changing the scalar layout. Prove duplicate delivery is harmless and conflicting bodies with
+      the same record ID remain detectable. Test mutation through aliased buffers, overwrite, deletion,
+      out-of-order delivery and failure during a transaction. Check that no partial state or update escapes.
+      Verify exact text, Origin, retained Versions and convergence after recovery and reopen with GC enabled.
+      If a required guarantee fails, record the counterexample and stop before timing the editor.
+- [x] **Compare mounted editors.** Pair the verified path with
+      [Automerge using bytes for every command](evidence/immutable-runs/guarded/command-bytes/README.md)
+      on the same host and browser. Repeat the [desktop bursts](evidence/immutable-runs/guarded/desktop/README.md)
+      at 60 and 80 ms with corrections, caret motion and directed selections, locally, during synchronized
+      peer edits and with delayed delivery and storage. Include first input without preparation, a peer's
+      first edit and edits after reopen. Check both writer ID orders and retain the writer across delivery.
+      Compare 1 and 128 retained clients at fixed history. Separately vary preceding edit size, history
+      (up to 1,020 earlier edits) and unrelated content (64 extra Blocks). Use matched
+      logical histories and check exact publication order, selections, attribution and convergence.
+      Measure scheduled input through dispatch, publication, projection and the first matching frame
+      before paint. Record stalls, backlog and drain, and peer receipt through visibility. Charge recurring
+      reconciliation to ordinary delivery. Report opening, bulk catch-up and recovery costs separately.
+- [x] **Record the disposition.** Follow the [measurement checklist](#reproducibility-and-measurement).
+      Retain raw results and logs including partial runs. Report observed interruptions or growing backlog
+      as failures on the exercised profile. Identify unsupported or inconclusive cases and any skipped stages.
+      Compare storage, recovery journal growth and custom machinery under
+      [§6.7](../../../docs/MVP_VERIFICATION_PLAN.md#67-structural-carrier-qualification).
+      A positive result warrants running the applicable common suites and updating the
+      [comparison](UNIT11_RESULTS.md) for this layout before selection. Prior adapter results cannot transfer.
+      Keep the independent clipboard, replacement, Origin and allocator findings visible.
+
 ## Final comparative record (unit 11)
 
 - [x] Run the common verification and comparative qualification on the final
@@ -273,49 +323,3 @@ methodology are recorded, not that production eligibility or final comparative q
       environment, revision, results and limitations. Gate B remains a separate
       decision; later production core, History, final Range representation,
       portable format and full editor work retain their planned ownership.
-
-## Yjs command bytes
-
-**Planned after unit 11 and before Gate B.** Can Yjs keep local feedback uninterrupted with one immutable
-byte value per authored command as the number of retained client IDs grows? The
-[integrated text investigation](ORDINARY_EDIT_RESULT.md) used native text. The later
-[scalar-marker probe](IMMUTABLE_RUN_RESULTS.md#disposition) found work proportional to retained clients
-and stopped before editor integration. Neither tested this layout during continuous typing.
-Under [verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification), count that
-work and measure its effect on the user. Preserve both earlier results.
-
-- [ ] **Isolate native costs.** On pinned Yjs 13.6.32, repeat the
-      [scalar control](immutableRecordWork.test.ts) alongside a fixed-size command in a `Y.Map<Uint8Array>`.
-      Hold 128 prior records and one active writer fixed while varying retained client IDs across 1, 8, 32
-      and 128. With one client, vary prior records across 1, 128 and 1,024. Observe the update listener,
-      incremental bytes, synchronization to a peer and cold reopen. Measure native visits separately from
-      uninstrumented timings. A visit count alone cannot end the experiment.
-- [ ] **Verify the command path.** Use public Yjs APIs with a private `Y.Doc`. Append owned canonical
-      command bytes under distinct keys. Keep the authored bytes separate from the Yjs updates that carry them.
-      Reuse Coedit's immutable-run ordering, visibility, attribution and projection. Exercise actual edits.
-      Preserve the [Yjs publication and recovery rules](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#yjs)
-      while changing the scalar layout. Prove duplicate delivery is harmless and conflicting bodies with
-      the same record ID remain detectable. Test mutation through aliased buffers, overwrite, deletion,
-      out-of-order delivery and failure during a transaction. Check that no partial state or update escapes.
-      Verify exact text, Origin, retained Versions and convergence after recovery and reopen with GC enabled.
-      If a required guarantee fails, record the counterexample and stop before timing the editor.
-- [ ] **Compare mounted editors.** Pair the verified path with
-      [Automerge using bytes for every command](evidence/immutable-runs/guarded/command-bytes/README.md)
-      on the same host and browser. Repeat the [desktop bursts](evidence/immutable-runs/guarded/desktop/README.md)
-      at 60 and 80 ms with corrections, caret motion and directed selections, locally, during synchronized
-      peer edits and with delayed delivery and storage. Include first input without preparation, a peer's
-      first edit and edits after reopen. Check both writer ID orders and retain the writer across delivery.
-      Compare 1 and 128 retained clients at fixed history. Separately vary preceding edit size, history
-      (up to 1,020 earlier edits) and unrelated content (64 extra Blocks). Use matched
-      logical histories and check exact publication order, selections, attribution and convergence.
-      Measure scheduled input through dispatch, publication, projection and the first matching frame
-      before paint. Record stalls, backlog and drain, and peer receipt through visibility. Charge recurring
-      reconciliation to ordinary delivery. Report opening, bulk catch-up and recovery costs separately.
-- [ ] **Record the disposition.** Follow the [measurement checklist](#reproducibility-and-measurement).
-      Retain raw results and logs including partial runs. Report observed interruptions or growing backlog
-      as failures on the exercised profile. Identify unsupported or inconclusive cases and any skipped stages.
-      Compare storage, recovery journal growth and custom machinery under
-      [§6.7](../../../docs/MVP_VERIFICATION_PLAN.md#67-structural-carrier-qualification).
-      A positive result warrants running the applicable common suites and updating the
-      [comparison](UNIT11_RESULTS.md) for this layout before selection. Prior adapter results cannot transfer.
-      Keep the independent clipboard, replacement, Origin and allocator findings visible.

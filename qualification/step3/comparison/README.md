@@ -4,7 +4,8 @@
 
 Review the [decision evidence](UNIT11_RESULTS.md) and [measurements](UNIT11_MEASUREMENTS.md)
 for the current comparison. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
-closes unit 10 on its measured profile. Gate B remains open.
+closes unit 10a on its measured profile. The [unit 10b comparison](evidence/unit10b/README.md)
+adds a separate Yjs byte-value probe and paired typing runs. Gate B remains open.
 
 Run `npm run step3:qualification` from a clean, bootstrapped Git checkout with an empty
 `step3-evidence` directory. The [shared profile](profile.json) binds the existing fixtures
@@ -89,7 +90,7 @@ moves in the matched runs. Assess the impact of native change hash growth during
 The [continuous input results](evidence/immutable-runs/guarded/continuous-input/README.md) show faster
 projection during repeated delivery after reusing local manifest references. Pauses spanning multiple
 key intervals occurred on that host, including on local input alone.
-The [desktop assessment](evidence/immutable-runs/guarded/desktop/README.md) closes unit 10
+The [desktop assessment](evidence/immutable-runs/guarded/desktop/README.md) closes unit 10a
 on the measured command-byte path. It records the earlier pauses and the cost of opening long History.
 For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
 [pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).

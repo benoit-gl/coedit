@@ -133,8 +133,8 @@ foundation, integrated structural/payload semantics, historical lifecycle, retai
 application/editor qualification merge units are complete.
 The [unit 11 record](../qualification/step3/comparison/UNIT11_RESULTS.md)
 identifies open requirements.
-A [Yjs command-byte comparison](../qualification/step3/comparison/WORK_PLAN.md#yjs-command-bytes)
-is planned before Gate B. Step 3 qualifies the Yjs and Automerge candidates.
+The [Yjs command-byte comparison](../qualification/step3/comparison/evidence/unit10b/README.md)
+extends the evidence for Gate B. Step 3 qualifies the Yjs and Automerge candidates.
 The payload suite covers allowlisted
 fine-grained text, representative generic opaque Media Types, universal whole-payload replacement, deterministic
 concurrent replacement, and raw/coarse boundary factorization through representative test codecs. The structural carrier

@@ -4,6 +4,10 @@ See the [requirements and eligibility record](UNIT11_RESULTS.md) for the disposi
 The implementation below is the comparison baseline. The evidence summaries and index updates
 follow the run and do not change the measured adapters, fixtures, runner or profile.
 
+The subsequent [unit 10b measurements](evidence/unit10b/README.md) pair a new Yjs representation
+with the Automerge command-byte path. They use their own driver, revision and timing intervals.
+The 15 stages below predate that comparison.
+
 ## Reproduce the campaign
 
 [PR 72](https://github.com/benoit-gl/coedit/pull/72) on base
