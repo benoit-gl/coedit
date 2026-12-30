@@ -8,32 +8,34 @@ follow the run and do not change the measured adapters, fixtures, runner or prof
 
 [PR 72](https://github.com/benoit-gl/coedit/pull/72) on base
 `32ac39145f42ddcad199f94ed6e785d2e824a559` used implementation
-[1db30ed](https://github.com/benoit-gl/coedit/commit/1db30edf92540084b7e7717e5b13bb9fe11bc03a).
-Actions checked out test merge `4442399140ba6fe14d1b6f7100ebcc86dc140272` in
-[run 52801759053](https://github.com/benoit-gl/coedit/actions/runs/52801759053).
+[1bb5641](https://github.com/benoit-gl/coedit/commit/1bb56414217ff16bbe79d6d8be442cce8dcc6336).
+Actions checked out test merge `4741046c46d8c7a5921f1eb6c3b4c7a0dae694bd` in
+[run 52804907831](https://github.com/benoit-gl/coedit/actions/runs/52804907831).
 Use the full [workflow](../../../.github/workflows/step3-comparison.yml) job named `compare`.
-The [first execution](https://github.com/benoit-gl/coedit/actions/runs/52800175268)
-predates the additional common cases and is excluded. Parallel job and desktop timings are excluded.
+The [first execution](https://github.com/benoit-gl/coedit/actions/runs/52800175268) and
+[v1 comparison](https://github.com/benoit-gl/coedit/actions/runs/52801759053) predate the shared-generation
+and opaque-copy controls. The [v1 record](https://github.com/benoit-gl/coedit/blob/0126b75ead3095539193161dafeffce56388c336/qualification/step3/comparison/UNIT11_MEASUREMENTS.md)
+is superseded. Its full-state merge delay is retained as an earlier observation. Exclude the timing
+samples of those runs, parallel jobs and desktop experiments from the comparison below.
 
 In a clean checkout with no existing evidence output, use the [campaign instructions](README.md#unit-11-campaign).
 Run `npm run bootstrap` then `npm run step3:qualification`. Install the Playwright system dependencies
-as in the workflow where required. This run used
-[profile v1](https://github.com/benoit-gl/coedit/blob/1db30edf92540084b7e7717e5b13bb9fe11bc03a/qualification/step3/comparison/profile.json).
+as in the workflow where required. The [profile](profile.json) is `step3-unit11-v2`.
 Keep `runner.json`, the child logs and per-stage files together. Check exit codes, expected stage
 order, incomplete markers and individual worker outcomes. A timeout, resource failure or unclassified
 process exit is a missing observation, distinct from deliberate atomic refusal. An interrupted process
 can leave the last stage unfinished. Only completed output can support a numerical comparison.
 
-On 2026-12-30 from 17:24:42 to 17:32:35 UTC all 15 stages completed in order on a clean
-checkout. The [artifact](https://github.com/benoit-gl/coedit/actions/runs/52801759053/artifacts/18261952704)
+On 2026-12-30 from 17:42:09 to 17:53:41 UTC all 15 stages completed in order on a clean
+checkout. The [artifact](https://github.com/benoit-gl/coedit/actions/runs/52804907831/artifacts/18265045009)
 is `step3-qualification-evidence`, SHA-256
-`8b582e34d9b2bc6c0d1e0935aede5ecb09cd6e7be33a03582e446b24a72a4b3b`.
-It can expire. The same campaign passed 931 Node tests and 143 Chromium tests. All 30 fresh
-history processes completed. The [ordinary CI run](https://github.com/benoit-gl/coedit/actions/runs/52801758995)
+`8ede46cad75ebaf7a845ee97db9d5b91fc14408f71e1f388b7974ff98017b281`.
+It can expire. The same campaign passed 946 Node tests and 143 Chromium tests. All 30 fresh
+history processes completed. The [ordinary CI run](https://github.com/benoit-gl/coedit/actions/runs/52804907514)
 is separate from these timed stages.
 
-The hosted x64 Linux runner reported kernel 7.0.0-1021-aws, Intel Xeon 6975P-C, four logical CPUs
-and 16,463,368,192 bytes of RAM. It used Node 24.24.0, Vite 7.3.6, Playwright 1.64.0,
+The hosted x64 Linux runner reported kernel 7.0.0-1024-azure, AMD EPYC 7763 64-Core Processor, 4 logical CPUs
+and 16,759,398,400 bytes of RAM. It used Node 24.24.0, Vite 7.3.6, Playwright 1.64.0,
 headless Chromium 156.0.8078.4, Yjs 13.6.32, Automerge 3.4.1, fractional-indexing 4.0.0,
 Fugue 3.0.0, ProseMirror state 1.4.4 and view 1.42.6. Stages share the host and checkout,
 with separate processes and no dedicated CPU guarantee. Host scheduling, GC, WASM startup,
@@ -88,75 +90,75 @@ distribution, safe capacity, or universal hardware guarantee. Warm-ups are exclu
   tenth effect and reload at 20, 100 and 200. These cold or sequential timings characterize growth only.
 - [Command bytes](evidence/unit11/commands.csv) uses [immutable runs](IMMUTABLE_RUN_PROFILE.md)
   with ten shapes, full replay, three warm-up and five measured operations per mode. Each shape
-  has a single lifecycle observation. RSS is the process reading at that point. The inner
+  has a single lifecycle observation. RSS is the process reading at that point. The bare
   canonical command and headless editor variants have different scopes from the paired Yjs
   and Automerge probes. No checkpoint or desktop latency is inferred from this run.
 
 ## Observations
 
-Yjs generally did less synchronous work in the paired cases below. Integrated Automerge
+Yjs generally took less time in the paired cases below. Integrated Automerge
 encoded less data in these fixtures, including highly compressible content. These are the
 original integrated adapters. The command-byte implementation has its own measurements below.
 
 | Workload                                                   | Yjs ms | Automerge ms |
 | ---------------------------------------------------------- | -----: | -----------: |
-| 100,000 ASCII units, insert, project and encode            |   0.53 |         1.25 |
-| Same target size, encode, reload and project               |   0.39 |        36.42 |
-| 100,000 Unicode fixture units, incremental mean command    |  0.041 |         1.08 |
-| Combined shape, snapshot mean command                      |   0.77 |         5.58 |
-| Combined shape, incremental mean command                   |  0.035 |         1.94 |
-| 5,000 attributed effects, total edit loop                  |  1,518 |       41,920 |
-| 65,536 units, eight Origins, eight whole text replacements |   0.96 |       266.72 |
-| Corresponding opaque batch                                 |   0.22 |       859.59 |
-| Eight deletions in the large text-edit batch               |   3.85 |       580.30 |
-| 64 siblings, depth eight, move 16-Block subtree            |   0.36 |         5.82 |
-| Same shape, mixed operation                                |   0.60 |         3.42 |
-| 32 replacement branches, total merge                       |  14.18 |       101.52 |
-| 100 mixed effects, reopen                                  |   0.88 |        27.79 |
-| Same history, restore then following edit alone            |   0.16 |         1.55 |
+| 100,000 ASCII units, insert, project and encode            |   0.74 |         1.80 |
+| Same target size, encode, reload and project               |   0.37 |        61.90 |
+| 100,000 Unicode fixture units, incremental mean command    |  0.064 |        1.569 |
+| Combined shape, snapshot mean command                      |  1.199 |        8.192 |
+| Combined shape, incremental mean command                   |  0.058 |        2.590 |
+| 5,000 attributed effects, total edit loop                  |  1,931 |       60,434 |
+| 65,536 units, eight Origins, eight whole text replacements |   1.72 |       327.80 |
+| Corresponding opaque batch                                 |   0.28 |     1,126.36 |
+| Eight deletions in the large text-edit batch               |   5.52 |       855.39 |
+| 64 siblings, depth eight, move 16-Block subtree            |   0.53 |         8.20 |
+| Same shape, mixed operation                                |   0.87 |         5.30 |
+| 32 replacement branches, total merge                       |  23.79 |       148.13 |
+| 100 mixed effects, reopen                                  |   1.34 |        46.37 |
+| Same history, restore then following edit alone            |   0.23 |         2.17 |
 
-The separate 5,000-effect saves took 29.33 and 54.86 ms for 3,744,302 and 620,093 bytes.
-Peak process RSS reached 308,388 and 448,180 KiB respectively. At 200 effects with 20 retained
-states the encodings occupied 146,043 and 27,101 bytes. Materializing those captures took
-0.30 and 0.35 ms. At 32 concurrent replacement branches both retained 33 effects.
-The combined structural case occupied 107,961 and 19,814 bytes before merge. These measurements
-include retained evidence, not just visible content. The largest independent dimensions were
+The separate 5,000-effect saves took 46.62 and 74.47 ms for 3,744,302 and 619,986 bytes.
+Peak process RSS reached 477,264 and 454,032 KiB respectively. At 200 effects with 20 retained
+states the encodings occupied 146,043 and 27,076 bytes. Materializing those captures took
+0.60 and 0.64 ms. At 32 concurrent replacement branches both retained 33 effects.
+The combined structural case occupied 107,961 and 19,809 bytes before merge. These measurements
+include both retained evidence and visible content. The largest independent dimensions were
 not multiplied together. This run establishes no joint maximum.
 
-For 1,024 single-member Ranges, construction took 4.50 and 3.90 ms, one initial resolution
-0.008 and 0.006 ms. External holders occupied 214,017 JSON bytes. All 54 Range rows reported
+For 1,024 single-member Ranges, construction took 6.97 and 6.01 ms, one initial resolution
+0.008 and 0.008 ms. External holders occupied 214,017 JSON bytes. All 54 Range rows reported
 zero holder reads during changes, a working positive control and two spans in the crossing split.
 All 36 structural rows checked atomic refusal. At 512 narrow insertions the local dense loop took
-0.90 ms versus Fugue's 8.12 ms. Local dense traded time for longer maximum positions, 356 versus
-221 bytes. Fractional indexing took 1.74 ms with a maximum of 171 bytes and failed parentage.
+0.99 ms versus Fugue's 9.94 ms. Local dense traded time for longer maximum positions, 356 versus
+221 bytes. Fractional indexing took 1.89 ms with a maximum of 171 bytes and failed parentage.
 
 The 216 payload observations include both replacement and text edits. Among 28 boundary records,
 12 controlled refusals preserved state and four normal requests succeeded. Both carriers rejected
 invalid positions and malformed native input unchanged. All six mounted surrogate edge cases
 refused atomically. Of 86 clipboard cases, 40 validated derivation, 22 used plain imported fallback,
 18 fell back before lookup, four kept valid Origin without derivation and two exposed ambiguous
-source matches. For eight Origins after reload, lookup and decoding grew from 0.20 to 1.22 ms on
-Yjs and 0.04 to 1.03 ms on Automerge as retained text grew from 1,024 to 65,536 units.
+source matches. For eight Origins after reload, lookup and decoding grew from 0.22 to 1.88 ms on
+Yjs and 0.07 to 1.60 ms on Automerge as retained text grew from 1,024 to 65,536 units.
 
 Across 270 mounted ordinary samples no canonical dispatch exceeded the experimental 50 ms
-calibration. A separate 100,000-unit middle insertion took 36.3 and 33.0 ms through driver
-completion, including synchronous apply of 0.7 and 2.5 ms. The reference lifecycle cases kept
+calibration. A separate 100,000-unit middle insertion took 45.2 and 44.9 ms through driver
+completion, including synchronous apply of 1.0 and 2.6 ms. The reference lifecycle cases kept
 writes and deliveries pending across two local edits. Following edits succeeded after inbound
 recovery, reload, restore and replacement. Neither workload measured a continuous burst.
-Loro 1.16.4 took 0.032 ms for insertion with cursor resolution and 1.11 ms for the 128-input
+Loro 1.16.4 took 0.071 ms for insertion with cursor resolution and 1.76 ms for the 128-input
 movable-tree case, including its independent checks. These exclude integrated attribution,
 liveness, protected metadata and historical obligations. They cannot rank the candidates.
 
 ### Automerge command bytes
 
 All ten shapes completed semantic checks. At 100,000 text units, warm incremental editor median
-was 1.06 ms, initial load 412 ms, lifecycle reload 642 ms and capture 280 ms. At 500 same-gap
-history edits, warm median was 0.63 ms and initial load 1,176 ms. The final process RSS reading
-was 878,268,416 bytes after the preceding cases. It cannot be assigned to the last case alone.
+was 1.40 ms, initial load 548 ms, lifecycle reload 840 ms and capture 263 ms. At 500 same-gap
+history edits, warm median was 0.72 ms and initial load 1,630 ms. The final process RSS reading
+was 1,120,387,072 bytes after the preceding cases. It cannot be assigned to the last case alone.
 
 The [lifecycle script](../../../scripts/step3-immutable-runs.mjs) fully encodes a peer after a
-single prefix insertion, then calls `mergeEncoded`. The merge alone took **5,749 ms** at 100,000
-units and **1,565 ms** with 500 earlier edits. The following edits took 1.65 and 1.34 ms.
+single prefix insertion, then calls `mergeEncoded`. The merge alone took **9,124 ms** at 100,000
+units and **2,392 ms** with 500 earlier edits. The following edits took 2.21 and 1.78 ms.
 Despite the transfer size this is one ordinary edit. Using that synchronous path for routine
 delivery would **fail** the feedback requirement. The [desktop path](evidence/immutable-runs/guarded/desktop/README.md)
 uses already synchronized peers and native messages. Its measured pass does not extend to
