@@ -26,6 +26,16 @@ it("matches desktop bursts and independently varies history, writers, previous e
   expect(growth.blocks).toEqual({ ...growth.baseline, blocks: 64 });
   expect(growth.history).toEqual({ ...growth.baseline, history: 1020 });
   expect(growth.large).toEqual({ ...growth.small, precedingUnits: 100000 });
+  const retained = schedule("retained");
+  expect(retained).toHaveLength(4);
+  expect(retained.map(([s]) => [s.axis, s.delivery, s.cadence])).toEqual([
+    ["single", "peer", 60],
+    ["single", "peer", 80],
+    ["many", "peer", 60],
+    ["many", "peer", 80],
+  ]);
+  for (const cell of retained)
+    expect(cell.map((s) => s.cycles * 9)).toEqual([27, 27, 450, 450, 450, 450]);
   const sample = schedule("sample");
   expect(sample).toHaveLength(12);
   expect(sample[0].map((s) => s.cycles)).toEqual([1, 1, 10, 10, 10, 10]);

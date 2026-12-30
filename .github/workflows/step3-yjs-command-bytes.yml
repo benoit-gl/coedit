@@ -1,0 +1,46 @@
+name: Step 3 retained writers and typing
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/step3-yjs-command-bytes.yml"
+      - "qualification/step3/immutableRuns/yjs*.ts"
+      - "qualification/step3/comparison/immutableRecordWork*.ts"
+      - "qualification/step3/comparison/unit10*Browser.mjs"
+      - "scripts/step3-unit10b*.mjs"
+      - "scripts/step3-yjs-record-cost.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  retained-writers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run bootstrap
+      - name: Install Chromium dependencies
+        run: npm exec --yes --package=pnpm@11.24.0 -- pnpm exec playwright install --with-deps chromium
+      - name: Compare scalar and binary appends
+        run: node scripts/step3-yjs-record-cost.mjs --out step3-evidence/native.json
+      - name: Check publication, recovery and convergence before mounting
+        run: >-
+          npm run test --
+          qualification/step3/immutableRuns/yjsByteStore.test.ts
+          qualification/step3/immutableRuns/yjsCommandCarrier.test.ts
+          scripts/step3-unit10b-report.test.mjs
+      - name: Pair 450-key bursts at one and 128 retained writers
+        run: node scripts/step3-unit10b.mjs --retained --out step3-evidence/retained
+      - name: Preserve raw observations including incomplete runs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: step3-retained-writers
+          path: step3-evidence/
+          if-no-files-found: warn
+          retention-days: 90
