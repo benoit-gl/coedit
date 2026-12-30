@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -29,6 +30,7 @@ const immutableFactory = createAutomergeImmutableRunCarrierFactory(
 const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[] =
   [
     immutableFactory,
+    commandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -41,8 +43,13 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
 
 for (const factory of factories) {
   describe(
-    `${factory.candidate}${factory === immutableFactory ? " immutable-runs" : ""} replacement fan-in`,
-    { timeout: factory === immutableFactory ? 120_000 : 5_000 },
+    `${factory.candidate}${factory === immutableFactory ? " immutable-runs" : factory === commandByteFactory ? " command-bytes" : ""} replacement fan-in`,
+    {
+      timeout:
+        factory === immutableFactory || factory === commandByteFactory
+          ? 120_000
+          : 5_000,
+    },
     () => {
       it("follows replacement ancestry through unrelated effects and duplicate deliveries", () => {
         const base = factory.create(root);

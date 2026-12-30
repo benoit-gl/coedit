@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { applyAutomergeImmutableRunFixtureTransitionV1 } from "../immutableRuns/automergeCarrier.js";
+import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -45,6 +47,7 @@ const actor = { id: "actor", kind: "human" as const };
 
 const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[] =
   [
+    commandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -56,7 +59,65 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
   ];
 
 for (const factory of factories) {
-  describe(`${factory.candidate} retained range and effect qualification`, () => {
+  const label =
+    factory === commandByteFactory
+      ? "automerge command-bytes"
+      : factory.candidate;
+  function copySource(
+    carrier: IntegratedDocumentCarrier<LocalDensePosition>,
+    reference: string,
+    effectId: string,
+    blockId: typeof root,
+  ): void {
+    const context = {
+      effectId,
+      actorId: "copier",
+      source: { kind: "copy", reference },
+    } as const;
+    const structure =
+      blockId === root
+        ? {}
+        : { placements: [{ blockId, placement: position(2) }] };
+    if (factory === commandByteFactory) {
+      // A new copied InlineContent on this layout requires an explicit transition.
+      applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
+        ...structure,
+        kind: "copy",
+        sourceReference: reference,
+        context,
+        sources: [{ blockId: block, inlineContentId: content }],
+        destinations: [
+          {
+            blockId,
+            inlineContentId: copiedContent,
+            mediaType: "text/plain",
+            spans: [{ text: "source", origin: actor }],
+          },
+        ],
+      });
+    } else {
+      carrier.applyChange({
+        ...structure,
+        context,
+        inlineContents: [{ inlineContentId: copiedContent, blockId }],
+        payloads: [
+          {
+            kind: "replace-text",
+            inlineContentId: copiedContent,
+            mediaType: "text/plain",
+            text: "source",
+            origin: actor,
+          },
+        ],
+      });
+    }
+    expect(carrier.snapshot().payloads.get(copiedContent)).toMatchObject({
+      text: "source",
+      spans: [{ text: "source", origin: actor }],
+    });
+  }
+
+  describe(`${label} retained range and effect qualification`, () => {
     it("publishes attribution and copy/restore derivation with semantic state", () => {
       const carrier = factory.create(root);
       carrier.applyChange({
@@ -74,26 +135,7 @@ for (const factory of factories) {
         context: { effectId: "source", actorId: "author" },
       });
       const retained = carrier.captureHistoricalState();
-      carrier.applyChange({
-        inlineContents: [{ inlineContentId: copiedContent, blockId: root }],
-        payloads: [
-          {
-            kind: "replace-text",
-            inlineContentId: copiedContent,
-            mediaType: "text/plain",
-            text: "source",
-            origin: actor,
-          },
-        ],
-        context: {
-          effectId: "copy",
-          actorId: "copier",
-          source: {
-            kind: "copy",
-            reference: effectKey("author", "source"),
-          },
-        },
-      });
+      copySource(carrier, effectKey("author", "source"), "copy", root);
       const beforeFailure = carrier.snapshot();
       expect(() =>
         carrier.applyChange({
@@ -1125,26 +1167,7 @@ for (const factory of factories) {
       const range = createProbeRange(carrier, created, "span", [
         { blockId: block, inlineContentId: content, start: 0, end: 6 },
       ]);
-      carrier.applyChange({
-        placements: [{ blockId: splitBlock, placement: position(2) }],
-        inlineContents: [
-          { inlineContentId: copiedContent, blockId: splitBlock },
-        ],
-        payloads: [
-          {
-            kind: "replace-text",
-            inlineContentId: copiedContent,
-            mediaType: "text/plain",
-            text: "source",
-            origin: actor,
-          },
-        ],
-        context: {
-          effectId: "copy-effect",
-          actorId: "copier",
-          source: { kind: "copy", reference: created },
-        },
-      });
+      copySource(carrier, created, "copy-effect", splitBlock);
       const copied = carrier.captureHistoricalState();
       carrier.applyChange({ deleteBlockIds: [block] });
       const sourceDeleted = carrier.captureHistoricalState();
@@ -1256,6 +1279,13 @@ for (const factory of factories) {
           },
         ],
       });
+      const collisionError =
+        factory === commandByteFactory
+          ? /Actor\/effect identity names conflicting manifests/u
+          : /Conflicting qualification effect identity/u;
+      // The run layout assigns its own context when a fixture omits one.
+      const initialEffects = base.effects();
+      expect(initialEffects.size).toBe(factory === commandByteFactory ? 1 : 0);
       const alice = factory.load(base.encode());
       const bob = factory.load(base.encode());
       alice.applyChange({
@@ -1285,6 +1315,7 @@ for (const factory of factories) {
       alice.mergeEncoded(bob.encode());
       expect(alice.effects()).toEqual(
         new Map([
+          ...initialEffects,
           [
             effectKey("alice", "shared-component"),
             { actorId: "alice", effectId: "shared-component" },
@@ -1328,7 +1359,7 @@ for (const factory of factories) {
       const beforeRejectedMerge = conflictingLeft.encode();
       expect(() =>
         conflictingLeft.mergeEncoded(conflictingRight.encode()),
-      ).toThrow(/Conflicting qualification effect identity/u);
+      ).toThrow(collisionError);
       expect(conflictingLeft.encode()).toEqual(beforeRejectedMerge);
 
       const structuralLeft = factory.load(base.encode());
@@ -1343,7 +1374,7 @@ for (const factory of factories) {
       });
       expect(() =>
         structuralLeft.mergeEncoded(structuralRight.encode()),
-      ).toThrow(/Conflicting qualification effect identity/u);
+      ).toThrow(collisionError);
 
       const mixedLeft = factory.load(base.encode());
       const mixedRight = factory.load(base.encode());
@@ -1364,7 +1395,7 @@ for (const factory of factories) {
         context: { actorId: "same", effectId: "mixed-reused" },
       });
       expect(() => mixedLeft.mergeEncoded(mixedRight.encode())).toThrow(
-        /Conflicting qualification effect identity/u,
+        collisionError,
       );
 
       const identicalLeft = factory.load(base.encode());
@@ -1383,7 +1414,7 @@ for (const factory of factories) {
       });
       const beforeIdenticalRejectedMerge = identicalLeft.encode();
       expect(() => identicalLeft.mergeEncoded(identicalRight.encode())).toThrow(
-        /Conflicting qualification effect identity/u,
+        collisionError,
       );
       expect(identicalLeft.encode()).toEqual(beforeIdenticalRejectedMerge);
 
@@ -1399,7 +1430,7 @@ for (const factory of factories) {
           context: creationContext,
         });
       expect(() => creationLeft.mergeEncoded(creationRight.encode())).toThrow(
-        /Conflicting qualification effect identity/u,
+        collisionError,
       );
 
       const deletionLeft = factory.load(base.encode());
@@ -1414,7 +1445,7 @@ for (const factory of factories) {
           context: deletionContext,
         });
       expect(() => deletionLeft.mergeEncoded(deletionRight.encode())).toThrow(
-        /Conflicting qualification effect identity/u,
+        collisionError,
       );
 
       const deleteVsCreateLeft = factory.load(base.encode());
@@ -1434,7 +1465,7 @@ for (const factory of factories) {
       const beforeDeleteVsCreateRejectedMerge = deleteVsCreateLeft.encode();
       expect(() =>
         deleteVsCreateLeft.mergeEncoded(deleteVsCreateRight.encode()),
-      ).toThrow(/Conflicting qualification effect identity/u);
+      ).toThrow(collisionError);
       expect(deleteVsCreateLeft.encode()).toEqual(
         beforeDeleteVsCreateRejectedMerge,
       );
@@ -1456,7 +1487,7 @@ for (const factory of factories) {
       restoreLeft.restoreHistoricalState(restoreToken, restoreContext);
       restoreRight.restoreHistoricalState(restoreToken, restoreContext);
       expect(() => restoreLeft.mergeEncoded(restoreRight.encode())).toThrow(
-        /Conflicting qualification effect identity/u,
+        collisionError,
       );
 
       const differentRestoreBase = factory.load(base.encode());
@@ -1482,7 +1513,7 @@ for (const factory of factories) {
       const beforeDifferentRestoreRejectedMerge = differentRestoreLeft.encode();
       expect(() =>
         differentRestoreLeft.mergeEncoded(differentRestoreRight.encode()),
-      ).toThrow(/Conflicting qualification effect identity/u);
+      ).toThrow(collisionError);
       expect(differentRestoreLeft.encode()).toEqual(
         beforeDifferentRestoreRejectedMerge,
       );

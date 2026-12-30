@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -17,6 +18,7 @@ const origin = { id: "human-original", kind: "human" as const };
 
 const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[] =
   [
+    commandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -28,7 +30,11 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
   ];
 
 for (const factory of factories) {
-  describe(factory.candidate + " integrated editor positions", () => {
+  const label =
+    factory === commandByteFactory
+      ? "automerge command-bytes"
+      : factory.candidate;
+  describe(label + " integrated editor positions", () => {
     it("round-trips a transient selection through candidate positions and reload", () => {
       const carrier = factory.create(rootId);
       carrier.applyChange({
@@ -73,7 +79,11 @@ for (const factory of factories) {
       // Candidate affinity is observed, not normalized into a premature
       // carrier-neutral editor-position policy. The pinned candidates have
       // distinct, recorded boundary behavior.
-      expect(selection).toEqual(factory.candidate === "yjs" ? [1, 2] : [2, 2]);
+      expect(selection).toEqual(
+        factory.candidate === "yjs" || factory === commandByteFactory
+          ? [1, 2]
+          : [2, 2],
+      );
       const reopened = factory.load(carrier.encode());
       expect([
         reopened.resolveStableTextPosition(preceding),
@@ -81,7 +91,11 @@ for (const factory of factories) {
       ]).toEqual(selection);
       expect(() =>
         carrier.createStableTextPosition(opaqueId, 0, "after"),
-      ).toThrow(/text payload/u);
+      ).toThrow(
+        factory === commandByteFactory
+          ? /Stable position target is not text/u
+          : /text payload/u,
+      );
       carrier.applyChange({
         payloads: [
           {
