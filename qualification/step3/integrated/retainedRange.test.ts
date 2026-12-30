@@ -1184,13 +1184,174 @@ for (const factory of factories) {
     });
 
     for (const replacementKind of ["same-type", "cross-type"] as const) {
+      it.each(["insert", "delete", "splice"] as const)(
+        `compares ${replacementKind} replacement against concurrent %s on the old generation`,
+        (operation) => {
+          const base = factory.create(root);
+          const author = { kind: "human", id: "replacement-author" } as const;
+          base.applyChange({
+            inlineContents: [{ inlineContentId: content, blockId: root }],
+            payloads: [
+              {
+                kind: "replace-text",
+                inlineContentId: content,
+                mediaType: "text/plain",
+                text: "abc",
+                origin: actor,
+              },
+            ],
+            context: { actorId: "owner", effectId: "base" },
+          });
+          const edit = factory.load(base.encode());
+          const replacement = factory.load(base.encode());
+          const insert = {
+            kind: "insert-text",
+            inlineContentId: content,
+            offset: 1,
+            text: "!",
+            origin: actor,
+          } as const;
+          const remove = {
+            kind: "delete-text",
+            inlineContentId: content,
+            start: 1,
+            end: 2,
+          } as const;
+          edit.applyChange({
+            payloads:
+              operation === "insert"
+                ? [insert]
+                : operation === "delete"
+                  ? [remove]
+                  : [remove, insert],
+            context: { actorId: "alice", effectId: "old-generation" },
+          });
+          const editedToken = edit.captureHistoricalState();
+          const editedText =
+            operation === "insert"
+              ? "a!bc"
+              : operation === "delete"
+                ? "ac"
+                : "a!c";
+          const expected =
+            replacementKind === "same-type"
+              ? {
+                  kind: "text",
+                  mediaType: "text/plain",
+                  text: "fresh",
+                  spans: [{ text: "fresh", origin: author }],
+                }
+              : {
+                  kind: "opaque",
+                  mediaType: "application/example",
+                  bytes: Uint8Array.of(0, 255),
+                  origin: author,
+                };
+          replacement.applyChange({
+            payloads: [
+              replacementKind === "same-type"
+                ? {
+                    kind: "replace-text",
+                    inlineContentId: content,
+                    mediaType: "text/plain",
+                    text: "fresh",
+                    origin: author,
+                  }
+                : {
+                    kind: "replace-opaque",
+                    inlineContentId: content,
+                    mediaType: "application/example",
+                    bytes: Uint8Array.of(0, 255),
+                    origin: author,
+                  },
+            ],
+            context: { actorId: "bob", effectId: "replacement" },
+          });
+          convergeWithDuplicates(
+            edit,
+            replacement,
+            [base.encode(), edit.encode()],
+            [base.encode(), replacement.encode()],
+          );
+          for (const copy of [
+            edit,
+            replacement,
+            factory.load(replacement.encode()),
+          ]) {
+            expect(copy.snapshot().payloads.get(content)).toEqual(expected);
+            expect(
+              copy
+                .materializeHistoricalState(editedToken)
+                .payloads.get(content),
+            ).toEqual({
+              kind: "text",
+              mediaType: "text/plain",
+              text: editedText,
+              spans: [{ text: editedText, origin: actor }],
+            });
+            const records = copy.recordedPayloadEffects();
+            expect(
+              editsNotBasedOnWinner(
+                records,
+                content,
+                effectKey("bob", "replacement"),
+              ),
+            ).toEqual([effectKey("alice", "old-generation")]);
+          }
+        },
+      );
+
       it(`retains ${replacementKind} replacement alternatives and losing edits across delivery faults`, () => {
         const { left, right, leftUpdates, rightUpdates } = replacementBranches(
           factory,
           replacementKind,
         );
+        // Each fixture branch has an explicit last capture. Compare both frontier
+        // choices using those witnesses without installing a current winner.
+        const captures = new Map([
+          [effectKey("alice", "left-replace"), left.captureHistoricalState()],
+          [effectKey("bob", "right-replace"), right.captureHistoricalState()],
+        ]);
         convergeWithDuplicates(left, right, leftUpdates, rightUpdates);
+        const reopened = factory.load(left.encode());
         expect(left.snapshot()).toEqual(right.snapshot());
+        expect(reopened.snapshot()).toEqual(left.snapshot());
+        const textPayload = (text: string) => ({
+          kind: "text",
+          mediaType: "text/plain",
+          text,
+          spans: [{ text, origin: actor }],
+        });
+        const leftResult = textPayload("Left");
+        const rightResult =
+          replacementKind === "same-type"
+            ? textPayload("right")
+            : {
+                kind: "opaque",
+                mediaType: "application/example",
+                bytes: Uint8Array.of(7),
+                origin: actor,
+              };
+        for (const copy of [left, right, reopened]) {
+          const choices = replacementWinnerAlternatives(
+            copy.recordedPayloadEffects(),
+            content,
+          );
+          for (const [rank, expected] of [
+            ["lowest", leftResult],
+            ["highest", rightResult],
+          ] as const) {
+            const ref = captures.get(choices[rank]!);
+            if (!ref) throw new Error("Missing replacement branch capture");
+            expect(
+              copy.materializeHistoricalState(ref).payloads.get(content),
+            ).toEqual(expected);
+          }
+          // A native register can choose either, but must never mix their contents.
+          expect([leftResult, rightResult]).toContainEqual(
+            copy.snapshot().payloads.get(content),
+          );
+        }
         const effects = left.recordedPayloadEffects();
         expect(effects).toEqual(right.recordedPayloadEffects());
         expect(replacementWinnerAlternatives(effects, content)).toEqual({
@@ -1258,9 +1419,7 @@ for (const factory of factories) {
             effectKey("bob", "right-delete"),
             effectKey("bob", "right-insert"),
           ]);
-        expect(factory.load(left.encode()).recordedPayloadEffects()).toEqual(
-          effects,
-        );
+        expect(reopened.recordedPayloadEffects()).toEqual(effects);
       });
     }
 

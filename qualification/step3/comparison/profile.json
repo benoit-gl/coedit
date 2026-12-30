@@ -13,6 +13,8 @@
     "fanIn": "REPLACEMENT_FANIN.md, 2/4/8/16/32 concurrent mixed replacements, Yjs then Automerge, 3 samples without warmup",
     "lifecycle": "Yjs then Automerge in separate processes, a single growing four-unit insert/delete history each, retain every 10, reload and materialize all at 20/100/200, no warmup",
     "commandBytes": "IMMUTABLE_RUN_PROFILE.md, paragraph routing 3 with all commands in bytes, full replay without checkpoint, ten default shapes through 100000 units and 500 history, 3 warmup then 5 samples per mode, one lifecycle per shape",
+    "semanticControls": "Common integrated, cursor, Range, replacement fan-in and mounted browser fixtures include the routing-3 command-byte variant. Compare materialized replacement branches and edits to the old generation. Capture timing excluded.",
+    "aggregateBudget": "payloadBudget.test.ts uses 1023 UTF-16 units, one more inserted unit and 2048 opaque bytes. Test 2045, 2047 and 4095 bytes available for refusal, 4096 and 4097 for publication. Experimental input staging only.",
     "limits": "Experimental Step 3 characterization under MVP verification sections 4 and 6. No products or limits selected. Cold and sequential probes characterize growth only. Desktop paced input is separate Unit 10 evidence."
   },
   "method": {
