@@ -10,7 +10,8 @@ import {
   loadYjsCommandCarrier,
   type YjsCommandCarrier,
 } from "./yjsCommandCarrier.js";
-import { commitRecordV1 } from "./record.js";
+import { ImmutableRunProtocolV1 } from "./protocol.js";
+import { commitRecordV1, type CanonicalRecordEntry } from "./record.js";
 import { unpackYjsCommand, packYjsCommand } from "./yjsCommandHistory.js";
 
 const root = parseBlockId("ca000000-0000-4000-8000-000000000001");
@@ -274,5 +275,47 @@ describe("Yjs immutable command path", () => {
     accept(a, edit(b, "bob", "2", [insert("bob", 1, "!")]));
     expect(payload(a)).toMatchObject({ text: "A!abcB" });
     agree(a, b);
+  });
+  it("agrees with independent source replay after overlapping erasures, forks and a second join", () => {
+    const a = seed("abcdef");
+    const b = loadYjsCommandCarrier(a.encode()),
+      c = loadYjsCommandCarrier(a.encode());
+    const x = edit(a, "a", "1", [erase(1, 4)]);
+    const y = edit(b, "b", "1", [erase(2, 5)]);
+    const z = edit(c, "c", "1", [insert("c", 3, "X")]);
+    accept(a, y);
+    accept(a, z);
+    accept(b, z);
+    accept(b, x);
+    accept(c, x);
+    accept(c, y);
+    expect(payload(c)).toMatchObject({ text: "aXf" });
+    const left = edit(a, "a", "2", [insert("a", 1, "L")]);
+    const right = edit(b, "b", "2", [insert("b", 1, "R")]);
+    accept(c, right);
+    accept(c, left);
+    accept(a, right);
+    accept(b, left);
+    const end = edit(c, "c", "2", [insert("c", 5, "!")]);
+    accept(a, end);
+    accept(b, end);
+    agree(a, b, c);
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, c.encode());
+    const records = new Map<string, CanonicalRecordEntry>();
+    for (const [key, bytes] of doc.getMap<Uint8Array>("commands")) {
+      const packet = unpackYjsCommand(key, bytes);
+      for (const e of packet.entries) records.set(e.ref[0], e);
+      if (packet.join) records.set(packet.join.ref[0], packet.join);
+    }
+    const entries = [...records.values()];
+    const generation = entries.find((e) => e.record[3] === "generation")!;
+    const reference = ImmutableRunProtocolV1.validateReference(
+      entries,
+    ).projectGeneration(c.captureHistoricalState()[0]!, generation.ref);
+    expect(payload(c)).toMatchObject({
+      text: reference.text,
+      spans: reference.spans,
+    });
   });
 });
