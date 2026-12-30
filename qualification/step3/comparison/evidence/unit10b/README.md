@@ -100,6 +100,63 @@ Automerge. These two return operations do different work. Keep their costs separ
 peer receipt. Journal bytes sum the stored native updates from both writers, excluding browser overhead.
 The Yjs receiver additionally keeps its trusted baseline and the accepted update chain in memory.
 
+## Shared Linux host
+
+**Both paths failed uninterrupted feedback on this host.** All 72 bursts passed the semantic checks.
+The [48 measured bursts](sample.csv) exclude one nine-key warm-up per carrier and cell. Each cell
+used two 90-key repetitions per carrier with opposite writer order. Baseline crosses 60 and 80 ms
+with local, synchronized and delayed modes. Each growth control uses 60 ms and synchronized delivery.
+Each carrier handled 2,160 local inputs, including 1,680 published edits and 480 selection or caret
+actions, plus 200 peer insertions. All peer edits had visible callbacks during the exercise and
+all receipts overlapped the local tape. Both writers retained their identities. Both replicas and
+the stored journal recovered the expected text, spans and attributed effects.
+
+| Starting condition | Inputs per carrier | Yjs missed frames | Automerge missed frames |
+| ------------------ | -----------------: | ----------------: | ----------------------: |
+| Baseline           |              1,080 |                21 |                       9 |
+| 1,020 prior edits  |                180 |                12 |                      10 |
+| 64 extra Blocks    |                180 |                 0 |                       3 |
+| 128 edits, 1 ID    |                180 |                 0 |                       2 |
+| 128 edits, 128 IDs |                180 |                 0 |                       1 |
+| One-unit pair      |                180 |                 1 |                       3 |
+| 100,000-unit pair  |                180 |                 7 |                       4 |
+| Total              |              2,160 |                41 |                      32 |
+
+A miss means the input was superseded before a matching callback. Every first key had one.
+The final two controls insert then delete the indicated number of UTF-16 units before saving the
+base. The visible text at first input stays the same. The retained clients are historical writers,
+with only two active mounted peers. These short runs show no missed Yjs frames from increasing
+the retained client count in isolation. Other cases show interruptions even with one prior writer.
+
+| Largest measured interval or count           |   Yjs | Automerge |
+| -------------------------------------------- | ----: | --------: |
+| First keydown to matching callback (ms)      |  16.5 |      25.6 |
+| Scheduled input to keydown (ms)              | 399.6 |     285.2 |
+| Keydown to publication (ms)                  | 172.6 |     120.8 |
+| Gap between animation callbacks (ms)         | 470.4 |     320.8 |
+| Peer receipt to matching callback (ms)       | 460.0 |     320.0 |
+| Outstanding dispatches at scheduled arrivals |     7 |         5 |
+| Drain after the last input deadline (ms)     |  69.5 |     186.2 |
+
+Queues drained, but some keys waited several input intervals. Delays before dispatch and the
+callback gaps preclude a pass based on post-keydown ranks. The trials cannot attribute an
+individual pause to the carrier or isolate the host's contribution.
+
+With 1,020 earlier edits, the four measured opens per carrier took **1.11–1.87 s on Yjs** and
+**7.67–18.55 s on Automerge**. Alice's final native saves occupied about **4.68 MB** and
+**1.26 MB** respectively (decimal). The Yjs recovery journal held about 363 kB of accepted
+updates in addition to its 4.32 MB baseline. The byte counts exclude the derived indexes and
+native heaps. A smaller save and a faster open favored different implementations here.
+
+The CSVs list Alice's open and reopen intervals, journal replay and separately measured return
+catch-up through the next callback. The maxima above come from individual bursts. The local raw
+summary and primitive JSON have SHA-256 digests
+
+```text
+96f91b84567d6e0a93f063dd0c7397c55cde15bb85af5331e21b8e84bd4bda5b
+0c123f6aa5561a90c49b0a1e8a9174655759756ff776a2f5c0ce8c73015a69d2
+```
+
 ## Reproduction and provenance
 
 On a clean checkout, first run `npm run bootstrap`. Use fresh output paths. To rerun the isolated
