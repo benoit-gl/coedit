@@ -10,7 +10,10 @@ Run `npm run step3:qualification` from a clean, bootstrapped Git checkout with a
 `step3-evidence` directory. The [shared profile](profile.json) binds the existing fixtures
 and their interval definitions into one serial campaign. The Actions `compare` job is the
 source for this comparison. Other jobs and the scoped `--ordinary-only` run have independent
-processes and hosts. Keep their timings separate.
+processes and hosts. Keep their timings separate. The
+[Windows runner check](../../../.github/workflows/step3-runner-windows.yml) uses the scoped command
+to qualify native npm invocation and process logging when the runner changes. Its common suite
+also exercises direct Node worker failure and partial output preservation.
 
 The [runner](../../../scripts/run-step3-qualification.mjs) records the checkout, working tree,
 expected stage order and completion in `runner.json`. It preserves the stdout and stderr of each

@@ -1,0 +1,36 @@
+name: Step 3 qualification runner on Windows
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/step3-runner-windows.yml"
+      - "scripts/run-step3-qualification.mjs"
+      - "scripts/step3-campaign.mjs"
+      - "scripts/step3-campaign.test.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-runner:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run bootstrap
+      # Exercise npm.cmd, worker stream capture and failure handling in the
+      # common suite. Only the Linux compare job supplies the paired timings.
+      - run: npm run step3:qualification -- --ordinary-only
+      - name: Preserve stage and process records
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: step3-windows-runner
+          path: |
+            step3-evidence/runner.json
+            step3-evidence/*.log
+          if-no-files-found: error
+          retention-days: 30
