@@ -73,8 +73,9 @@ When implementation evidence invalidates an accepted rule, update the responsibl
 
 Steps 1 and 2 are complete. Step 3 carrier qualification is in progress: the payload, structural/allocator, and
 integrated collaborative-document foundation, integrated structural/payload semantics, historical lifecycle, and
-retained-state/Range lifecycle and application/editor qualification merge units are complete; comparative evidence
-remains. No carrier or allocator is selected, and no production collaborative API exists yet. The payload requirements
+retained-state/Range lifecycle and application/editor qualification merge units are complete. Units 8–10 cover
+the comparative foundation, representative workloads and ordinary-edit eligibility. Gate B follows unit 11.
+No carrier or allocator is selected, and no production collaborative API exists yet. The payload requirements
 below remain accepted design direction. Gate B owns carrier selection and deterministic concurrent whole-payload
 replacement, and the mixed replacement/text-edit policy.
 Step 4 selects and qualifies the production Media Type parser implementation and fixtures

@@ -1,7 +1,7 @@
 # Coedit document-engine MVP scaffolding plan
 
-**Status:** Accepted implementation plan; Steps 0-2 and the first seven Step 3 qualification merge units are complete.
-Step 3 comparative evidence is in progress; the current carrier representations do not yet pass the ordinary-edit gate.
+**Status:** Steps 0–2 and Step 3 units 1–10 are complete.
+Unit 11 records comparative qualification before Gate B.
 
 **Target branch:** `main`
 
@@ -156,7 +156,8 @@ payloads, the durable text Range authority, and the revised Step 3-and-later seq
 established the browser scaffold and pure Block domain. Step 3 carrier qualification is in progress: the payload,
 structural/allocator, integrated collaborative-document foundation, integrated structural/payload semantics, and
 historical lifecycle, and retained-state/Range lifecycle and application/editor qualification merge units are complete;
-comparative qualification evidence is in progress. Gate B selects the carrier, the observable deterministic
+Units 8–10 cover the evidence foundation, representative workloads and ordinary-edit eligibility.
+Gate B selects the carrier, the observable deterministic
 concurrent-replacement winner rule, the carrier-private implementation of that rule, mixed replacement/text-edit
 semantics, and payload/carrier resource-admission behavior. Step 4 selects and qualifies the production Media Type
 parser implementation and implements the first raw-media processor capability. Gate C later selects the text Range
@@ -342,7 +343,7 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     The [guarded pair](qualification/step3/comparison/evidence/immutable-runs/guarded/REPORT.md) retains two
     concurrent ordinary tips. Its [deferred work results](qualification/step3/comparison/evidence/immutable-runs/guarded/deferred-work/README.md)
     show repeated copies of older changes after reopen, even with a registered writer. Retain that finding
-    under its original cost criterion. Unit 10 remains open.
+    under its original cost criterion.
     The [native byte experiment](qualification/step3/comparison/evidence/immutable-runs/guarded/root-bytes/README.md)
     reduces copying after oversized commands. Reopening still causes repeated copies of older small edits.
     [Native bytes for every command](qualification/step3/comparison/evidence/immutable-runs/guarded/command-bytes/README.md)
@@ -353,10 +354,13 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     and drain across sustained input as History and unrelated state grow. Use internal work to diagnose stalls.
     The [typing runs](qualification/step3/comparison/evidence/immutable-runs/guarded/continuous-input/README.md)
     show fewer interruptions during delivery after reusing local command references. Even local input alone
-    can pause for several key intervals. Unit 10 remains open.
+    paused for several key intervals on the shared host. The
+    [desktop assessment](qualification/step3/comparison/evidence/immutable-runs/guarded/desktop/README.md)
+    closes unit 10 for the exercised all-command byte path. It retains the shared-host interruptions,
+    native costs and separate opening delay. No carrier is selected.
     The [work plan](qualification/step3/comparison/WORK_PLAN.md#execution-order)
     separates edit delivery and historical validation from the existing paced typing workload.
-    Close this unit only when an exercised path meets the mandatory ordinary-edit criterion and applicable semantics,
+    Closure requires an exercised path meeting the mandatory ordinary-edit criterion and applicable semantics,
     atomicity, fallback and lifecycle requirements, or a separately approved plan records a different disposition.
     Another material design choice or change in unit scope requires a return to planning before implementation.
 
@@ -386,13 +390,12 @@ Range lifecycle, replacement-policy feasibility, qualification-only attribution/
 application/editor behavior. The qualification-only context proves atomicity and attribution without implementing
 first-class History early. Those first seven units build and exercise the mandatory suites, but their development runs
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
-remaining browser/reference and eligibility work. Unit 11 may branch from the verified unit 10 tip during review.
-Target the unit 10 branch so the comparison can be reviewed separately. Preserve scoped commits on both
-branches with fast-forward updates. Integrate unit 10 first. The maintainer's planned fast-forward into
-`main` would require an exception to the [squash-only policy](docs/REPOSITORY_CONFIGURATION.md).
-This plan does not change repository settings or authorize bypassing branch protection. If the landed tip
-differs, replay only the unit 11 commits onto it and repeat affected measurements and checks before
-integration. Unit 12 records Gate B after unit 11 lands.
+remaining browser/reference and eligibility work. Unit 10 landed on `main` at `32ac391`.
+Base unit 11 on that merged implementation and preserve its scoped commits with fast-forward updates.
+The maintainer's planned fast-forward into `main` requires an exception to the
+[squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
+or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.
+Unit 12 records Gate B after unit 11 lands.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`

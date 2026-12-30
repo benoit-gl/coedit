@@ -1,0 +1,858 @@
+#!/usr/bin/env node
+// Coedit Step 3, unit 10. Save this file anywhere. From the repository root:
+//   node coedit-unit10-v2.mjs
+// Use --smoke for a brief preflight only. Requires Git and Node 22.13–24.
+// Verifies browser dependencies, runs npm run bootstrap if needed, and
+// checks real editor input before starting any measured case.
+// No network upload. Share only unit10-results.json, not the raw/ directory.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const {
+  values: { smoke, help },
+} = parseArgs({
+  options: {
+    smoke: { type: "boolean", default: false },
+    help: { type: "boolean", short: "h" },
+  },
+});
+if (help) {
+  console.log(
+    "From the merged Coedit root, run node coedit-unit10-v2.mjs [--smoke].\nKeep the computer on power, idle and awake. Results go under step3-evidence/.\nThe default runs the full matrix. A smoke run is only a setup check.",
+  );
+  process.exit(0);
+}
+const revision = "32ac39145f42ddcad199f94ed6e785d2e824a559";
+const tree = "7b51619682b01579dac464461d98526c88f4c588";
+const root = process.cwd();
+const req = createRequire(resolve("package.json"));
+const read = (file) => JSON.parse(readFileSync(file, "utf8"));
+const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const load = (path) => import(pathToFileURL(resolve(path)).href);
+const sha = (data) => createHash("sha256").update(data).digest("hex");
+const cycles = smoke ? 2 : 50;
+const repeats = smoke ? 1 : 2;
+const history = smoke ? 4 : 1020;
+const blocks = smoke ? 2 : 64;
+const viewport = { width: 1000, height: 640 };
+const packages = [
+  "playwright",
+  "vite",
+  "lib0",
+  "yjs",
+  "@automerge/automerge",
+  "prosemirror-view",
+  "prosemirror-state",
+  "prosemirror-model",
+];
+const packageVersions = () =>
+  Object.fromEntries(
+    packages.map((name) => [
+      name,
+      read(join("node_modules", name, "package.json")).version,
+    ]),
+  );
+const max = (xs) => (xs.length ? Math.max(...xs) : null);
+const rel = (v, t) => (Number.isFinite(v) ? v - t : null);
+const columns = {
+  keys: [
+    "issued",
+    "keydown",
+    "published",
+    "dom",
+    "frame",
+    "stored",
+    "superseded",
+    "matched",
+  ],
+  receipts: [
+    "due",
+    "receipt",
+    "nativeReceived",
+    "admitted",
+    "refresh",
+    "dom",
+    "frame",
+    "bytes",
+  ],
+  tasks: ["start", "wall", "threadCPU"],
+  dispatch: ["start", "wall", "threadCPU", "type"],
+};
+const plan = [];
+function add(
+  kind,
+  cadence,
+  delivery = "local",
+  growth = "baseline",
+  trace = false,
+) {
+  const id = [trace ? "trace" : "timing", kind, growth, delivery, cadence].join(
+    "-",
+  );
+  plan.push({
+    id,
+    kind,
+    cadence,
+    delivery,
+    trace,
+    growth: {
+      history: growth === "history" ? history : 0,
+      blocks: growth === "blocks" ? blocks : 0,
+    },
+  });
+}
+// Start with the disputed local case, interleave the cadences, and keep profiling separate.
+add("textarea", 80);
+add("editor", 80, "local", "history");
+add("editor", 60, "peer", "history");
+add("textarea", 60);
+if (!smoke) {
+  add("editor", 60, "local", "history");
+  add("editor", 80, "peer", "history");
+  for (const pace of [80, 60]) add("editor", pace, "delayed", "history");
+  for (const growth of ["baseline", "blocks"])
+    for (const pace of [60, 80])
+      for (const delivery of ["local", "peer", "delayed"])
+        add("editor", pace, delivery, growth);
+} else {
+  add("editor", 60, "delayed", "blocks");
+}
+add("textarea", 80, "local", "baseline", true);
+add("editor", 80, "local", "history", true);
+
+function sourceCheck() {
+  if (
+    !existsSync("scripts/step3-unit10-browser-driver.mjs") ||
+    git("rev-parse", "--show-prefix") !== ""
+  )
+    throw Error(
+      "Run this from the Coedit repository root, on the merged PR 70 revision.",
+    );
+  if (git("rev-parse", "HEAD^{tree}") !== tree)
+    throw Error(
+      "This benchmark is pinned to the PR 70 source. Use a clean checkout at " +
+        revision +
+        ". No checkout was changed.",
+    );
+  if (
+    git(
+      "diff",
+      "--name-only",
+      "HEAD",
+      "--",
+      "scripts",
+      "qualification",
+      "src",
+      "package.json",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+    )
+  )
+    throw Error(
+      "The benchmark source or dependencies have tracked changes. Use a clean checkout.",
+    );
+  return git("rev-parse", "HEAD");
+}
+async function prerequisites() {
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || major >= 25 || (major === 22 && minor < 13))
+    throw Error("Use Node.js >=22.13 and <25, preferably Node 24.");
+  const head = sourceCheck();
+  const expected = read("package.json").devDependencies;
+  const problem = () => {
+    for (const name of packages) {
+      try {
+        if (
+          read(join("node_modules", name, "package.json")).version !==
+          expected[name]
+        )
+          return name + " must be version " + expected[name];
+      } catch {
+        return "Missing or unreadable package: " + name;
+      }
+    }
+    // These are browser entry points in the pinned lib0, which can differ
+    // from the Node require() targets. The mounted test checks Vite itself.
+    for (const entry of ["hash/sha256", "buffer"]) {
+      if (!existsSync(join("node_modules", "lib0", entry + ".js")))
+        return "Missing browser module: lib0/" + entry;
+    }
+    return null;
+  };
+  const issue = problem();
+  if (issue) console.log("Setup check: " + issue);
+  async function launch() {
+    return req("playwright").chromium.launch({ headless: true });
+  }
+  function bootstrap() {
+    console.log(
+      "Installing the pinned project dependencies and Chromium with npm run bootstrap…",
+    );
+    const r = spawnSync("npm", ["run", "bootstrap"], {
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    });
+    if (r.status !== 0)
+      throw Error(
+        "Bootstrap failed. Check npm run bootstrap in this checkout.",
+      );
+  }
+  if (issue) bootstrap();
+  const remaining = problem();
+  if (remaining)
+    throw Error(
+      "After npm run bootstrap: " +
+        remaining +
+        ". No timing cases started. Use a fresh checkout of " +
+        revision +
+        " if the installation is damaged.",
+    );
+  let browser;
+  try {
+    browser = await launch();
+  } catch (error) {
+    if (issue || !String(error).includes("Executable doesn't exist"))
+      throw error;
+    bootstrap();
+    browser = await launch();
+  }
+  try {
+    const cpu = os.cpus();
+    return {
+      head,
+      tree,
+      referenceCommit: revision,
+      scriptSha256: sha(readFileSync(new URL(import.meta.url))),
+      platform: os.platform(),
+      release: os.release(),
+      arch: os.arch(),
+      cpu: cpu[0]?.model,
+      logicalCpus: cpu.length,
+      availableCpus: os.availableParallelism(),
+      memoryBytes: os.totalmem(),
+      node: process.version,
+      packages: packageVersions(),
+      browser: browser.version(),
+      viewport,
+    };
+  } finally {
+    await browser.close();
+  }
+}
+
+// Only numeric timelines, synthetic fixture checks and ranks enter the upload.
+// Keep full original journals and any tool or browser errors on the local machine.
+function timeline(t) {
+  const first = t.driver?.[0]?.scheduledAt;
+  const at = (v) => (Number.isFinite(first) ? rel(v, first) : null);
+  const keys = t.keys?.alice ?? [];
+  const rows = (t.driver ?? []).map((d, i) => {
+    const k = keys[i] ?? {};
+    return [
+      at(d.issuedAt),
+      at(k.keydownAt),
+      at(k.publishedAt),
+      at(k.domAt),
+      at(k.frameAt),
+      at(k.storedAt),
+      !!k.superseded,
+      k.matched ?? null,
+    ];
+  });
+  const waits = rows.filter((r) => r[1] !== null).map((r) => r[1]);
+  const callbacks = (t.frameTimes ?? [])
+    .map(at)
+    .filter((v) => v !== null && v >= -50 && v <= (waits.at(-1) ?? 0) + 1000);
+  return {
+    warmup: t.warmup,
+    iteration: t.iteration,
+    status: t.status,
+    checks: t.checks,
+    baseBytes: t.baseBytes,
+    baseSha256: t.baseSha256,
+    openMs: t.open?.[0]?.ms,
+    aliceFirst: t.nativeActors
+      ? t.nativeActors[0] < t.nativeActors[1]
+      : undefined,
+    clockRtt: t.calibration?.rtt,
+    clockOffset: t.calibration?.offset,
+    pendingPeak: t.backlog?.maxPendingKeydowns,
+    drainMs: t.backlog?.drainAfterLastDeadlineMs,
+    issued: rows.filter((r) => r[0] !== null).length,
+    received: waits.length,
+    missingFrames: rows.filter((r) => r[1] !== null && r[4] === null).length,
+    peakWaitMs: max(
+      rows.flatMap((r, i) => (r[1] === null ? [] : [r[1] - i * t.cadence])),
+    ),
+    peakPublishMs: max(
+      rows
+        .filter((r) => r[2] !== null && r[1] !== null)
+        .map((r) => r[2] - r[1]),
+    ),
+    peakFrameMs: max(
+      rows
+        .filter((r) => r[4] !== null && r[1] !== null)
+        .map((r) => r[4] - r[1]),
+    ),
+    keys: rows,
+    callbacks,
+    receipts: (t.remote ?? []).map((r) => [
+      at(r.due),
+      at(r.receiptAt),
+      at(r.nativeReceivedAt),
+      at(r.admittedAt),
+      at(r.refreshAt),
+      at(r.domAt),
+      at(r.frameAt),
+      r.byteLength,
+    ]),
+    profile: t.profile,
+  };
+}
+
+async function measuredEditor(
+  spec,
+  prefix,
+  entry,
+  count = cycles,
+  repetitions = repeats,
+) {
+  const args = [
+    "scripts/step3-unit10-browser.mjs",
+    "--all-bytes",
+    "--sustain",
+    String(count),
+    "--cadence",
+    String(spec.cadence),
+    "--delivery",
+    spec.delivery,
+    "--repetitions",
+    String(repetitions),
+  ];
+  for (const [key, n] of Object.entries(spec.growth))
+    if (n) args.push("--" + key, String(n));
+  const r = spawnSync(process.execPath, args, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 30 * 60 * 1000,
+  });
+  writeFileSync(prefix + ".json", r.stdout ?? "");
+  if (r.stderr || r.error)
+    writeFileSync(prefix + ".log", (r.stderr ?? "") + "\n" + (r.error ?? ""));
+  // Keep local paths and browser logs out of the upload. Show the actionable
+  // line on the console, including for an incomplete (exit 3) journal.
+  if (r.status !== 0) {
+    const lines = (r.stderr ?? "").split(/\r?\n/);
+    const cause =
+      lines.find((line) =>
+        /Failed to resolve import|Cannot find (package|module)/.test(line),
+      ) ?? lines.find((line) => /[Ee]rror:/.test(line));
+    if (cause || r.error)
+      console.error("  " + (cause || r.error.message).slice(0, 350));
+  }
+  entry.exitCode = r.status;
+  entry.signal = r.signal;
+  entry.journalSha256 = sha(r.stdout ?? "");
+  const journal = JSON.parse(r.stdout);
+  entry.status = journal.status;
+  entry.bursts = journal.subcases.map(timeline);
+  if (r.status !== 0 || journal.status !== "pass") {
+    entry.status = journal.status === "fail" ? "fail" : "incomplete";
+    const note = journal.subcases.find((t) => t.detail)?.detail;
+    if (note)
+      console.error("  " + String(note).split(/\r?\n/)[0].slice(0, 300));
+    return;
+  }
+  const { continuousFeedback } = await load(
+    "scripts/step3-unit10-feedback.mjs",
+  );
+  const result = continuousFeedback(journal);
+  assert.deepEqual(journal.growth, spec.growth);
+  assert.equal(journal.method.incoming, spec.delivery);
+  assert.equal(result.bursts.length, repetitions);
+  for (const t of journal.subcases) {
+    assert.equal(t.nativeRecordBytes, "all");
+    assert.equal(t.cadence, spec.cadence);
+    assert.equal(t.sustain, t.warmup ? Math.min(3, count) : count);
+  }
+  entry.ranks = result.ranks;
+  for (const [i, burst] of result.bursts.entries())
+    entry.bursts[i + 1].feedback = burst.summary;
+  entry.checked = true;
+}
+
+// Exercise the actual CLI, Vite module graph, mounted editing, persistence
+// and cold reopen. Exclude this untimed probe from the measurement matrix.
+async function checkEditor(dir) {
+  const prefix = join(dir, "raw", "preflight");
+  const probe = {};
+  console.log("Checking Coedit in Chromium before timing…");
+  try {
+    await measuredEditor(
+      { cadence: 80, delivery: "local", growth: { history: 0, blocks: 0 } },
+      prefix,
+      probe,
+      1,
+      1,
+    );
+    if (!probe.checked || probe.bursts[1]?.received !== 9)
+      throw Error("The editor did not complete its nine-key input check.");
+  } catch (error) {
+    throw Error(
+      "Editor setup stopped before timing. " +
+        error.message +
+        "\nCheck the preflight files in " +
+        join(dir, "raw") +
+        ". If needed, run npm run bootstrap and retry. No setup timings are eligible.",
+    );
+  }
+  console.log("Editor ready • 9 inputs checked • cold reopen verified");
+}
+// Browser-native comparison. The imported tape and CDP driver are identical to the editor's.
+function plainStart(tape) {
+  const target = document.querySelector("textarea");
+  target.focus();
+  target.setSelectionRange(2, 2);
+  const keys = [],
+    frameTimes = [];
+  let mismatches = 0;
+  function matches(i) {
+    const k = tape[i];
+    if (!k) return false;
+    const [anchor, head] = k.selection;
+    return (
+      target.value === k.prefix + " green" &&
+      target.selectionStart === Math.min(anchor, head) &&
+      target.selectionEnd === Math.max(anchor, head) &&
+      (anchor === head || target.selectionDirection === "backward")
+    );
+  }
+  function checkPrevious() {
+    if (!keys.length) return;
+    const k = keys.at(-1);
+    k.matched = matches(keys.length - 1);
+    if (!k.matched) mismatches++;
+  }
+  target.addEventListener("keydown", (e) => {
+    const keydownAt = performance.now();
+    checkPrevious();
+    if (keys.length && keys.at(-1).frameAt === undefined)
+      keys.at(-1).superseded = true;
+    const plan = tape[keys.length];
+    if (!e.isTrusted || e.key !== plan?.key || e.shiftKey !== plan?.shift)
+      mismatches++;
+    keys.push({ key: e.key, keydownAt });
+  });
+  let stop = false;
+  function frame() {
+    if (stop) return;
+    const at = performance.now();
+    frameTimes.push(at);
+    if (
+      keys.length &&
+      keys.at(-1).frameAt === undefined &&
+      matches(keys.length - 1)
+    )
+      keys.at(-1).frameAt = at;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.readControl = () => {
+    stop = true;
+    checkPrevious();
+    return {
+      keys: { alice: keys },
+      frameTimes,
+      checks: {
+        sequence: keys.length === tape.length,
+        selectionAndText: mismatches === 0,
+      },
+    };
+  };
+}
+
+// A separate pair of runs records only the renderer's main-thread tasks and
+// dispatch intervals. Avoid attributing an entire task to a single publication.
+async function beginProfile(cdp, page) {
+  const events = [];
+  cdp.on("Tracing.dataCollected", ({ value }) => {
+    for (const e of value) {
+      if (
+        e.name === "unit10-start" ||
+        e.name === "unit10-end" ||
+        (e.ph === "X" &&
+          (e.name === "EventDispatch" || e.name.endsWith("::RunTask")))
+      )
+        events.push(e);
+    }
+  });
+  const done = new Promise((res) => cdp.once("Tracing.tracingComplete", res));
+  await cdp.send("Tracing.start", {
+    categories: "-*,toplevel,blink.user_timing,devtools.timeline",
+    transferMode: "ReportEvents",
+  });
+  const start = await page.evaluate(
+    () => performance.mark("unit10-start").startTime,
+  );
+  return async (origin) => {
+    const end = await page.evaluate(
+      () => performance.mark("unit10-end").startTime,
+    );
+    await cdp.send("Tracing.end");
+    let timer;
+    const completion = await Promise.race([
+      done,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), 15000);
+      }),
+    ]);
+    clearTimeout(timer);
+    const a = events.find((e) => e.name === "unit10-start");
+    const b = events.find((e) => e.name === "unit10-end");
+    if (
+      !a ||
+      !b ||
+      !completion ||
+      a.pid !== b.pid ||
+      a.tid !== b.tid ||
+      completion.dataLossOccurred
+    )
+      return { available: false };
+    const tasks = [],
+      dispatch = [];
+    for (const e of events) {
+      if (
+        e.pid !== a.pid ||
+        e.tid !== a.tid ||
+        e.ts < a.ts ||
+        e.ts > b.ts ||
+        !Number.isFinite(e.dur)
+      )
+        continue;
+      const row = [
+        start - origin + (e.ts - a.ts) / 1000,
+        e.dur / 1000,
+        Number.isFinite(e.tdur) ? e.tdur / 1000 : null,
+      ];
+      if (e.name.endsWith("::RunTask") && e.dur >= 1000) tasks.push(row);
+      const type = e.args?.data?.type;
+      if (
+        e.name === "EventDispatch" &&
+        ["keydown", "keypress", "beforeinput", "input", "keyup"].includes(type)
+      )
+        dispatch.push([...row, type]);
+    }
+    const drift = (b.ts - a.ts) / 1000 - (end - start);
+    return {
+      available: !!(tasks.length || dispatch.length),
+      threadCpuAvailable: tasks.some((t) => t[2] > 0),
+      alignmentErrorMs: drift,
+      tasks,
+      dispatch,
+    };
+  };
+}
+
+async function editorServer() {
+  const { createServer } = await load("node_modules/vite/dist/node/index.js");
+  const app = "qualification/step3/comparison/unit10Browser.html";
+  const server = await createServer({
+    root,
+    configFile: false,
+    logLevel: "error",
+    resolve: {
+      alias: [
+        {
+          find: /^@automerge\/automerge$/,
+          replacement: resolve(
+            "node_modules/@automerge/automerge/dist/mjs/entrypoints/fullfat_base64.js",
+          ),
+        },
+      ],
+    },
+    optimizeDeps: { entries: [app] },
+    server: { host: "127.0.0.1", port: 0, hmr: false },
+  });
+  await server.listen();
+  return {
+    server,
+    url: "http://127.0.0.1:" + server.httpServer.address().port + "/" + app,
+  };
+}
+
+async function controlOrProfile(spec, prefix, entry) {
+  const { drive } = await load("scripts/step3-unit10-browser-driver.mjs");
+  const { inputQueue, invokeFixture } = await load(
+    "scripts/step3-unit10-browser-grading.mjs",
+  );
+  const { sustainedTape } = await load(
+    "qualification/step3/comparison/unit10Tape.mjs",
+  );
+  const editor = spec.kind === "editor";
+  const trials = [];
+  let browser, app;
+  try {
+    if (editor) app = await editorServer();
+    browser = await req("playwright").chromium.launch();
+    for (let i = 0; i <= repeats; i++) {
+      const count = i === 0 ? Math.min(3, cycles) : cycles;
+      const t = {
+        iteration: i,
+        warmup: i === 0,
+        cadence: spec.cadence,
+        status: "incomplete",
+        errors: [],
+      };
+      trials.push(t);
+      const page = await browser.newPage({ viewport });
+      const pageErrors = [];
+      page.on("pageerror", (e) => pageErrors.push(String(e)));
+      const cdp = await page.context().newCDPSession(page);
+      let keys;
+      if (editor) {
+        await page.goto(app.url);
+        await page.waitForFunction(() => window.unit10 !== undefined);
+        const remote = await invokeFixture(page, "start", {
+          mode: "pace",
+          sustain: count,
+          cadence: spec.cadence,
+          growth: spec.growth,
+          local: true,
+          delayed: false,
+          nativeRecordBytes: "all",
+        });
+        assert.equal(remote.length, 0);
+        keys = await invokeFixture(page, "prepare");
+      } else {
+        keys = sustainedTape(count);
+        await page.setContent(
+          '<textarea spellcheck="false">blue green</textarea>',
+        );
+        await page.evaluate(plainStart, keys);
+      }
+      assert.equal(keys.length, count * 9);
+      const profile = spec.trace ? await beginProfile(cdp, page) : null;
+      await drive(page, cdp, keys, spec.cadence, t);
+      await page.evaluate(
+        () =>
+          new Promise((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
+      );
+      if (profile) t.profile = await profile(t.driver[0].scheduledAt);
+      const record = editor
+        ? await invokeFixture(page, "finish")
+        : await page.evaluate(() => window.readControl());
+      Object.assign(t, record);
+      t.errors.push(...pageErrors);
+      if (
+        t.errors.length ||
+        record.status === "fail" ||
+        !Object.values(record.checks).every(Boolean)
+      )
+        t.status = "fail";
+      else if (!t.incomplete && (!editor || record.status === "pass"))
+        t.status = "pass";
+      t.backlog = inputQueue(t.keys.alice, t.driver);
+      await page.close();
+    }
+    entry.status = trials.some((t) => t.status === "fail")
+      ? "fail"
+      : trials.every((t) => t.status === "pass")
+        ? "pass"
+        : "incomplete";
+    entry.checked = entry.status === "pass";
+  } finally {
+    const raw = JSON.stringify(trials);
+    writeFileSync(prefix + ".json", raw);
+    entry.journalSha256 = sha(raw);
+    entry.bursts = trials.map(timeline);
+    try {
+      await browser?.close();
+    } finally {
+      await app?.server.close();
+    }
+  }
+}
+
+function systemTimes() {
+  let idle = 0,
+    total = 0;
+  for (const { times } of os.cpus()) {
+    idle += times.idle;
+    total += Object.values(times).reduce((a, b) => a + b, 0);
+  }
+  return { idle, total };
+}
+
+async function main() {
+  console.log(
+    "Coedit unit 10 v2 • " +
+      (smoke ? "setup check only" : "serial typing benchmark"),
+  );
+  const environment = await prerequisites();
+  const parent = resolve("step3-evidence");
+  mkdirSync(parent, { recursive: true });
+  const dir = mkdtempSync(join(parent, smoke ? "unit10-smoke-" : "unit10-"));
+  mkdirSync(join(dir, "raw"));
+  await checkEditor(dir);
+  const file = join(dir, "unit10-results.json");
+  const report = {
+    format: "coedit-unit10-desktop-v1",
+    runnerVersion: 2,
+    editorPreflight: "pass",
+    smoke,
+    environment,
+    started: new Date().toISOString(),
+    status: "incomplete",
+    cycles,
+    repeats,
+    warmupCycles: Math.min(3, cycles),
+    method: {
+      unit: "ms",
+      zero: "first scheduled key in each burst",
+      schedule: "key i is due at i * cadence, zero based",
+      tape: [
+        "x",
+        "y",
+        "Backspace",
+        "Delete",
+        "Shift+Left",
+        "z",
+        "Backspace",
+        "e",
+        "Left",
+      ],
+      layout: "all-bytes",
+      delayedMs: { persistence: 120, receipt: 220 },
+      columns,
+      callback:
+        "First matching requestAnimationFrame, before paint. A missing sample stays null.",
+      trace:
+        "Separate 80 ms diagnostic only. Renderer main thread RunTask >=1 ms and keyboard/input dispatch. Nested events overlap. CPU time may be unavailable.",
+      load: "Mean utilization across logical CPUs during each entire case, including setup and replay. Not process CPU.",
+      status:
+        "Pass records completed semantic checks only. Responsiveness requires assessment of timings and queues.",
+    },
+    plan,
+    results: [],
+  };
+  function save() {
+    const temp = file + ".tmp";
+    writeFileSync(
+      temp,
+      JSON.stringify(report, (_, x) =>
+        typeof x === "number" && !Number.isInteger(x)
+          ? Number(x.toFixed(4))
+          : x,
+      ) + "\n",
+    );
+    renameSync(temp, file);
+  }
+  save();
+  console.log("Keep this machine awake and idle. Chromium runs headlessly.");
+  console.log("The upload file is updated after each case:\n" + file);
+  let errors = 0;
+  for (const [i, spec] of plan.entries()) {
+    const prefix = join(dir, "raw", spec.id);
+    console.log("[" + (i + 1) + "/" + plan.length + "] " + spec.id);
+    const entry = {
+      id: spec.id,
+      status: "incomplete",
+      freeBytesAtStart: os.freemem(),
+    };
+    const before = systemTimes(),
+      start = performance.now();
+    try {
+      if (spec.kind === "editor" && !spec.trace)
+        await measuredEditor(spec, prefix, entry);
+      else await controlOrProfile(spec, prefix, entry);
+    } catch (error) {
+      entry.status = "error";
+      entry.checked = false;
+      errors++;
+      writeFileSync(prefix + ".error.txt", String(error.stack ?? error));
+      console.error("  Execution error. See " + prefix + ".error.txt");
+    }
+    const after = systemTimes();
+    entry.wallMs = performance.now() - start;
+    entry.systemBusyFraction =
+      after.total > before.total
+        ? 1 - (after.idle - before.idle) / (after.total - before.total)
+        : null;
+    report.results.push(entry);
+    save();
+    const measured = entry.bursts?.filter((t) => !t.warmup) ?? [];
+    const sampleCount = measured.reduce((n, t) => n + t.received, 0);
+    const missing = measured.reduce((n, t) => n + t.missingFrames, 0);
+    console.log(
+      "  " +
+        entry.status +
+        " • " +
+        sampleCount +
+        " measured inputs • " +
+        missing +
+        " without a distinct frame",
+    );
+    if (spec.trace && measured.some((t) => !t.profile?.threadCpuAvailable))
+      console.warn(
+        "  Some renderer CPU times are unavailable on this platform.",
+      );
+    if (spec.kind === "editor" && !entry.checked && sampleCount === 0) {
+      console.error(
+        "Stopping because the editor returned zero measured inputs. Partial results saved. See " +
+          prefix +
+          ".json and any accompanying logs.",
+      );
+      break;
+    }
+    if (errors >= 3) {
+      console.error(
+        "Stopping after three execution errors. Keeping the partial report.",
+      );
+      break;
+    }
+  }
+  const complete =
+    report.results.length === plan.length &&
+    report.results.every((r) => r.checked && r.status === "pass");
+  report.finished = new Date().toISOString();
+  try {
+    report.sourceUnchanged = sourceCheck() === environment.head;
+  } catch {
+    report.sourceUnchanged = false;
+  }
+  report.status =
+    complete && report.sourceUnchanged ? "complete" : "incomplete";
+  save();
+  console.log(
+    "\n" +
+      report.status.toUpperCase() +
+      " • " +
+      (smoke
+        ? "Smoke only. Run again without --smoke."
+        : "Upload this one file, even if incomplete:") +
+      "\n" +
+      file,
+  );
+  if (report.status !== "complete") process.exitCode = 1;
+}
+main().catch((e) => {
+  console.error(e.message);
+  process.exitCode = 1;
+});
