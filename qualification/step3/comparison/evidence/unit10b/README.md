@@ -1,5 +1,10 @@
 # Unit 10b — Yjs command bytes
 
+**The retained-client sweep persisted without interrupting the paired 450-key trials.**
+Yjs and Automerge both passed that workload on GitHub Actions. Both missed frames on the separate
+shared development host. Preserve those outcomes by host. The earlier cost finding alone does not
+exclude Yjs. Eligibility on the intended devices and the remaining common requirements are open.
+
 ## What changed
 
 The [native text adapter](../../ORDINARY_EDIT_RESULT.md) and the
@@ -156,6 +161,45 @@ summary and primitive JSON have SHA-256 digests
 96f91b84567d6e0a93f063dd0c7397c55cde15bb85af5331e21b8e84bd4bda5b
 0c123f6aa5561a90c49b0a1e8a9174655759756ff776a2f5c0ce8c73015a69d2
 ```
+
+## Retained writers on GitHub Actions
+
+**Both byte layouts passed the synchronized typing workload on this runner.**
+The raw journals include eight warm-ups and [16 measured bursts](retained.csv).
+At fixed history of 128 preceding edits, vary the retained native writer count between 1 and 128.
+At each of 60 and 80 ms per key, warm each editor for 27 inputs and run two 450-input bursts.
+Reverse both the order of the carriers and the relative writer IDs between repetitions.
+Every first input and every following input had a distinct matching callback before the next
+deadline. Both paths kept up with all peer edits and passed the semantic and recovery checks.
+
+Each row pools 1,800 local inputs, 1,400 editing commands and 200 peer insertions from four bursts.
+Values are descriptive nearest-rank p99 times in milliseconds. Local feedback starts at keydown,
+scheduled feedback includes waiting for dispatch, publication starts at keydown for editing commands
+and peer feedback starts at receipt. Feedback ends at a matching pre-paint callback.
+Correlated samples from two repetitions per cell do not establish a general tail guarantee.
+
+| Carrier   | Clients | Local feedback | Scheduled feedback | Publication | Peer feedback |
+| --------- | ------: | -------------: | -----------------: | ----------: | ------------: |
+| Yjs       |       1 |           16.3 |               17.7 |         2.3 |          19.4 |
+| Yjs       |     128 |           16.6 |               18.2 |         2.7 |          17.3 |
+| Automerge |       1 |           16.6 |               18.3 |         2.8 |          18.9 |
+| Automerge |     128 |           16.5 |               18.2 |         2.7 |          17.8 |
+
+Peak pending issue, dispatch and publication at scheduled arrivals was one including the newly due
+action. Maximum drain was 18.2 ms or less for both. The longest gap between callbacks was 58.9 ms
+for Yjs and 24.8 ms for Automerge. Even with the longer gap, no Yjs input waited more than 30.9 ms
+from its deadline to its matching callback. No growing backlog was observed.
+
+[Run 52825484837](https://github.com/benoit-gl/coedit/actions/runs/52825484837)
+used [6aa2150](https://github.com/benoit-gl/coedit/commit/6aa21500f8464393593bd8f95f76e683e76cc9e3)
+on base `32ac391`. The clean test merge was `620e6ea3d2da894f2f9e3a49eb4394265113c893`.
+The [raw artifact](https://github.com/benoit-gl/coedit/actions/runs/52825484837/artifacts/18271463930)
+has SHA-256 `ff35f143595012f65e66ffefbcd991629ac9e0f860aae5e846682d29f7f05fa8`.
+All 141 source digests matched the implementation. We verified each burst digest and recomputed the
+ranks from the driver and browser journals. The hosted x64 Linux 7.0.0-1024-azure runner reported
+AMD EPYC 9V74, four logical CPUs, 16,759,398,400 bytes of RAM and Node 24.24.0. Browser, viewport
+and package versions matched the local experiment. This run addresses synchronized editing at fixed
+history. It does not resolve responsiveness with long History or delayed storage on that machine.
 
 ## Reproduction and provenance
 

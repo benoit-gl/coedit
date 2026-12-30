@@ -9,17 +9,23 @@ implementation, paired samples, resources, environment and reproduction method. 
 
 **No representation is ready for a Gate B selection on this record.** The following prerequisites need
 attention before the decision change. The adapters have no verified live winner under either
-candidate ranking. The only path with sustained feedback evidence cannot yet copy opaque
+candidate ranking. The path with a passing Windows typing result cannot yet copy opaque
 content with derivation or handle all required private text paste shapes. The common suite also
 lacks matching coverage of both allowlisted Media Types and full Origin record identity.
 
-- **Yjs v13 and the original integrated Automerge adapter** pass the tested copy and convergence cases.
+- **The original integrated Yjs v13 and Automerge adapters** pass the tested copy and convergence cases.
   Sustained local feedback with delivery is **inconclusive** for these representations. Do not qualify
   either from isolated command times or from a burst run on another representation.
 - **Automerge with all command payloads in native byte values** passes the exercised desktop typing
-  and ordinary peer workloads. It is the only path with that positive evidence. The earlier shared-host
-  interruption is a **fail** on that host. Opening and replay can take seconds. Same-document opaque copy with derivation
+  and ordinary peer workloads. The earlier shared-host interruption is a **fail** on that host.
+  Opening and replay can take seconds. Same-document opaque copy with derivation
   and private paste over a selection or with multiple Origins are **unsupported**. These gaps prevent selection.
+- **Yjs with immutable command bytes** is a separate ordinary-edit investigation.
+  [Unit 10b](evidence/unit10b/README.md) found that the native client sweep persists. Both byte layouts
+  **passed** the synchronized 450-key trials with one and 128 retained writers on GitHub Actions.
+  Both **failed** uninterrupted feedback on the shared development host. The Yjs prototype preserves the
+  exercised edits, concurrent delivery and recovery. Its text-only scope leaves common requirements
+  unsupported. No Windows typing result exists for this layout.
 - **Fugue** remains an allocator candidate on the tested cases. **Local dense and fractional
   indexing fail** concurrent parentage even after order-preserving normalization. See the
   [narrowed interval](#concurrent-runs-after-gap-narrowing). Loro is a reference only.
@@ -34,7 +40,9 @@ lacks matching coverage of both allowlisted Media Types and full Origin record i
 These dispositions follow [verification §§4 and 6](../../../docs/MVP_VERIFICATION_PLAN.md).
 **Pass** applies to the cited fixtures, **fail** records a counterexample, **unsupported** indicates
 a missing operation and **inconclusive** means the evidence cannot establish the claim.
-The comparison distinguishes three implementations.
+The original common comparison distinguishes three implementations. The following matrix applies
+only to Y, A and C. The subsequent [unit 10b comparison](evidence/unit10b/README.md) reports its
+additional representation separately.
 
 - Y and A denote the [integrated](../integrated/README.md) Yjs and Automerge adapters.
   Both also have focused payload and structure adapters.
@@ -141,6 +149,26 @@ and the paired merge and restore probes exercise exact replay, recovery and conv
 and branch fan-in costs can interfere if run synchronously. [Full-state merge](UNIT11_MEASUREMENTS.md#automerge-command-bytes)
 **fails** as a routine one-edit delivery mechanism. Responsiveness during arbitrary bulk
 transfers is **inconclusive**. Do not reclassify recurring per-key delivery or following-edit work as bulk.
+
+### Unit 10b and carrier eligibility
+
+The [paired mounted measurements](evidence/unit10b/README.md) compare the same attributed ordinary
+text workload on C and the new Yjs byte path. Both reuse Coedit's command preparation and text
+index. Yjs adds a local causal index and a private journal for atomic recovery. Automerge has
+native change history and sync, with its own join and validation machinery. This comparison
+does not establish a reduction in custom machinery sufficient to choose Automerge under §6.7.
+
+At a fixed 128 prior edits, both layouts gave each of 3,600 local actions a distinct matching
+callback per carrier on [the hosted runner](evidence/unit10b/README.md#retained-writers-on-github-actions).
+Increasing the retained writer count from 1 to 128 did not interrupt typing there. The separate
+[short bursts](evidence/unit10b/README.md#shared-linux-host) showed interruptions even without
+ongoing peer delivery. Keep the results separate and reassess on the intended hardware.
+
+On the local shared host, the 1,020-edit Yjs fixture opened faster and produced a larger native save.
+Neither result decides typing eligibility. In particular, use of Yjs command bytes did not remove
+the retained-client sweep. Avoid extrapolating either the primitive cost or the Windows result on C
+to another representation. Independent eligibility would require the applicable common suites,
+including the unresolved replacement, clipboard, Origin and structure checks, on that exact path.
 
 ## Decisions reserved for Gate B
 
