@@ -1,7 +1,20 @@
 {
-  "id": "step3-comparative-2026-10-29",
+  "id": "step3-unit11-v1",
   "maturity": "experimental",
   "selection": "none",
+  "campaign": {
+    "runner": "npm run step3:qualification",
+    "execution": "Serial stages in one job. Same checkout, CPU and dependency installation. Common Node and Chromium suites first. Independent processes per stage. Use runner.json for actual order, checkout, completion and logs alongside each output.",
+    "scope": "Integrated Yjs v13 and Automerge with local dense positions, plus three allocator candidates. Additional Automerge command-byte lifecycle is a separate representation. Never pool with integrated results. Loro is a native reference only.",
+    "browserReference": "browser-reference-profile.json via the common Chromium suite; one warmup then three paired samples, alternating candidates",
+    "admission": "ADMISSION_BOUNDARY_PROFILE.md, 1024/16384/65536, 1/8 fragments and operations, paired, 1 warmup then 3 samples",
+    "structureAllocatorRange": "STRUCTURE_ALLOCATOR_RANGE_PROFILE.md, full shapes, 1 warmup then 3 samples, alternating carrier and rotating allocator order",
+    "mixedHistory": "HISTORY_REPLACEMENT_LIFECYCLE.md, 12/40/100 mixed effects, 3 fresh samples without warmup, alternating candidates",
+    "fanIn": "REPLACEMENT_FANIN.md, 2/4/8/16/32 concurrent mixed replacements, Yjs then Automerge, 3 samples without warmup",
+    "lifecycle": "Yjs then Automerge in separate processes, a single growing four-unit insert/delete history each, retain every 10, reload and materialize all at 20/100/200, no warmup",
+    "commandBytes": "IMMUTABLE_RUN_PROFILE.md, paragraph routing 3 with all commands in bytes, full replay without checkpoint, ten default shapes through 100000 units and 500 history, 3 warmup then 5 samples per mode, one lifecycle per shape",
+    "limits": "Experimental Step 3 characterization under MVP verification sections 4 and 6. No products or limits selected. Cold and sequential probes characterize growth only. Desktop paced input is separate Unit 10 evidence."
+  },
   "method": {
     "clock": "performance.now",
     "warmupRuns": 1,

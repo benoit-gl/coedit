@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 import { URL } from "node:url";
-import { spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
+import { additionalStages, checkOutput, runStage } from "./step3-campaign.mjs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { arch, cpus, platform, release, totalmem } from "node:os";
 import {
@@ -20,13 +21,27 @@ const scope = ordinaryOnly ? "ordinary-edit" : "full-step3";
 const fullStages = [
   { name: "headless-common-suites", args: ["run", "test"] },
   { name: "chromium-editor-suites", args: ["run", "test:browser"] },
-  { name: "paired-carriers-and-allocators", args: ["run", "step3:measure"] },
+  {
+    name: "paired-carriers-and-allocators",
+    output: "measurements.json",
+    args: ["run", "step3:measure"],
+  },
   {
     name: "snapshot-versus-targeted",
+    output: "snapshot-comparison.json",
     args: ["run", "step3:snapshot-comparison"],
   },
-  { name: "ordinary-edit-comparison", args: ["run", "step3:ordinary-edit"] },
-  { name: "nonselectable-loro-reference", args: ["run", "step3:loro"] },
+  {
+    name: "ordinary-edit-comparison",
+    output: "ordinary-edit.json",
+    args: ["run", "step3:ordinary-edit"],
+  },
+  ...additionalStages,
+  {
+    name: "nonselectable-loro-reference",
+    output: "loro-reference.json",
+    args: ["run", "step3:loro"],
+  },
 ];
 const stages = ordinaryOnly
   ? fullStages.filter((stage) =>
@@ -43,21 +58,57 @@ if ((await readdir("step3-evidence")).length !== 0)
     "step3-evidence is not empty. Preserve or move its prior results before starting a new run.",
   );
 const results = [];
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+const revision = git("rev-parse", "HEAD");
+const workingTree = git("status", "--porcelain");
+const env = {
+  ...process.env,
+  GITHUB_SHA: revision,
+  STEP3_REVISION: revision,
+  STEP3_DIRTY: String(workingTree !== ""),
+  STEP3_STRUCTURAL_SMOKE: "0",
+  STEP3_ALLOCATOR_SMOKE: "0",
+  STEP3_ADMISSION_SMOKE: "0",
+};
+const profile = JSON.parse(
+  await readFile("qualification/step3/comparison/profile.json", "utf8"),
+);
+async function checkpoint(status) {
+  await writeFile(
+    "step3-evidence/runner.json",
+    JSON.stringify(
+      {
+        scope,
+        status,
+        revision,
+        workingTree,
+        profile: profile.id,
+        runId: process.env.GITHUB_RUN_ID ?? null,
+        expected: stages.map((s) => s.name),
+        stages: results,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+}
+await checkpoint("running");
 for (const stage of stages) {
   const started = new Date().toISOString();
   const captureBrowser = stage.name === "chromium-editor-suites";
   const captureNode = stage.name === "headless-common-suites";
-  const execution = spawnSync(npm, stage.args, {
-    stdio: captureBrowser || captureNode ? "pipe" : "inherit",
-    encoding: "utf8",
-    maxBuffer: 32 * 1024 * 1024,
-    shell: process.platform === "win32",
-  });
+  console.log("Running " + stage.name);
+  const execution = runStage(stage, "step3-evidence", env);
   let stageError = execution.error?.message ?? null;
-  if (captureBrowser || captureNode) {
-    process.stdout.write(execution.stdout ?? "");
-    process.stderr.write(execution.stderr ?? "");
+  if (!stage.stdout || execution.status !== 0)
+    process.stdout.write(execution.stdout);
+  process.stderr.write(execution.stderr);
+  if (!stageError && execution.status === 0) {
+    try {
+      checkOutput(stage, "step3-evidence");
+    } catch (error) {
+      stageError = error.message;
+    }
   }
   if (captureNode && !stageError && execution.status === 0) {
     try {
@@ -66,7 +117,7 @@ for (const stage of stages) {
         "step3-evidence/node-editor-traversal.json",
         JSON.stringify(
           {
-            revision: process.env.GITHUB_SHA ?? null,
+            revision,
             environment: {
               platform: platform(),
               release: release(),
@@ -117,7 +168,7 @@ for (const stage of stages) {
           JSON.stringify(
             {
               status: "complete",
-              revision: process.env.GITHUB_SHA ?? null,
+              revision,
               environment: ordinaryEnvironment,
               profile: referenceProfile,
               ...reference,
@@ -136,7 +187,7 @@ for (const stage of stages) {
           "step3-evidence/editor-feedback.json",
           JSON.stringify(
             {
-              revision: process.env.GITHUB_SHA ?? null,
+              revision,
               environment: {
                 platform: platform(),
                 release: release(),
@@ -172,7 +223,7 @@ for (const stage of stages) {
           "step3-evidence/editor-workloads.json",
           JSON.stringify(
             {
-              revision: process.env.GITHUB_SHA ?? null,
+              revision,
               environment: {
                 platform: platform(),
                 release: release(),
@@ -193,7 +244,7 @@ for (const stage of stages) {
           "step3-evidence/editor-traversal.json",
           JSON.stringify(
             {
-              revision: process.env.GITHUB_SHA ?? null,
+              revision,
               environment: {
                 platform: platform(),
                 release: release(),
@@ -229,7 +280,7 @@ for (const stage of stages) {
           "step3-evidence/ordinary-browser.json",
           JSON.stringify(
             {
-              revision: process.env.GITHUB_SHA ?? null,
+              revision,
               environment: ordinaryEnvironment,
               ...ordinary,
             },
@@ -256,7 +307,7 @@ for (const stage of stages) {
           "step3-evidence/downstream-isolation.json",
           JSON.stringify(
             {
-              revision: process.env.GITHUB_SHA ?? null,
+              revision,
               environment: {
                 platform: platform(),
                 release: release(),
@@ -282,21 +333,16 @@ for (const stage of stages) {
     started,
     finished: new Date().toISOString(),
     exitCode: execution.status,
+    signal: execution.signal,
     error: stageError,
   });
-  await writeFile(
-    "step3-evidence/runner.json",
-    JSON.stringify(
-      { scope, revision: process.env.GITHUB_SHA ?? null, stages: results },
-      null,
-      2,
-    ) + "\n",
-  );
   if (stageError || execution.status !== 0) {
+    await checkpoint("failed");
     throw new Error(
       `Step 3 qualification stage ${stage.name} failed: ${stageError ?? execution.status}`,
     );
   }
+  await checkpoint(results.length === stages.length ? "complete" : "running");
 }
 
 // Capture the exact pinned executable used by the Chromium suite, rather than
