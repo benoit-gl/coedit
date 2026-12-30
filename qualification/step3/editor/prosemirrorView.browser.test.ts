@@ -3,6 +3,7 @@ import { userEvent } from "@vitest/browser/context";
 import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 
+import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   type DocumentId,
@@ -47,6 +48,7 @@ const immutableFactory = createAutomergeImmutableRunCarrierFactory(
 const carrierFactories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[] =
   [
     immutableFactory,
+    commandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -302,7 +304,7 @@ function mountCarrierEditor(
           return containsAttributedFragment(
             payload,
             spans,
-            factory === immutableFactory,
+            factory === immutableFactory || factory === commandByteFactory,
           );
         } catch {
           return false;
@@ -326,7 +328,9 @@ describe("direct ProseMirror browser qualification", () => {
     const layoutName =
       factory === immutableFactory
         ? "automerge immutable-runs"
-        : factory.candidate;
+        : factory === commandByteFactory
+          ? "automerge command-bytes"
+          : factory.candidate;
     it(`rejects stale text and Origin before ${layoutName} editor publication`, () => {
       for (const text of ["changed", "alpha"]) {
         const fixture = mountCarrierEditor(factory);
@@ -841,7 +845,7 @@ describe("direct ProseMirror browser qualification", () => {
           origin: original,
         },
       ]);
-      if (factory === immutableFactory)
+      if (factory === immutableFactory || factory === commandByteFactory)
         expect(fixture.published[0]?.context?.source).toBeUndefined();
       expect(readEditorText(fixture.carrier, contentId).text).toBe("aalpha");
       fixture.editor.undo();

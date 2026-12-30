@@ -2,6 +2,7 @@ import * as Automerge from "@automerge/automerge";
 import * as Y from "yjs";
 import { describe, expect, it, vi } from "vitest";
 
+import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -33,7 +34,11 @@ const imported = { id: "import-a", kind: "imported" as const };
 
 const factories: readonly (IntegratedDocumentCarrierFactory<LocalDensePosition> & {
   readonly ordinaryEditVariant:
-    "snapshot" | "targeted" | "incremental" | "immutable-runs";
+    | "snapshot"
+    | "targeted"
+    | "incremental"
+    | "immutable-runs"
+    | "command-bytes";
 })[] = [
   ...(["snapshot", "targeted", "incremental"] as const).flatMap(
     (ordinaryEditVariant) =>
@@ -68,6 +73,7 @@ const factories: readonly (IntegratedDocumentCarrierFactory<LocalDensePosition> 
     ),
     ordinaryEditVariant: "immutable-runs",
   },
+  { ...commandByteFactory, ordinaryEditVariant: "command-bytes" },
 ];
 
 for (const factory of factories) {
@@ -76,8 +82,11 @@ for (const factory of factories) {
   describe(
     `${factory.candidate} ${factory.ordinaryEditVariant} integrated foundation`,
     {
-      timeout:
-        factory.ordinaryEditVariant === "immutable-runs" ? 120_000 : 5_000,
+      timeout: ["immutable-runs", "command-bytes"].includes(
+        factory.ordinaryEditVariant,
+      )
+        ? 120_000
+        : 5_000,
     },
     () => {
       it("publishes structure, text, and opaque payloads in one atomic change", () => {

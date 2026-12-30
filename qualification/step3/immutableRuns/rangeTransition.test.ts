@@ -1,7 +1,9 @@
-import { decodeChangeMessageV1 } from "./changeMessageRecords.js";
 import * as A from "@automerge/automerge";
 import { describe, expect, it } from "vitest";
 
+import { commandByteOptions } from "./commandByteFixture.js";
+import { AutomergeImmutableRunDocument } from "./nativeDocument.js";
+import { decodeStoredPacksV1 } from "./changeMessageRecords.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -47,13 +49,9 @@ const codec = {
 };
 const compare = (a: string, b: string): -1 | 0 | 1 =>
   a < b ? -1 : a > b ? 1 : 0;
-const factory = createAutomergeImmutableRunCarrierFactory(
-  codec,
-  { compare, comparePrimary: compare },
-  { purePositionDecoder: true },
-);
-
-function seed(): IntegratedDocumentCarrier<string> {
+function seed(
+  factory: ReturnType<typeof createAutomergeImmutableRunCarrierFactory<string>>,
+): IntegratedDocumentCarrier<string> {
   const carrier = factory.create(root);
   carrier.applyChange({
     context: { actorId: "actor", effectId: "seed" },
@@ -119,8 +117,10 @@ function persistedEdge(
   to: string,
 ): ProbeTransition {
   const entries = new Map<string, CanonicalRecordEntry>();
-  for (const change of A.getAllChanges(A.load(carrier.encode())))
-    for (const pack of decodeChangeMessageV1(A.decodeChange(change).message))
+  const bytes = carrier.encode();
+  const layout = AutomergeImmutableRunDocument.load(bytes).layout;
+  for (const change of A.getAllChanges(A.load(bytes)))
+    for (const pack of decodeStoredPacksV1(A.decodeChange(change), layout))
       for (const entry of pack.entries) entries.set(entry.key, entry);
   const records = [...entries.values()];
   const model = ImmutableRunProtocolV1.validate(records);
@@ -173,12 +173,20 @@ function persistedEdge(
   };
 }
 
-describe(
-  "immutable-run persisted Range feasibility",
+describe.each([
+  { label: "immutable-run", options: { purePositionDecoder: true } },
+  { label: "command-bytes", options: commandByteOptions },
+])(
+  "$label persisted Range feasibility",
   { timeout: 120_000 },
-  () => {
+  ({ options }) => {
+    const factory = createAutomergeImmutableRunCarrierFactory(
+      codec,
+      { compare, comparePrimary: compare },
+      options,
+    );
     it("resolves a retained span through reopened split and merge facts in lineage order", () => {
-      let carrier = seed();
+      let carrier = seed(factory);
       const before = carrier.captureHistoricalState();
       const range = createProbeRange(carrier, before, "span", [
         { blockId: leftBlock, inlineContentId: left, start: 1, end: 5 },
@@ -292,7 +300,7 @@ describe(
     });
 
     it("retains copy derivation without following it after source deletion", () => {
-      let carrier = seed();
+      let carrier = seed(factory);
       const before = carrier.captureHistoricalState();
       const range = createProbeRange(carrier, before, "span", [
         { blockId: leftBlock, inlineContentId: left, start: 1, end: 5 },
