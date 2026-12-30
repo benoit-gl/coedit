@@ -223,7 +223,10 @@ function planEdit(
 export function prepareLiveProjection(
   state: ImmutableRunWarmStateV1,
   known: ReadonlyMap<string, CanonicalRecordEntry>,
-  packet: Extract<NativeReceipt, { kind: "project" }>,
+  packet: Pick<
+    Extract<NativeReceipt, { kind: "project" }>,
+    "commands" | "joins"
+  >,
 ):
   | {
       /** Commands to adopt in native dependency order. */
