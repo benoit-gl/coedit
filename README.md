@@ -6,7 +6,7 @@ structural/payload semantics, historical lifecycle, retained-state/Range lifecyc
 application/editor qualification merge units are complete. Units 8–11 record the evidence foundation,
 representative browser workloads, ordinary-edit eligibility and
 [final comparison](qualification/step3/comparison/UNIT11_RESULTS.md).
-Gate B is the next decision. Step 3 qualifies
+Gate B awaits the unresolved qualification prerequisites. Step 3 qualifies
 Media-Type-labelled InlineContent payloads
 (`text/markdown`, `text/plain`, and representative opaque Media Types), universal whole-payload replacement,
 native-string fine-grained text, structure, and text Range feasibility against Yjs and Automerge. Step 4 implements the

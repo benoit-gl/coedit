@@ -242,8 +242,8 @@ only to use a different isolated installation location.
 The runner requires an empty `step3-evidence/` directory. Preserve or move
 earlier results before another run, including after a failed run.
 
-Further comparative work must complete the coverage and durable evidence in
-the scaffolding plan before Gate B. The workflow artifact stores raw samples;
+Resolve mandatory gaps identified in the [decision evidence](UNIT11_RESULTS.md)
+before Gate B. The workflow artifact stores raw samples;
 it supplements the committed evidence. Gate B owns candidate selection,
 replacement rules and guard values.
 

@@ -395,7 +395,8 @@ Unit 11 uses that merged implementation. Preserve its scoped commits with fast-f
 The maintainer's planned fast-forward into `main` requires an exception to the
 [squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.
-Unit 12 records Gate B after unit 11 lands.
+The [unit 11 record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies unresolved mandatory
+prerequisites. Resolve them before the unit 12 decision. A new mechanism requires prior planning.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`

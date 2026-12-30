@@ -17,7 +17,8 @@ predates the additional common cases and is excluded. Parallel job and desktop t
 
 In a clean checkout with no existing evidence output, use the [campaign instructions](README.md#unit-11-campaign).
 Run `npm run bootstrap` then `npm run step3:qualification`. Install the Playwright system dependencies
-as in the workflow where required. The [profile](profile.json) is `step3-unit11-v1`.
+as in the workflow where required. This run used
+[profile v1](https://github.com/benoit-gl/coedit/blob/1db30edf92540084b7e7717e5b13bb9fe11bc03a/qualification/step3/comparison/profile.json).
 Keep `runner.json`, the child logs and per-stage files together. Check exit codes, expected stage
 order, incomplete markers and individual worker outcomes. A timeout, resource failure or unclassified
 process exit is a missing observation, distinct from deliberate atomic refusal. An interrupted process
