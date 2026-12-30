@@ -42,3 +42,18 @@ The measurements do not characterize peak allocation, all payload distributions,
 exhaustion, every malformed retained-state or codec representation, untrusted OS clipboard behavior, or production
 policy. Later final comparison work must reconcile remaining limits with the shared final profile. Experimental sizes
 and thresholds are observations, never semantic maxima.
+
+## Unit 11 batch control
+
+The [batch fixture](payloadBudget.test.ts) applies the operation-specific idea to actual typed members
+of a single request. The available staging budget is an experimental fixture input under
+[verification §6.1](../../../docs/MVP_VERIFICATION_PLAN.md#61-media-types-and-universal-replacement).
+Count two bytes per incoming UTF-16 unit and one per opaque byte, subtracting before publication.
+Use the [campaign profile](profile.json) to exercise refusal on each successive member and retry
+the same effect identity. Check the exact earlier capture after failure and after reload on success.
+The combined payload includes an astral character and varied binary values.
+
+This measures the extent of incoming payload material only. The inputs already exist. It does not model
+allocation failure, total retained state, native expansion or safe decoding of arbitrary carrier files.
+Gate B owns whether to use an admission mechanism and how to calibrate it. These fixture budgets do
+not restrict semantic validity or set production guards.
