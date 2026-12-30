@@ -11,6 +11,11 @@ The [continuation results](#resuming-a-deferred-pair) follow the
 
 ## Continuous input
 
+**Unit 10 is complete.** The [desktop assessment](evidence/immutable-runs/guarded/desktop/README.md) closes
+scenario 6 for the command-byte layout on the merged implementation. It combines the measured input
+and drain behavior with the recovery, atomicity and lifecycle results. Preserve the earlier outcomes
+below at their original revisions. The runner deliberately leaves performance for manual assessment.
+
 The [sustained workload](PARAGRAPH_DELIVERY_EXPERIMENT.md#sustained-input) pairs scenario 6 work diagnostics
 with scenario 7 local feedback. Judge uninterrupted input under
 [verification §6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
@@ -20,7 +25,7 @@ resolve the current feedback question.
 In the [continuous input runs](evidence/immutable-runs/guarded/continuous-input/README.md), each sustained
 burst includes 350 edits and 100 movements or selections. Reusing the local manifest references improves
 repeated receipt. The editor still pauses through several deadlines on this host, including without a peer.
-Scenario 6 remains open. The integrated runner reports its selected diagnostics separately and leaves the
+That run left scenario 6 open. The integrated runner reports its selected diagnostics separately and leaves the
 decision to this assessment. Sweeps and registration patterns remain visible even when the observations
 differ from the controls. Worker and semantic failures still fail their scenarios. A scenario 7 semantic
 pass alone cannot establish uninterrupted input.

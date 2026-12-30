@@ -7,7 +7,7 @@ This assessment prepares Step 3 merge unit 10 in the
 the subsequent user direction selects supported public APIs without native-library changes or fork maintenance.
 The [representation design](ORDINARY_EDIT_REPRESENTATION_DESIGN.md) defines the proposed qualification variant and
 its implementation sequence. No production carrier, structural allocator or Gate C representation is selected.
-Merge unit 10 remains incomplete.
+This initial assessment predates the [unit 10 disposition](evidence/immutable-runs/guarded/desktop/README.md).
 The [ordinary-edit result](ORDINARY_EDIT_RESULT.md) remains a failure for both current unrestricted representations.
 The [unit 9 browser record](BROWSER_REFERENCE_RESULTS.md) adds observations without changing that disposition.
 

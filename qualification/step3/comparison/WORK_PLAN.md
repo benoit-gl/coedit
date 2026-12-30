@@ -33,7 +33,8 @@ experiments and final qualification obligations remain open; failures and inconc
    parallel with unit 10 when the fixtures and dependencies permit. The bounded observations and method are now
    recorded in the [browser/reference results](BROWSER_REFERENCE_RESULTS.md); eligibility and final comparison remain
    separate obligations.
-3. Keep unit 10 open after the [writable-open experiments](evidence/immutable-runs/writable-open/REPORT.md).
+3. Unit 10 passed the [desktop assessment](evidence/immutable-runs/guarded/desktop/README.md).
+   The following investigation began after the [writable-open experiments](evidence/immutable-runs/writable-open/REPORT.md).
    Keep the flat-map, trie and fresh-actor first-edit counterexamples. Two questions now distinguish the next candidates.
    Can two editors split or join adjoining paragraphs while a concurrent edit reaches its intended surviving text?
    Can a reopened writer or a live peer reuse prior validation while still checking a command against its authored base?
@@ -61,13 +62,13 @@ experiments and final qualification obligations remain open; failures and inconc
    The [continuation results](UNIT10_SCENARIOS.md#resuming-a-deferred-pair) cover two-head receipts,
    arrival after reopen and concurrent Version capture. Verify ordinary fallbacks, staging cost and the
    [readiness contract](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#continuing-from-a-deferred-pair) before adoption.
-   Keep scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
+   The earlier evidence left scenario 6 open under the [writer criteria](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writer-registration-and-delivery).
    The [guarded qualification](evidence/immutable-runs/guarded/REPORT.md) identified copying on the first key.
    The [deferred work comparison](evidence/immutable-runs/guarded/deferred-work/README.md) separates one-time
    repacking from repeated buffer moves. Older changes in unrelated content still affect later keystrokes
    after reopen. The [native byte experiment](evidence/immutable-runs/guarded/root-bytes/README.md)
    reduces copying after large replacements. Retain the separate small-message History counterexample,
-   the incoming staging costs and the historical controls. Keep unit 11 gated on an exercised remedy.
+   the incoming staging costs and the historical controls.
    The [all-command byte layout](evidence/immutable-runs/guarded/command-bytes/README.md) completes both
    checkpoint lifecycles. Native buffer growth still moves older change hashes on ordinary edits.
    Record cloning on fresh open and staging peer delivery separately. Qualify
@@ -76,11 +77,10 @@ experiments and final qualification obligations remain open; failures and inconc
    local feedback remains uninterrupted and queues drain. Internal work alone no longer decides eligibility.
    The [sustained measurements](evidence/immutable-runs/guarded/continuous-input/README.md) show that
    reusing local manifest references cuts the cost of repeated delivery. The queues drain, but interruptions
-   remain even without peer delivery. Isolate input dispatch and scheduling from local publication before
-   deciding whether to move work off the typing path. Keep unit 10 open.
-4. From the verified unit 10 tip, run and reconcile the unit 11 final comparison under one recorded profile. Preserve
-   raw evidence and a durable requirement-by-requirement record. Review this branch against unit 10. If its base
-   changes, rebase and repeat affected evidence before integration.
+   remained even without peer delivery on the shared host. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
+   separates dispatch, publication, callback gaps and drain. The command-byte path passed there.
+4. Run unit 11 on the landed unit 10 implementation under one recorded profile. Preserve raw evidence and
+   a durable requirement-by-requirement record. Repeat affected evidence if the underlying implementation changes.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.
 
 The checklist below organizes evidence, not an authorization to combine or split the merge units. The scaffolding plan
