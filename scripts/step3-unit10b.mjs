@@ -1,5 +1,5 @@
 // From the repository root after command-path verification:
-// node scripts/step3-unit10b.mjs [--smoke|--quick|--sample] [--out NEW_DIRECTORY]
+// node scripts/step3-unit10b.mjs [--smoke|--quick|--sample|--retained] [--out NEW_DIRECTORY]
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -33,10 +33,13 @@ const { values } = parseArgs({
     smoke: { type: "boolean" },
     quick: { type: "boolean" },
     sample: { type: "boolean" },
+    retained: { type: "boolean" },
     out: { type: "string" },
   },
 });
-const selected = ["smoke", "quick", "sample"].filter((key) => values[key]);
+const selected = ["smoke", "quick", "sample", "retained"].filter(
+  (key) => values[key],
+);
 if (selected.length > 1) throw Error("Choose one campaign size");
 const profile = selected[0] ?? "full";
 const cells = schedule(profile);

@@ -21,6 +21,7 @@ export function schedule(profile) {
     smoke: { warmup: 0, cycles: 2, repeats: 1 },
     quick: { warmup: 0, cycles: 5, repeats: 1 },
     sample: { warmup: 1, cycles: 10, repeats: 2 },
+    retained: { warmup: 3, cycles: 50, repeats: 2 },
     full: { warmup: 3, cycles: 50, repeats: 2 },
   }[profile];
   const cells = [];
@@ -30,6 +31,12 @@ export function schedule(profile) {
         if (profile === "smoke" && (axis !== "baseline" || cadence !== 60))
           continue;
         if (
+          profile === "retained" &&
+          (delivery !== "peer" || (axis !== "single" && axis !== "many"))
+        )
+          continue;
+        if (
+          profile !== "retained" &&
           profile !== "full" &&
           axis !== "baseline" &&
           (cadence !== 60 || delivery !== "peer")
