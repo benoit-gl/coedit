@@ -1,8 +1,27 @@
-# Step 3 preliminary comparative evidence
+# Step 3 comparative evidence
 
-This runner and its measurements establish an experimental baseline for
-continued investigation. They do not complete Step 3 comparative qualification
-or provide sufficient evidence for Gate B.
+## Unit 11 campaign
+
+Run `npm run step3:qualification` from a clean, bootstrapped Git checkout with an empty
+`step3-evidence` directory. The [shared profile](profile.json) binds the existing fixtures
+and their interval definitions into one serial campaign. The Actions `compare` job is the
+source for this comparison. Other jobs and the scoped `--ordinary-only` run have independent
+processes and hosts. Keep their timings separate.
+
+The [runner](../../../scripts/run-step3-qualification.mjs) records the checkout, working tree,
+expected stage order and completion in `runner.json`. It preserves the stdout and stderr of each
+child beside its raw results. For probes that emit JSON on stdout that file is the stream itself.
+A failure stops the campaign. Retain incomplete or missing stages as such. Even a complete execution
+can contain individual timeouts, resource observations, failed requirements and unsupported operations.
+The final reference stage uses the isolated Loro install described below.
+
+The additional [fixture stages](../../../scripts/step3-campaign.mjs) include the full structural,
+allocator, Range, admission, mixed History, replacement and retained capture profiles. The
+[command-byte lifecycle](IMMUTABLE_RUN_PROFILE.md) runs as a separate Automerge representation.
+It uses full replay here. The checkpoint campaign and paced input retain their original measurements.
+The following evidence explains the development history and individual intervals.
+
+## Earlier investigations and fixture definitions
 
 The [Merge 8 evidence account](MERGE_8_EVIDENCE_ACCOUNT.md) reconciles the landed foundation against unit 8,
 indexes source provenance and completion, and separates its closure criteria from outstanding units 9-12.
@@ -74,7 +93,7 @@ The preliminary paired measurement runner's method and input profile are in `pro
 The `npm run step3:measure` command records paired Yjs/Automerge and
 structural allocator samples, medians, nearest-rank p95, encoded growth, CPU and memory
 environment, exact installed package versions, and the `GITHUB_SHA` value in `step3-evidence/measurements.json`.
-For local runs, set `GITHUB_SHA` to the checked-out commit and record any local
+For standalone local measurements, set `GITHUB_SHA` to the checked-out commit and record any local
 modifications separately; otherwise the recorded revision is null.
 The measurement report is checkpointed after each completed row and is marked
 incomplete until all workloads finish.
@@ -212,8 +231,8 @@ Automerge has no exposed native compaction operation in the pinned adapter.
 A Loro cursor/movable-tree benchmark is reference-only and must never become
 a selectable carrier or a production dependency.
 
-After `npm run bootstrap`, run `npm run step3:qualification` for the current
-partial comparison. The Loro stage installs its pinned package into the ignored
+After `npm run bootstrap`, run `npm run step3:qualification` for the full
+comparison. The Loro stage installs its pinned package into the ignored
 `.step3-loro-reference/` directory on first use. Set `LORO_REFERENCE_ROOT`
 only to use a different isolated installation location.
 The runner requires an empty `step3-evidence/` directory. Preserve or move
