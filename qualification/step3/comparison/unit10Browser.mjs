@@ -72,8 +72,8 @@ function unrelatedScope(i) {
   return { blockId: id(100 + 2 * i), inlineContentId: id(101 + 2 * i) };
 }
 
-function makeBase(mode, growth, nativeRecordBytes) {
-  const seed = factory(undefined, nativeRecordBytes).create(root);
+function makeBase(mode, growth, nativeRecordBytes, pair) {
+  let seed = (pair ?? factory(undefined, nativeRecordBytes)).create(root);
   seed.applyChange({
     context: context("alice", "seed"),
     inlineContents: [left],
@@ -113,6 +113,7 @@ function makeBase(mode, growth, nativeRecordBytes) {
       ],
     });
   }
+  const units = growth.precedingUnits ?? 1;
   for (let i = 0; i < growth.history; i++) {
     const inlineContentId = left.inlineContentId;
     seed.applyOrdinaryChange(
@@ -124,15 +125,22 @@ function makeBase(mode, growth, nativeRecordBytes) {
                 kind: "insert-text",
                 inlineContentId,
                 offset: 1,
-                text: "h",
+                text: "h".repeat(units),
                 origin: origin("seed"),
               }
-            : { kind: "delete-text", inlineContentId, start: 1, end: 2 },
+            : {
+                kind: "delete-text",
+                inlineContentId,
+                start: 1,
+                end: 1 + units,
+              },
         ],
       },
       seed.readOrdinaryTextRange(inlineContentId, 0, 0).revision,
     );
+    if (i + 1 < growth.clients) seed = pair.rotate(seed);
   }
+  pair?.recordBase(seed, growth);
   return seed.encode();
 }
 
@@ -319,7 +327,9 @@ function deliver(s, peer, packet, visible, effects) {
   trace.admittedAt = now();
   trace.route = delivery.route;
   check(
-    A.hasHeads(peer.carrier.native.document, packet.heads),
+    s.pair?.yjs
+      ? peer.carrier.hasUpdate(packet.bytes)
+      : A.hasHeads(peer.carrier.native.document, packet.heads),
     "incoming native heads absent at receipt",
   );
   if (delivery.route === "project") {
@@ -366,7 +376,7 @@ async function openKeyStore() {
   return indexedRequest(request);
 }
 
-function persistKey(s, peer, row) {
+function automergeChange(peer) {
   // The qualification carrier has no incremental transport getter. Read the
   // just-published native change through the same test seam as the paced archive.
   const doc = peer.carrier.native.document;
@@ -374,6 +384,12 @@ function persistKey(s, peer, row) {
   check(heads.length === 1, "local publication must expose one native head");
   const bytes = A.getLastLocalChange(doc);
   check(bytes, "native change unavailable for delayed persistence");
+  return bytes;
+}
+
+function persistKey(s, peer, row) {
+  const bytes = s.pair?.yjs ? peer.carrier.lastUpdate() : automergeChange(peer);
+  if (s.pair) row.updateBytes = bytes.byteLength;
   const due = now() + s.delay.persist;
   const job = (async () => {
     await sleep(Math.max(0, due - now()));
@@ -388,13 +404,15 @@ function persistKey(s, peer, row) {
     row.storedAt = now();
   })();
   s.stores.push(job);
+  return bytes;
 }
 
 async function openPeer(s, name, expectedTexts) {
   const trace = { peer: name, requestAt: now() };
   const host = document.getElementById(name);
-  const carrier = factory().load(s.base);
-  trace.actor = A.getActorId(carrier.native.document);
+  const loaded = s.pair?.loaded[name];
+  const carrier = loaded?.carrier ?? factory().load(s.base);
+  trace.actor = loaded?.actor ?? A.getActorId(carrier.native.document);
   const peer = {
     name,
     host,
@@ -419,12 +437,15 @@ async function openPeer(s, name, expectedTexts) {
     if (peer.latest && peer.latest !== row && peer.latest.frameAt === undefined)
       peer.latest.superseded = true;
     peer.latest = row;
-    if (s.mode === "pace") persistKey(s, peer, row);
+    const bytes = s.mode === "pace" && persistKey(s, peer, row);
     if (s.sustain && name === "bob") {
       // Freeze one dependent change per packet before the local tape starts.
-      const doc = carrier.native.document;
-      s.packets.push(frozenPacket(s.previous ?? s.base, doc));
-      s.previous = A.save(doc);
+      if (s.pair?.yjs) s.packets.push({ bytes, frozenAt: now() });
+      else {
+        const doc = carrier.native.document;
+        s.packets.push(frozenPacket(s.previous ?? s.base, doc));
+        s.previous = A.save(doc);
+      }
     }
     if (s.mode === "pace" && name === "alice" && peer.keys.length === 1) {
       if (s.sustain) {
@@ -487,6 +508,11 @@ async function openPeer(s, name, expectedTexts) {
   );
   trace.frameAt = now();
   trace.ms = trace.frameAt - trace.requestAt;
+  if (loaded) {
+    trace.mountMs = trace.ms;
+    trace.loadMs = loaded.loadMs;
+    trace.ms += trace.loadMs;
+  }
   s.open.push(trace);
   return peer;
 }
@@ -577,6 +603,7 @@ function observe(s, isFrame) {
 let session;
 async function start({
   mode,
+  comparison,
   sustain,
   local,
   nativeRecordBytes = false,
@@ -585,7 +612,13 @@ async function start({
   delayed = false,
   growth = { blocks: 0, history: 0 },
 }) {
+  session = undefined;
+  const pair =
+    comparison &&
+    (await import("./unit10bBrowser.mjs")).pairedTrial(comparison, factory);
+  const build = () => makeBase(mode, growth, nativeRecordBytes, pair);
   const s = {
+    pair,
     mode,
     sustain,
     packets: [],
@@ -593,7 +626,7 @@ async function start({
     cadence,
     delay: { persist: delayed ? 120 : 0, delivery: delayed ? 220 : 0 },
     growth,
-    base: makeBase(mode, growth, nativeRecordBytes),
+    base: pair ? pair.open(build, growth) : build(),
     peers: {},
     errors: [],
     watch: [],
@@ -611,7 +644,9 @@ async function start({
   for (const name of names) {
     await openPeer(s, name, texts);
     check(
-      s.peers[name].carrier.native.layout === expectedLayout(nativeRecordBytes),
+      pair?.yjs ||
+        s.peers[name].carrier.native.layout ===
+          expectedLayout(nativeRecordBytes),
       "loaded peer layout",
     );
   }
@@ -812,6 +847,15 @@ async function finish() {
     );
     if (!equal(storedKeys, [...edits, ...s.bobEffects].sort()))
       s.errors.push("IndexedDB native key change set mismatch");
+    if (s.pair) {
+      const values = await indexedRequest(
+        s.db.transaction("keys").objectStore("keys").getAll(),
+      );
+      const journal = new Map(storedKeys.map((key, i) => [key, values[i]]));
+      s.pair.updates = [...s.bobEffects, ...edits].map((key) =>
+        journal.get(key),
+      );
+    }
     s.db.close();
     await indexedRequest(indexedDB.deleteDatabase(s.db.name));
   }
@@ -819,7 +863,8 @@ async function finish() {
   await frame();
   cancelAnimationFrame(s.raf);
   s.observer.disconnect();
-  const receivers = s.sustain ? ["alice"] : names;
+  if (s.pair) await s.pair.catchUp(s, render, frame);
+  const receivers = s.sustain && !s.pair ? ["alice"] : names;
   const observed = receivers.map((name) => readPeer(s.peers[name]));
   const checks = Object.fromEntries(
     receivers.map((name, i) => [name, equal(observed[i], s.expected)]),
@@ -828,16 +873,25 @@ async function finish() {
   // the same independently derived expectations as the mounted projection.
   checks.reopened = receivers.every((name) => {
     const peer = s.peers[name];
-    const reopened = factory().load(peer.carrier.encode());
+    const reopened = s.pair
+      ? s.pair.reopen(peer)
+      : factory().load(peer.carrier.encode());
     const { dom, ...actual } = readPeer({ ...peer, carrier: reopened });
     const { dom: expectedDom, ...expected } = s.expected;
     return equal(actual, expected) && equal(dom, expectedDom);
   });
+  if (s.pair)
+    checks.journalRecovery = equal(
+      readPeer({ ...alice, carrier: s.pair.recover(s.base) }),
+      s.expected,
+    );
   if (s.privateExpected)
     checks.privateBranches = equal(s.privateBranches, s.privateExpected);
   checks.writersRetained = names.every(
     (name, i) =>
-      A.getActorId(s.peers[name].carrier.native.document) === s.open[i].actor,
+      (s.pair?.writer(s.peers[name].carrier) ??
+        A.getActorId(s.peers[name].carrier.native.document)) ===
+      s.open[i].actor,
   );
   if (!s.sustain)
     checks.remoteFrames =
@@ -900,7 +954,10 @@ async function finish() {
       .map((n) => n.toString(16).padStart(2, "0"))
       .join(""),
     nativeActors: s.open.map((o) => o.actor),
-    nativeLayout: alice.carrier.native.layout,
+    nativeLayout: s.pair?.yjs
+      ? "yjs-command-bytes"
+      : alice.carrier.native.layout,
+    comparison: s.pair?.report,
     open: s.open,
     remote: s.remote,
     keys,
@@ -909,7 +966,20 @@ async function finish() {
     ...(s.sustain ? { frameTimes: s.frameTimes } : {}),
   };
 }
-window.unit10 = { start, prepare, finish };
+// Keep observations made before a failed return, storage read or cold replay.
+function partial() {
+  if (!session?.pair) return;
+  const { peers, remote, open, frameTimes, errors, pair } = session;
+  return {
+    keys: { alice: peers.alice?.keys, bob: peers.bob?.keys },
+    remote,
+    open,
+    frameTimes,
+    errors,
+    comparison: pair.report,
+  };
+}
+window.unit10 = { start, prepare, finish, partial };
 
 // Share the same mounted editor, stable selection and delivery instrumentation
 // with the opt-in continuation probe.
