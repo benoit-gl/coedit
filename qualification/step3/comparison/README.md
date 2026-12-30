@@ -2,6 +2,10 @@
 
 ## Unit 11 campaign
 
+Review the [decision evidence](UNIT11_RESULTS.md) and [measurements](UNIT11_MEASUREMENTS.md)
+for the current comparison. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
+closes unit 10 on its measured profile. Gate B remains open.
+
 Run `npm run step3:qualification` from a clean, bootstrapped Git checkout with an empty
 `step3-evidence` directory. The [shared profile](profile.json) binds the existing fixtures
 and their interval definitions into one serial campaign. The Actions `compare` job is the
@@ -24,7 +28,7 @@ The following evidence explains the development history and individual intervals
 ## Earlier investigations and fixture definitions
 
 The [Merge 8 evidence account](MERGE_8_EVIDENCE_ACCOUNT.md) reconciles the landed foundation against unit 8,
-indexes source provenance and completion, and separates its closure criteria from outstanding units 9-12.
+indexes source provenance and completion, and separates its closure criteria from the later units 9-12.
 It preserves failed and inconclusive outcomes rather than treating the foundation as final qualification.
 
 The account also records the successful PR 52 full-runner execution and pinned Loro reference. Execution evidence
@@ -87,7 +91,7 @@ on the measured command-byte path. It records the earlier pauses and the cost of
 For the [earlier trie results](IMMUTABLE_RUN_RESULTS.md), use the
 [pinned trie checkout](https://github.com/benoit-gl/coedit/commit/d1802941d7fc154af3ba94acd29f6f8f80ebdd14).
 Run `npm run step3:immutable-runs -- --small --out PATH.jsonl` for a bounded smoke run.
-These records preserve the old failures and do not select a carrier or close unit 11's final comparison.
+The final comparison preserves the earlier failures. Gate B owns carrier selection.
 
 The preliminary paired measurement runner's method and input profile are in `profile.json`.
 The `npm run step3:measure` command records paired Yjs/Automerge and

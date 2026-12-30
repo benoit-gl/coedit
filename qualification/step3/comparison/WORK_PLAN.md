@@ -23,8 +23,8 @@ dimension requires a separate benchmark or that an unmeasured case passed.
 The [Merge 8 evidence account](MERGE_8_EVIDENCE_ACCOUNT.md) maps the unit 8 checklist items below to landed
 profiles, tests, raw completion records and bounded dispositions. Its H1-H5, S1-S3 and A1-A4 identifiers follow the
 item order within the three unit 8 sections. Checked unit 8 items below mean the evidence, limitations and remaining
-owner have been accounted for, not that every suggested experiment ran or a mandatory invariant passed. The broader
-experiments and final qualification obligations remain open; failures and inconclusive outcomes retain their status.
+owner have been accounted for, not that every suggested experiment ran or a mandatory invariant passed. The [unit 11 record](UNIT11_RESULTS.md)
+reconciles those results. Failures and inconclusive outcomes retain their status.
 
 1. Reconcile the unit 8 evidence foundation, including the landed admission, clipboard and media boundary evidence.
    This accounting is recorded in the evidence account; required checks and normal PR review/merge remain its closure
@@ -79,8 +79,9 @@ experiments and final qualification obligations remain open; failures and inconc
    reusing local manifest references cuts the cost of repeated delivery. The queues drain, but interruptions
    remained even without peer delivery on the shared host. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
    separates dispatch, publication, callback gaps and drain. The command-byte path passed there.
-4. Run unit 11 on the landed unit 10 implementation under one recorded profile. Preserve raw evidence and
-   a durable requirement-by-requirement record. Repeat affected evidence if the underlying implementation changes.
+4. Unit 11 ran on the landed unit 10 implementation under one [profile](profile.json).
+   The [measurement record](UNIT11_MEASUREMENTS.md) identifies raw evidence and committed summaries.
+   Repeat affected evidence if the underlying implementation changes.
 5. Record carrier, allocator and policy selections separately in unit 12, Gate B, using already exercised mechanisms.
 
 The checklist below organizes evidence, not an authorization to combine or split the merge units. The scaffolding plan
@@ -90,19 +91,19 @@ accepted-behavior choice.
 
 ## Reproducibility and measurement
 
-- [ ] Define or record the effective shared fixture profile, including relevant
+- [x] Define or record the effective shared fixture profile, including relevant
       text, history, structure, Origin, opaque payload, concurrency, Range and
       resource dimensions. Include constants outside the profile in the recorded
       configuration. Record independent and combined dimensions.
-- [ ] Compare equivalent logical fixtures and starting histories on the same
+- [x] Compare equivalent logical fixtures and starting histories on the same
       recorded environment. Check semantic equivalence, record candidate order,
       warm-ups, process policy, sample counts and raw distributions. Use enough
       samples for any tail claim; otherwise state the statistical limits.
-- [ ] Define timing boundaries for setup, preparation, mutation, projection,
+- [x] Define timing boundaries for setup, preparation, mutation, projection,
       encoding, reload, materialization and verification as applicable. Record
       hardware, OS, runtime, browser and dependency versions, configuration,
       checked-out revision and, where relevant, PR head and test-merge revisions.
-- [ ] Preserve partial results and distinguish timeout, resource exhaustion,
+- [x] Preserve partial results and distinguish timeout, resource exhaustion,
       explicit refusal and unknown failure. Consider an evidence manifest to
       identify expected outputs, completion state and profile. An incomplete run
       must not appear complete. Record the intended device/browser envelope and
@@ -143,8 +144,8 @@ Gate B cannot treat the incremental experiment or green correctness checks as pr
 ## Carrier history, replacement and lifecycle (unit 8 evidence)
 
 H1-H5 are accounted for in the [history matrix](MERGE_8_EVIDENCE_ACCOUNT.md#history-replacement-and-lifecycle).
-Larger combined profiles, cost attribution and the final comparative record remain unit 11 work; any new mechanism
-needed for an eventual policy must be exercised before selection.
+The [comparison](UNIT11_MEASUREMENTS.md) distinguishes combined profiles from independent growth probes.
+Any new mechanism needed for an eventual policy must be exercised before selection.
 
 - [x] Extend history-size and shape coverage beyond sequential single-character
       appends: consider deletes, replacements, multiple contents, structural and
@@ -247,25 +248,25 @@ methodology are recorded, not that production eligibility or final comparative q
 
 ## Final comparative record (unit 11)
 
-- [ ] Run the common verification and comparative qualification on the final
+- [x] Run the common verification and comparative qualification on the final
       implementation revision under the recorded profile. Preserve machine-readable
       raw results and logs as Actions artifacts; link runs and distinguish revision
       identities. Artifacts can expire: commit the profile, method and summarized
       evidence needed for a durable record.
-- [ ] Map mandatory requirements to tests, measurements and results, with
+- [x] Map mandatory requirements to tests, measurements and results, with
       pass/fail/unsupported/inconclusive status and limitations. Reconcile earlier
       partial runs and incomparable timing intervals. Record failures and unresolved
       questions without claiming qualification from a clean benchmark alone.
-- [ ] Summarize candidate and allocator capabilities, growth, safe failure,
+- [x] Summarize candidate and allocator capabilities, growth, safe failure,
       lifecycle support, adapter complexity, dependency versions, licenses,
       maintenance and integration risks. Include relevant distribution obligations.
       Explain eligible and ineligible alternatives and their tradeoffs, including
       structural interleaving and replacement evidence.
-- [ ] Prepare the evidence for carrier, allocator, winner rule, mixed operations,
+- [x] Prepare the evidence for carrier, allocator, winner rule, mixed operations,
       string domain, admission and clipboard decisions. State whether the proposed
       options already have exercised mechanisms and fixtures. Do not make those
       selections in this unit.
-- [ ] Close the unit only when the applicable requirements and selection
+- [x] Close the unit only when the applicable requirements and selection
       questions are auditable from the committed record, including profile, method,
       environment, revision, results and limitations. Gate B remains a separate
       decision; later production core, History, final Range representation,

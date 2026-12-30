@@ -1,7 +1,7 @@
 # Coedit document-engine MVP scaffolding plan
 
-**Status:** Steps 0–2 and Step 3 units 1–10 are complete.
-Unit 11 records comparative qualification before Gate B.
+**Status:** Steps 0–2 and Step 3 units 1–11 are complete.
+The [comparative record](qualification/step3/comparison/UNIT11_RESULTS.md) precedes the Gate B decision.
 
 **Target branch:** `main`
 
@@ -154,9 +154,9 @@ rich text. The accepted rationale is recorded in `docs/decisions/0001-collaborat
 This documentation set establishes and revalidates the Step 0 authority baseline with Media-Type-labelled InlineContent
 payloads, the durable text Range authority, and the revised Step 3-and-later sequence. Steps 1 and 2 subsequently
 established the browser scaffold and pure Block domain. Step 3 carrier qualification is in progress: the payload,
-structural/allocator, integrated collaborative-document foundation, integrated structural/payload semantics, and
-historical lifecycle, and retained-state/Range lifecycle and application/editor qualification merge units are complete;
-Units 8–10 cover the evidence foundation, representative workloads and ordinary-edit eligibility.
+structural/allocator, integrated collaborative-document foundation, integrated structural/payload semantics,
+historical lifecycle, retained-state/Range lifecycle and application/editor qualification merge units are complete.
+Units 8–11 record the evidence foundation, representative workloads, ordinary-edit eligibility and comparison.
 Gate B selects the carrier, the observable deterministic
 concurrent-replacement winner rule, the carrier-private implementation of that rule, mixed replacement/text-edit
 semantics, and payload/carrier resource-admission behavior. Step 4 selects and qualifies the production Media Type
@@ -391,7 +391,7 @@ application/editor behavior. The qualification-only context proves atomicity and
 first-class History early. Those first seven units build and exercise the mandatory suites, but their development runs
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
 remaining browser/reference and eligibility work. Unit 10 landed on `main` at `32ac391`.
-Base unit 11 on that merged implementation and preserve its scoped commits with fast-forward updates.
+Unit 11 uses that merged implementation. Preserve its scoped commits with fast-forward updates.
 The maintainer's planned fast-forward into `main` requires an exception to the
 [squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.

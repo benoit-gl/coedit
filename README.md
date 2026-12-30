@@ -3,8 +3,10 @@
 Coedit is a browser-first collaborative document engine. Steps 1 and 2 are complete. Step 3 carrier qualification is in
 progress: the payload, structural/allocator, integrated collaborative-document foundation, integrated
 structural/payload semantics, historical lifecycle, retained-state/Range lifecycle, and
-application/editor qualification merge units are complete. Units 8–10 cover the evidence foundation,
-representative browser workloads and ordinary-edit eligibility. Gate B follows the final comparison. Step 3 qualifies
+application/editor qualification merge units are complete. Units 8–11 record the evidence foundation,
+representative browser workloads, ordinary-edit eligibility and
+[final comparison](qualification/step3/comparison/UNIT11_RESULTS.md).
+Gate B is the next decision. Step 3 qualifies
 Media-Type-labelled InlineContent payloads
 (`text/markdown`, `text/plain`, and representative opaque Media Types), universal whole-payload replacement,
 native-string fine-grained text, structure, and text Range feasibility against Yjs and Automerge. Step 4 implements the
