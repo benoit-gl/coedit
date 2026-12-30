@@ -1,7 +1,9 @@
 # Coedit document-engine MVP scaffolding plan
 
 **Status:** Steps 0–2 and Step 3 units 1–11 are complete.
-The [comparative record](qualification/step3/comparison/UNIT11_RESULTS.md) precedes the Gate B decision.
+The [comparative record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies gaps to close before Gate B.
+The [Yjs command-byte comparison](qualification/step3/comparison/WORK_PLAN.md#yjs-command-bytes)
+is planned next.
 
 **Target branch:** `main`
 
@@ -376,7 +378,16 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     synthetic lifecycle operation. Complete this unit only when requirements and selection questions are auditable;
     mandatory failures remain failures, not waived limitations.
 
-12. **Gate B decision.** After unit 11, in a deliberately small decision change, record the selected carrier and allocator,
+    **Supplement before Gate B (planned).** Test whether Yjs v13 can store immutable commands as native byte
+    values and sustain uninterrupted typing as retained client count grows. Compare against the Automerge
+    command-byte path on the same machine under
+    [verification §6.6](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+    Follow the [work plan](qualification/step3/comparison/WORK_PLAN.md#yjs-command-bytes).
+    Record the outcome separately from units 10 and 11. Any candidate advanced for selection must pass the
+    applicable common qualification on that representation.
+
+12. **Gate B decision.** After unit 11, the supplement and resolution of the mandatory gaps, record the selected
+    carrier and allocator in a deliberately small decision change. Include the
     observable concurrent-replacement winner rule, mixed replacement/edit semantics, selected carrier string domain,
     payload/carrier resource-admission behavior, private-clipboard guards, rejected candidates, and rationale. Every
     selected behavior must refer to a mechanism and fixture already exercised by the landed qualification suites and
