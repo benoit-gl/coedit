@@ -1,0 +1,122 @@
+import * as A from "@automerge/automerge";
+import {
+  createYjsCommandCarrier,
+  loadYjsCommandCarrier,
+} from "../immutableRuns/yjsCommandCarrier.ts";
+
+const now = () => globalThis.performance.now();
+const bases = new Map();
+
+function totalBytes(updates) {
+  return updates.reduce((sum, bytes) => sum + bytes.byteLength, 0);
+}
+
+/**
+ * Opt-in hooks for a matched sustained trial. Cache only the serialized base
+ * across repetitions in this page. Open two fresh, independent writable views
+ * every time and assign roles by native writer ID before mounting.
+ */
+export function pairedTrial({ carrier, aliceFirst }, factory) {
+  const yjs = carrier === "yjs";
+  const automerge = factory(undefined, "all");
+  const load = yjs ? loadYjsCommandCarrier : automerge.load;
+  const writer = (c) => (yjs ? c.writerId() : A.getActorId(c.native.document));
+  const stats = (c) =>
+    yjs ? c.storageStats() : { clients: A.stats(c.native.document).numActors };
+  const report = { carrier, aliceFirst, reopened: {} };
+
+  return {
+    yjs,
+    report,
+    writer,
+    create: yjs ? createYjsCommandCarrier : automerge.create,
+    rotate(c) {
+      if (!yjs) return load(c.encode());
+      c.rotateWriter();
+      return c;
+    },
+    recordBase(seed, growth) {
+      report.base = stats(seed);
+      if (report.base.clients !== growth.clients)
+        throw Error("Unexpected number of retained native writers");
+    },
+    open(build, growth) {
+      const key = JSON.stringify([carrier, growth]);
+      const start = now();
+      report.reused = bases.has(key);
+      if (!report.reused)
+        bases.set(key, { bytes: build(), stats: report.base });
+      const base = bases.get(key);
+      report.base = base.stats;
+      report.setupMs = now() - start;
+      function openOne() {
+        const before = now();
+        const carrier = load(base.bytes);
+        return { carrier, loadMs: now() - before, actor: writer(carrier) };
+      }
+      const pair = [openOne(), openOne()];
+      const [a, b] = pair.map(({ actor }) => (yjs ? Number(actor) : actor));
+      if (a === b) throw Error("Peers must have different writer IDs");
+      if (a < b !== aliceFirst) pair.reverse();
+      this.loaded = { alice: pair[0], bob: pair[1] };
+      return base.bytes;
+    },
+
+    // Outside the input interval, catch up the other mounted writer from
+    // Alice's stored Yjs updates or Automerge's complete encoded document.
+    async catchUp(s, render, frame) {
+      const { alice, bob } = s.peers;
+      report.journalBytes = totalBytes(this.updates);
+      const start = now();
+      const updates = yjs
+        ? this.updates.slice(s.bobEffects.length)
+        : [alice.carrier.encode()];
+      const sent = now();
+      for (const bytes of updates) {
+        if (yjs) bob.carrier.receiveSyncMessage(undefined, bytes);
+        else bob.carrier.mergeEncoded(bytes);
+      }
+      const merged = now();
+      render(bob);
+      await frame();
+      const visible = now();
+      report.catchUp = {
+        bytes: totalBytes(updates),
+        packets: updates.length,
+        prepareMs: sent - start,
+        mergeMs: merged - sent,
+        toFrameMs: visible - sent,
+      };
+    },
+    reopen(peer) {
+      const start = now();
+      const bytes = peer.carrier.encode();
+      const encoded = now();
+      const cold = load(bytes);
+      report.reopened[peer.name] = {
+        encodeMs: encoded - start,
+        bytes: bytes.length,
+        loadMs: now() - encoded,
+        storage: stats(peer.carrier),
+      };
+      return cold;
+    },
+
+    // Replay the actual IndexedDB values against the pre-burst checkpoint
+    // in causal order (Bob's private branch, then Alice's observed branch).
+    recover(base) {
+      const start = now();
+      let cold;
+      if (yjs) {
+        cold = load(base);
+        for (const bytes of this.updates)
+          cold.receiveSyncMessage(undefined, bytes);
+      } else {
+        const [doc] = A.applyChanges(A.load(base), this.updates);
+        cold = load(A.save(doc));
+      }
+      report.recoveryMs = now() - start;
+      return cold;
+    },
+  };
+}
