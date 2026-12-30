@@ -65,6 +65,17 @@ Two repetitions give limited tail evidence outside this sample.
 | Ordinary peer            |          8.1 |      16.7 |        20.1 |     26.1 |          30.4 |
 | Delayed peer and storage |          7.7 |      16.9 |        48.8 |     26.4 |          82.5 |
 
+For each of the 4,200 editing keys per mode, subtract the scheduled deadline (zero-based key
+index times cadence) from the publication and storage timestamps. Median and nearest-rank p99
+include dispatch delay. Storage ends at the IndexedDB transaction completion callback in the
+[fixture](../../../../unit10Browser.mjs). This observation gives no guarantee of physical disk flush.
+
+| Mode                     | Publication median | Publication p99 | Storage median | Storage p99 | Storage max |
+| ------------------------ | -----------------: | --------------: | -------------: | ----------: | ----------: |
+| Local                    |              12.61 |           22.09 |          20.61 |       36.32 |       68.25 |
+| Ordinary peer            |              12.58 |           33.23 |          21.63 |       45.29 |       67.47 |
+| Delayed peer and storage |              12.96 |           23.03 |         138.89 |      158.03 |      198.39 |
+
 - Deadlines are absolute. The driver aligns browser and host clocks by round trip.
   All 16,200 issues were late, median 7.8 and maximum 41.7. Scheduled to keydown p99 was 24.2
   and scheduled to frame p99 was 32.6. Keydown to publication median was 3.2, p99 5.9 and maximum 13.2.

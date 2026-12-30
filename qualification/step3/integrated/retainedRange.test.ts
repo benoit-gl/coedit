@@ -118,6 +118,102 @@ for (const factory of factories) {
   }
 
   describe(`${label} retained range and effect qualification`, () => {
+    it("characterizes same-document opaque copy separately from opaque replacement and restore", () => {
+      const carrier = factory.create(root);
+      const original = {
+        kind: "opaque",
+        mediaType: "application/example",
+        bytes: Uint8Array.of(0, 255, 7),
+        origin: actor,
+      } as const;
+      carrier.applyChange({
+        inlineContents: [{ inlineContentId: opaqueContent, blockId: root }],
+        payloads: [
+          {
+            ...original,
+            kind: "replace-opaque",
+            inlineContentId: opaqueContent,
+            bytes: original.bytes.slice(),
+          },
+        ],
+        context: { actorId: "author", effectId: "source" },
+      });
+      const retained = carrier.captureHistoricalState();
+      const source = carrier
+        .materializeHistoricalState(retained)
+        .payloads.get(opaqueContent);
+      if (source?.kind !== "opaque") throw new Error("Missing opaque source");
+      expect(source).toEqual(original);
+      const context = {
+        actorId: "copier",
+        effectId: "copy",
+        source: { kind: "copy", reference: retained },
+      } as const;
+      const copy = () =>
+        carrier.applyChange({
+          inlineContents: [{ inlineContentId: copiedContent, blockId: root }],
+          payloads: [
+            {
+              ...source,
+              kind: "replace-opaque",
+              inlineContentId: copiedContent,
+            },
+          ],
+          context,
+        });
+      if (factory === commandByteFactory) {
+        // An atomic refusal is a capability gap. Do not substitute a replacement
+        // that drops the actor's copy derivation.
+        const before = carrier.encode();
+        const effects = carrier.effects();
+        expect(copy).toThrow(
+          "Common copy transition requires one pure destination insertion",
+        );
+        expect(carrier.encode()).toEqual(before);
+        expect(carrier.effects()).toEqual(effects);
+        expect(carrier.snapshot()).toEqual(
+          carrier.materializeHistoricalState(retained),
+        );
+      } else {
+        copy();
+        source.bytes.fill(1);
+        for (const result of [carrier, factory.load(carrier.encode())]) {
+          expect(result.snapshot().payloads.get(copiedContent)).toEqual(
+            original,
+          );
+          expect(result.snapshot().payloads.get(opaqueContent)).toEqual(
+            original,
+          );
+          expect(result.effects().get(effectKey("copier", "copy"))).toEqual(
+            context,
+          );
+        }
+      }
+      carrier.applyChange({
+        payloads: [
+          {
+            ...original,
+            kind: "replace-opaque",
+            inlineContentId: opaqueContent,
+            bytes: Uint8Array.of(1),
+            origin: { kind: "human", id: "other" },
+          },
+        ],
+        context: { actorId: "other", effectId: "overwrite" },
+      });
+      const restore = {
+        actorId: "restorer",
+        effectId: "restore",
+        source: { kind: "restore", reference: retained },
+      } as const;
+      carrier.restoreHistoricalState(retained, restore);
+      const reopened = factory.load(carrier.encode());
+      expect(reopened.snapshot().payloads.get(opaqueContent)).toEqual(original);
+      expect(reopened.effects().get(effectKey("restorer", "restore"))).toEqual(
+        restore,
+      );
+    });
+
     it("publishes attribution and copy/restore derivation with semantic state", () => {
       const carrier = factory.create(root);
       carrier.applyChange({

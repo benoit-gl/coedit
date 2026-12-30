@@ -75,7 +75,7 @@ Steps 1 and 2 are complete. Step 3 carrier qualification is in progress: the pay
 integrated collaborative-document foundation, integrated structural/payload semantics, historical lifecycle, and
 retained-state/Range lifecycle and application/editor qualification merge units are complete. Units 8–11 record
 the comparative foundation, representative workloads, ordinary-edit eligibility and
-[final comparison](../qualification/step3/comparison/UNIT11_RESULTS.md). Gate B is next.
+[final comparison](../qualification/step3/comparison/UNIT11_RESULTS.md). Gate B awaits resolution of the recorded gaps.
 No carrier or allocator is selected, and no production collaborative API exists yet. The payload requirements
 below remain accepted design direction. Gate B owns carrier selection and deterministic concurrent whole-payload
 replacement, and the mixed replacement/text-edit policy.
