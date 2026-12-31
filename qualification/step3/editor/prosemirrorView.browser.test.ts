@@ -230,6 +230,7 @@ function mountCarrierEditor(
   factory: IntegratedDocumentCarrierFactory<LocalDensePosition>,
   initialText = "alpha",
   encoded?: Uint8Array,
+  mediaType = "text/plain",
 ): {
   readonly carrier: IntegratedDocumentCarrier<LocalDensePosition>;
   readonly editor: MountedProseMirrorEditor;
@@ -248,7 +249,7 @@ function mountCarrierEditor(
         {
           kind: "replace-text",
           inlineContentId: contentId,
-          mediaType: "text/plain",
+          mediaType,
           text: initialText,
           origin: original,
         },
@@ -337,6 +338,22 @@ describe("direct ProseMirror browser qualification", () => {
         : factory === commandByteFactory || factory === yjsCommandByteFactory
           ? `${factory.candidate} command-bytes`
           : factory.candidate;
+    const mediaTypes =
+      factory === commandByteFactory || factory === yjsCommandByteFactory
+        ? ["text/plain", "text/markdown"]
+        : ["text/plain"];
+    function verifyReopen(
+      fixture: ReturnType<typeof mountCarrierEditor>,
+      mediaType: string,
+    ) {
+      const reopened = factory.load(fixture.carrier.encode());
+      expect(reopened.snapshot().payloads.get(contentId)).toMatchObject({
+        kind: "text",
+        mediaType,
+        ...readEditorText(fixture.carrier, contentId),
+      });
+      expect(reopened.effects()).toEqual(fixture.carrier.effects());
+    }
     it(`rejects stale text and Origin before ${layoutName} editor publication`, () => {
       for (const text of ["changed", "alpha"]) {
         const fixture = mountCarrierEditor(factory);
@@ -363,24 +380,33 @@ describe("direct ProseMirror browser qualification", () => {
       }
     });
 
-    it(`publishes Chromium keyboard input to ${layoutName}`, async () => {
-      const fixture = mountCarrierEditor(factory);
-      fixture.editor.view.dispatch(
-        fixture.editor.view.state.tr.setSelection(
-          TextSelection.create(fixture.editor.view.state.doc, 5),
-        ),
-      );
-      await userEvent.click(fixture.editor.view.dom);
-      await userEvent.keyboard("!");
-      expect(readEditorText(fixture.carrier, contentId)).toEqual({
-        text: "alpha!",
-        spans: [
-          { text: "alpha", origin: original },
-          { text: "!", origin: editing },
-        ],
-      });
-      unmountCarrierEditor(fixture);
-    });
+    it.each(mediaTypes)(
+      `%s publishes Chromium keyboard input to ${layoutName}`,
+      async (mediaType) => {
+        const fixture = mountCarrierEditor(
+          factory,
+          "alpha",
+          undefined,
+          mediaType,
+        );
+        fixture.editor.view.dispatch(
+          fixture.editor.view.state.tr.setSelection(
+            TextSelection.create(fixture.editor.view.state.doc, 5),
+          ),
+        );
+        await userEvent.click(fixture.editor.view.dom);
+        await userEvent.keyboard("!");
+        expect(readEditorText(fixture.carrier, contentId)).toEqual({
+          text: "alpha!",
+          spans: [
+            { text: "alpha", origin: original },
+            { text: "!", origin: editing },
+          ],
+        });
+        verifyReopen(fixture, mediaType);
+        unmountCarrierEditor(fixture);
+      },
+    );
 
     it(`parses <br> and edits text on ${layoutName}`, async () => {
       const fixture = mountCarrierEditor(factory, "a\nb");
@@ -469,127 +495,157 @@ describe("direct ProseMirror browser qualification", () => {
       unmountCarrierEditor(fixture);
     });
 
-    it(`publishes one IME action through ${layoutName}`, async () => {
-      const fixture = mountCarrierEditor(factory);
-      fixture.editor.view.dom.dispatchEvent(
-        new CompositionEvent("compositionstart"),
-      );
-      fixture.editor.view.dispatch(
-        fixture.editor.view.state.tr.insertText("あ", 5),
-      );
-      expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
-      fixture.editor.view.dom.dispatchEvent(
-        new CompositionEvent("compositionend"),
-      );
-      await waitForCompositionFlush();
-      expect(readEditorText(fixture.carrier, contentId)).toEqual({
-        text: "alphaあ",
-        spans: [
-          { text: "alpha", origin: original },
-          { text: "あ", origin: editing },
-        ],
-      });
-      fixture.editor.undo();
-      expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
-      unmountCarrierEditor(fixture);
-    });
+    it.each(mediaTypes)(
+      `%s publishes one IME action through ${layoutName}`,
+      async (mediaType) => {
+        const fixture = mountCarrierEditor(
+          factory,
+          "alpha",
+          undefined,
+          mediaType,
+        );
+        fixture.editor.view.dom.dispatchEvent(
+          new CompositionEvent("compositionstart"),
+        );
+        fixture.editor.view.dispatch(
+          fixture.editor.view.state.tr.insertText("あ", 5),
+        );
+        expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
+        fixture.editor.view.dom.dispatchEvent(
+          new CompositionEvent("compositionend"),
+        );
+        await waitForCompositionFlush();
+        expect(readEditorText(fixture.carrier, contentId)).toEqual({
+          text: "alphaあ",
+          spans: [
+            { text: "alpha", origin: original },
+            { text: "あ", origin: editing },
+          ],
+        });
+        verifyReopen(fixture, mediaType);
+        fixture.editor.undo();
+        expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
+        verifyReopen(fixture, mediaType);
+        unmountCarrierEditor(fixture);
+      },
+    );
 
-    it(`keeps deferred IME text after transient transactions on ${layoutName}`, async () => {
-      const fixture = mountCarrierEditor(factory);
-      const { view } = fixture.editor;
-      view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
-      view.dispatch(view.state.tr.insertText("a", 5));
-      view.dom.dispatchEvent(new CompositionEvent("compositionend"));
+    it.each(mediaTypes)(
+      `%s keeps deferred IME text after transient transactions on ${layoutName}`,
+      async (mediaType) => {
+        const fixture = mountCarrierEditor(
+          factory,
+          "alpha",
+          undefined,
+          mediaType,
+        );
+        const { view } = fixture.editor;
+        view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
+        view.dispatch(view.state.tr.insertText("a", 5));
+        view.dom.dispatchEvent(new CompositionEvent("compositionend"));
 
-      // ProseMirror can publish selection and mark updates before its final
-      // composition mutation. Neither is a separate semantic text action.
-      view.dispatch(
-        view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)),
-      );
-      view.dispatch(
-        view.state.tr.addMark(
-          0,
-          1,
-          qualificationProseMirrorSchema.marks.em.create(),
-        ),
-      );
-      expect(fixture.published).toHaveLength(0);
-
-      queueMicrotask(() =>
+        // ProseMirror can publish selection and mark updates before its final
+        // composition mutation. Neither is a separate semantic text action.
         view.dispatch(
-          view.state.tr.insertText("b", 6).setMeta("composition", 1),
-        ),
-      );
-      await waitForCompositionFlush();
-      expect(fixture.published).toHaveLength(1);
-      expect(fixture.published[0]?.payloads).toEqual([
-        {
-          kind: "insert-text",
-          inlineContentId: contentId,
-          offset: 5,
-          text: "a",
-          origin: editing,
-        },
-        {
-          kind: "insert-text",
-          inlineContentId: contentId,
-          offset: 6,
-          text: "b",
-          origin: editing,
-        },
-      ]);
-      expect(readEditorText(fixture.carrier, contentId).text).toBe("alphaab");
-      unmountCarrierEditor(fixture);
-    });
+          view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)),
+        );
+        view.dispatch(
+          view.state.tr.addMark(
+            0,
+            1,
+            qualificationProseMirrorSchema.marks.em.create(),
+          ),
+        );
+        expect(fixture.published).toHaveLength(0);
 
-    it(`refuses copy and cut until IME publication on ${layoutName}`, async () => {
-      const fixture = mountCarrierEditor(factory);
-      const view = fixture.editor.view;
-      view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
-      view.dispatch(view.state.tr.insertText("X", 1));
-      view.dispatch(
-        view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 2)),
-      );
-      expect(view.state.doc.textContent).toBe("aXlpha");
-      expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
+        queueMicrotask(() =>
+          view.dispatch(
+            view.state.tr.insertText("b", 6).setMeta("composition", 1),
+          ),
+        );
+        await waitForCompositionFlush();
+        expect(fixture.published).toHaveLength(1);
+        expect(fixture.published[0]?.payloads).toEqual([
+          {
+            kind: "insert-text",
+            inlineContentId: contentId,
+            offset: 5,
+            text: "a",
+            origin: editing,
+          },
+          {
+            kind: "insert-text",
+            inlineContentId: contentId,
+            offset: 6,
+            text: "b",
+            origin: editing,
+          },
+        ]);
+        expect(readEditorText(fixture.carrier, contentId).text).toBe("alphaab");
+        verifyReopen(fixture, mediaType);
+        unmountCarrierEditor(fixture);
+      },
+    );
 
-      for (const phase of ["composing", "ending"] as const) {
-        if (phase === "ending")
-          view.dom.dispatchEvent(new CompositionEvent("compositionend"));
-        for (const kind of ["copy", "cut"] as const) {
-          const transfer = new DataTransfer();
-          transfer.setData("text/plain", "unchanged");
-          const event = clipboardEvent(kind, transfer);
-          view.dom.dispatchEvent(event);
-          expect(event.defaultPrevented).toBe(true);
-          expect(transfer.getData("text/plain")).toBe("unchanged");
-        }
+    it.each(mediaTypes)(
+      `%s refuses copy and cut until IME publication on ${layoutName}`,
+      async (mediaType) => {
+        const fixture = mountCarrierEditor(
+          factory,
+          "alpha",
+          undefined,
+          mediaType,
+        );
+        const view = fixture.editor.view;
+        view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
+        view.dispatch(view.state.tr.insertText("X", 1));
+        view.dispatch(
+          view.state.tr.setSelection(
+            TextSelection.create(view.state.doc, 1, 2),
+          ),
+        );
         expect(view.state.doc.textContent).toBe("aXlpha");
         expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
-        expect(fixture.published).toEqual([]);
-        expect(fixture.copySource()).toBeUndefined();
-      }
 
-      await waitForCompositionFlush();
-      expect(fixture.published).toHaveLength(1);
-      expect(readEditorText(fixture.carrier, contentId)).toEqual({
-        text: "aXlpha",
-        spans: [
-          { text: "a", origin: original },
-          { text: "X", origin: editing },
-          { text: "lpha", origin: original },
-        ],
-      });
-      const copied = new DataTransfer();
-      view.dom.dispatchEvent(clipboardEvent("copy", copied));
-      expect(copied.getData("text/plain")).toBe("X");
-      const cut = new DataTransfer();
-      view.dom.dispatchEvent(clipboardEvent("cut", cut));
-      expect(cut.getData("text/plain")).toBe("X");
-      expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
-      expect(fixture.published).toHaveLength(2);
-      unmountCarrierEditor(fixture);
-    });
+        for (const phase of ["composing", "ending"] as const) {
+          if (phase === "ending")
+            view.dom.dispatchEvent(new CompositionEvent("compositionend"));
+          for (const kind of ["copy", "cut"] as const) {
+            const transfer = new DataTransfer();
+            transfer.setData("text/plain", "unchanged");
+            const event = clipboardEvent(kind, transfer);
+            view.dom.dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(true);
+            expect(transfer.getData("text/plain")).toBe("unchanged");
+          }
+          expect(view.state.doc.textContent).toBe("aXlpha");
+          expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
+          expect(fixture.published).toEqual([]);
+          expect(fixture.copySource()).toBeUndefined();
+        }
+
+        await waitForCompositionFlush();
+        expect(fixture.published).toHaveLength(1);
+        expect(readEditorText(fixture.carrier, contentId)).toEqual({
+          text: "aXlpha",
+          spans: [
+            { text: "a", origin: original },
+            { text: "X", origin: editing },
+            { text: "lpha", origin: original },
+          ],
+        });
+        const copied = new DataTransfer();
+        view.dom.dispatchEvent(clipboardEvent("copy", copied));
+        expect(copied.getData("text/plain")).toBe("X");
+        const cut = new DataTransfer();
+        view.dom.dispatchEvent(clipboardEvent("cut", cut));
+        expect(cut.getData("text/plain")).toBe("X");
+        expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
+        expect(fixture.published).toHaveLength(2);
+        verifyReopen(fixture, mediaType);
+        unmountCarrierEditor(fixture);
+      },
+    );
 
     it(`uses ${layoutName} anchors to reconcile browser undo`, async () => {
       const fixture = mountCarrierEditor(factory);
@@ -866,45 +922,66 @@ describe("direct ProseMirror browser qualification", () => {
       unmountCarrierEditor(fixture);
     });
 
-    it(`refuses cut when the plain clipboard transport fails on ${layoutName}`, () => {
-      const fixture = mountCarrierEditor(factory);
-      fixture.editor.view.dispatch(
-        fixture.editor.view.state.tr.setSelection(
-          TextSelection.create(fixture.editor.view.state.doc, 1, 4),
-        ),
-      );
-      const failing = clipboardEventWithTransport("cut", {
-        getData: () => "",
-        setData: (type) => {
-          if (type === "text/plain")
-            throw new DOMException("Clipboard unavailable.", "NotAllowedError");
-        },
-      });
-      fixture.editor.view.dom.dispatchEvent(failing);
-      const missing = clipboardEvent("cut", new DataTransfer());
-      Object.defineProperty(missing, "clipboardData", { value: null });
-      fixture.editor.view.dom.dispatchEvent(missing);
-      expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
-      expect(fixture.published).toEqual([]);
-      unmountCarrierEditor(fixture);
-    });
+    it.each(mediaTypes)(
+      `%s refuses cut when the plain clipboard transport fails on ${layoutName}`,
+      (mediaType) => {
+        const fixture = mountCarrierEditor(
+          factory,
+          "alpha",
+          undefined,
+          mediaType,
+        );
+        fixture.editor.view.dispatch(
+          fixture.editor.view.state.tr.setSelection(
+            TextSelection.create(fixture.editor.view.state.doc, 1, 4),
+          ),
+        );
+        const failing = clipboardEventWithTransport("cut", {
+          getData: () => "",
+          setData: (type) => {
+            if (type === "text/plain")
+              throw new DOMException(
+                "Clipboard unavailable.",
+                "NotAllowedError",
+              );
+          },
+        });
+        fixture.editor.view.dom.dispatchEvent(failing);
+        const missing = clipboardEvent("cut", new DataTransfer());
+        Object.defineProperty(missing, "clipboardData", { value: null });
+        fixture.editor.view.dom.dispatchEvent(missing);
+        expect(readEditorText(fixture.carrier, contentId).text).toBe("alpha");
+        expect(fixture.published).toEqual([]);
+        verifyReopen(fixture, mediaType);
+        unmountCarrierEditor(fixture);
+      },
+    );
 
-    it(`publishes a browser cut through ${layoutName}`, () => {
-      const fixture = mountCarrierEditor(factory);
-      fixture.editor.view.dispatch(
-        fixture.editor.view.state.tr.setSelection(
-          TextSelection.create(fixture.editor.view.state.doc, 1, 4),
-        ),
-      );
-      const cut = new DataTransfer();
-      fixture.editor.view.dom.dispatchEvent(clipboardEvent("cut", cut));
-      expect(cut.getData("text/plain")).toBe("lph");
-      expect(readEditorText(fixture.carrier, contentId)).toEqual({
-        text: "aa",
-        spans: [{ text: "aa", origin: original }],
-      });
-      unmountCarrierEditor(fixture);
-    });
+    it.each(mediaTypes)(
+      `%s publishes a browser cut through ${layoutName}`,
+      (mediaType) => {
+        const fixture = mountCarrierEditor(
+          factory,
+          "alpha",
+          undefined,
+          mediaType,
+        );
+        fixture.editor.view.dispatch(
+          fixture.editor.view.state.tr.setSelection(
+            TextSelection.create(fixture.editor.view.state.doc, 1, 4),
+          ),
+        );
+        const cut = new DataTransfer();
+        fixture.editor.view.dom.dispatchEvent(clipboardEvent("cut", cut));
+        expect(cut.getData("text/plain")).toBe("lph");
+        expect(readEditorText(fixture.carrier, contentId)).toEqual({
+          text: "aa",
+          spans: [{ text: "aa", origin: original }],
+        });
+        verifyReopen(fixture, mediaType);
+        unmountCarrierEditor(fixture);
+      },
+    );
   }
 
   it("mounts a real Chromium editor and publishes one native edit", () => {
