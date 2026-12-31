@@ -240,8 +240,6 @@ export interface ImmutableRunPreparedTransitionV1 {
     blockId: BlockId;
     /** Destination InlineContent identity. */
     inlineContentId: InlineContentId;
-    /** Exact payload operation indices that authored the copied destination. */
-    operationIndexes?: readonly number[];
   }>[];
 }
 
@@ -451,6 +449,13 @@ export function prepareImmutableRunApplyCommandV1<Position>(
     else
       transition = inferTextCopy(copySource, state.view, structural, payloads);
   }
+  if (input.transition)
+    assertTransitionReplacements(
+      input.transition.destinations.map(
+        ({ inlineContentId }) => inlineContentId,
+      ),
+      payloads,
+    );
   const claim = originClaim(context, payloads, transition !== undefined);
   if (context.newOrigin && !state.view.checkOrigin)
     throw new TypeError("Origin catalog index is unavailable.");
@@ -759,6 +764,35 @@ interface TransitionUnitGroup {
   readonly units: readonly TransitionUnit[];
 }
 
+// A pure transition preserves source Origins. Every authored payload must
+// therefore belong to a declared destination and be covered by its mapping.
+// Paste validates its different shape (selection deletion and contiguous
+// inserts) separately in inferTextCopy.
+function assertTransitionReplacements(
+  destinations: readonly string[],
+  payloads: readonly IntegratedPayloadChange[],
+): void {
+  let cursor = 0;
+  for (const id of destinations) {
+    const first = payloads[cursor++];
+    if (first?.kind !== "replace-text" || first.inlineContentId !== id)
+      throw new TypeError(
+        "Each transition destination requires a text replacement.",
+      );
+    let offset = first.text.length;
+    for (;;) {
+      const span = payloads[cursor];
+      if (span?.kind !== "insert-text") break;
+      if (span.inlineContentId !== id || span.offset !== offset)
+        throw new TypeError("Transition destination spans must be contiguous.");
+      offset += span.text.length;
+      cursor++;
+    }
+  }
+  if (cursor !== payloads.length)
+    throw new TypeError("Transition includes unrelated payload operations.");
+}
+
 function prepareApplyTransition(
   input: PrepareApplyTransitionInput,
 ): OperationPlan {
@@ -831,36 +865,12 @@ function prepareApplyTransition(
       destinationOwner !== destination.blockId
     )
       throw new TypeError("Fixture transition destination owner differs.");
-    const allMatches = payloads
+    const matches = payloads
       .map((operation, index) => ({ operation, index }))
       .filter(
         ({ operation }) =>
-          operation.inlineContentId === destination.inlineContentId,
-      );
-    const selected =
-      destination.operationIndexes === undefined
-        ? allMatches
-        : destination.operationIndexes.map((index) => ({
-            operation: payloads[index]!,
-            index,
-          }));
-    const matches = selected.filter(
-      ({ operation }) =>
-        operation?.kind === "replace-text" || operation?.kind === "insert-text",
-    );
-    if (
-      matches.length === 0 ||
-      !(
-        matches[0]!.operation.kind === "replace-text" ||
-        matches.every(({ operation }) => operation.kind === "insert-text")
-      ) ||
-      (matches[0]!.operation.kind === "replace-text" &&
-        matches
-          .slice(1)
-          .some(({ operation }) => operation.kind !== "insert-text"))
-    )
-      throw new TypeError(
-        "Fixture transition destination requires one text replacement.",
+          operation.inlineContentId === destination.inlineContentId &&
+          operation.kind !== "delete-text",
       );
     const output = input.descriptorById.get(destination.inlineContentId);
     const selectedDescriptor = state.view.descriptorOf(
@@ -924,6 +934,8 @@ function prepareApplyTransition(
   const boundaryMappings: TransitionBody[6][number][] = [];
   const flattenedSources = sourceGroups.flatMap((group) => group.units);
   if (transition.kind === "copy") {
+    if (!flattenedSources.length)
+      throw new TypeError("Copy transition maps no source material.");
     for (const destination of destinationGroups) {
       mapTransitionUnits(
         flattenedSources,
@@ -3220,6 +3232,10 @@ function validateApplyTransition(
     throw new TypeError("Apply transition row has unrelated members.");
   const transition = transitions[0]!.record[10] as TransitionBody;
   const kind = transition[1];
+  if (kind === "restore")
+    throw new TypeError(
+      "Restore transition cannot belong to an apply command.",
+    );
   if (kind === "copy" && transition[3].length !== 1)
     throw new TypeError("Copy transition requires one source scope.");
   const sourceRoot = copySource?.view.root ?? body[1];
@@ -3231,15 +3247,21 @@ function validateApplyTransition(
   const sourceView = copySource?.view ?? provider.view(sourceRoot);
   // Paste claims one exact contiguous selection. Recompute the interval
   // independently, rather than accepting a subset supplied by the mappings.
+  const payloads = operations.map(({ operation }) => operation);
   const paste =
-    copySource && operations[0]?.operation.kind !== "replace-text"
+    copySource && payloads[0]?.kind !== "replace-text"
       ? inferTextCopy(
           copySource,
           provider.authoredBase(manifest.ref).view,
           body[6],
-          operations.map(({ operation }) => operation),
+          payloads,
         )
       : undefined;
+  if (!paste)
+    assertTransitionReplacements(
+      transition[4].map((scope) => scope[1]),
+      payloads,
+    );
   if (
     paste &&
     (paste.sources[0]!.inlineContentId !== transition[3][0]![1] ||

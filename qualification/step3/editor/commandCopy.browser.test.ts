@@ -1,0 +1,227 @@
+import { TextSelection } from "prosemirror-state";
+import { describe, expect, it } from "vitest";
+import {
+  parseBlockId,
+  parseDocumentId,
+  parseInlineContentId,
+} from "../../../src/domain/index.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
+import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
+import {
+  qualificationEffectIdentity,
+  type QualificationEffectContext,
+} from "../integrated/effectContext.js";
+import {
+  projectOrigins,
+  readOriginCatalog,
+} from "../integrated/originCatalog.js";
+import type { LocalDensePosition } from "../structure/localDensePosition.js";
+import { STEP3_PRIVATE_CLIPBOARD_TYPE } from "./clipboard.js";
+import { mountProseMirrorEditor } from "./prosemirrorAdapter.js";
+import { readEditorText, sameAttributedRange } from "./semanticText.js";
+
+const documentId = parseDocumentId("8a000000-0000-4000-8000-000000000001");
+const root = parseBlockId("8a000000-0000-4000-8000-000000000002");
+const inlineContentId = parseInlineContentId(
+  "8a000000-0000-4000-8000-000000000003",
+);
+const author = { id: "original", kind: "human" } as const;
+const assistant = { id: "suggestion", kind: "ai" } as const;
+const imported = { id: "plain", kind: "imported" } as const;
+const paste = { actorId: "paster", effectId: "paste" };
+
+function dispatch(
+  carrier: IntegratedDocumentCarrier<LocalDensePosition>,
+  context: QualificationEffectContext,
+  type: "copy" | "paste",
+  from: number,
+  to: number,
+  clipboardData: DataTransfer,
+): void {
+  const element = document.createElement("div");
+  document.body.append(element);
+  const read = () => readEditorText(carrier, inlineContentId);
+  let publications = 0;
+  const editor = mountProseMirrorEditor<LocalDensePosition>({
+    element,
+    inlineContentId,
+    buffer: read(),
+    readCurrentBuffer: read,
+    origin: author,
+    pasteOrigin: imported,
+    nextContext: () => context,
+    publish: (change) => {
+      carrier.applyChange(change);
+      publications++;
+    },
+    textPositions: {
+      create: (offset, affinity) =>
+        carrier.createStableTextPosition(inlineContentId, offset, affinity),
+      resolve: (position) => carrier.resolveStableTextPosition(position),
+    },
+    clipboard: {
+      documentId,
+      originCatalog: readOriginCatalog(carrier),
+      limits: { maxEncodedLength: 4096, maxTextLength: 64, maxSpans: 2 },
+      nextCopyReference: () => carrier.captureHistoricalState(),
+      isStableSourceFragment: (reference, spans) => {
+        const source = carrier
+          .materializeHistoricalState(reference)
+          .payloads.get(inlineContentId);
+        const text = spans.map((span) => span.text).join("");
+        if (source?.kind !== "text" || !text) return false;
+        const index = source.text.indexOf(text);
+        return (
+          index >= 0 &&
+          sameAttributedRange(
+            source,
+            index,
+            index + text.length,
+            { text, spans },
+            0,
+            text.length,
+          )
+        );
+      },
+    },
+  });
+  try {
+    const { view } = editor;
+    view.dispatch(
+      view.state.tr.setSelection(
+        TextSelection.create(view.state.doc, from, to),
+      ),
+    );
+    const event = new ClipboardEvent(type, {
+      clipboardData,
+      bubbles: true,
+      cancelable: true,
+    });
+    view.dom.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(publications).toBe(type === "copy" ? 0 : 1);
+    expect(view.state.doc.textContent).toBe(read().text);
+  } finally {
+    editor.unmount();
+    element.remove();
+  }
+}
+
+for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
+  describe(`${factory.candidate} mounted command-byte clipboard`, () => {
+    for (const mediaType of ["text/plain", "text/markdown"]) {
+      it(`pastes multiple ${mediaType} Origins over a selection from a reopened retained Version`, () => {
+        const source = factory.create(root);
+        source.applyChange({
+          inlineContents: [{ blockId: root, inlineContentId }],
+          payloads: [
+            {
+              kind: "replace-text",
+              inlineContentId,
+              mediaType,
+              text: "L▲R[xx]",
+              origin: author,
+            },
+          ],
+          context: {
+            actorId: "writer",
+            effectId: "first",
+            newOrigin: { ...author, agentId: "writer" },
+          },
+        });
+        source.applyChange({
+          payloads: [
+            {
+              kind: "insert-text",
+              inlineContentId,
+              offset: 2,
+              text: "猫",
+              origin: assistant,
+            },
+          ],
+          context: {
+            actorId: "writer",
+            effectId: "second",
+            newOrigin: { ...assistant, agentId: "assistant" },
+          },
+        });
+        const data = new DataTransfer();
+        dispatch(source, paste, "copy", 1, 3, data);
+        expect(data.getData("text/plain")).toBe("▲猫");
+        const privateText = data.getData(STEP3_PRIVATE_CLIPBOARD_TYPE);
+        const { sourceReference } = JSON.parse(privateText) as {
+          sourceReference: string;
+        };
+        const target = factory.load(source.encode());
+        target.applyChange({
+          payloads: [
+            { kind: "delete-text", inlineContentId, start: 1, end: 3 },
+          ],
+          context: { actorId: "writer", effectId: "delete" },
+        });
+        expect(projectOrigins(target).origins.has(assistant.id)).toBe(false);
+        const before = target.encode();
+        dispatch(target, paste, "paste", 3, 5, data);
+        const recovered = factory.load(target.encode());
+        const result = projectOrigins(recovered);
+        expect(result.snapshot.payloads.get(inlineContentId)).toEqual({
+          kind: "text",
+          mediaType,
+          text: "LR[▲猫]",
+          spans: [
+            { text: "LR[▲", origin: author },
+            { text: "猫", origin: assistant },
+            { text: "]", origin: author },
+          ],
+        });
+        expect(result.origins).toEqual(
+          projectOrigins(recovered, sourceReference).origins,
+        );
+        expect(
+          recovered.effects().get(qualificationEffectIdentity(paste)),
+        ).toEqual({
+          ...paste,
+          source: { kind: "copy", reference: sourceReference },
+        });
+
+        const collapsed = factory.load(before);
+        dispatch(collapsed, paste, "paste", 3, 3, data);
+        const inserted = factory.load(collapsed.encode());
+        expect(readEditorText(inserted, inlineContentId)).toEqual({
+          text: "LR[▲猫xx]",
+          spans: [
+            { text: "LR[▲", origin: author },
+            { text: "猫", origin: assistant },
+            { text: "xx]", origin: author },
+          ],
+        });
+        expect(inserted.effects()).toEqual(recovered.effects());
+
+        for (const invalid of ["{", privateText.padEnd(4097)]) {
+          const fallback = factory.load(before);
+          data.setData(STEP3_PRIVATE_CLIPBOARD_TYPE, invalid);
+          const context = {
+            ...paste,
+            newOrigin: { ...imported, agentId: "external" },
+          };
+          dispatch(fallback, context, "paste", 3, 5, data);
+          const reopened = factory.load(fallback.encode());
+          expect(readEditorText(reopened, inlineContentId)).toEqual({
+            text: "LR[▲猫]",
+            spans: [
+              { text: "LR[", origin: author },
+              { text: "▲猫", origin: imported },
+              { text: "]", origin: author },
+            ],
+          });
+          expect(
+            reopened.effects().get(qualificationEffectIdentity(context)),
+          ).toEqual(context);
+        }
+      });
+    }
+  });
+}
