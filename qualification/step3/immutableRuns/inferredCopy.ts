@@ -241,7 +241,10 @@ export function inferTextCopy(
     source.view,
   )) {
     if (location && inlineContentId !== location.id) continue;
-    if (descriptor?.kind !== "text" || descriptor.mediaType !== mediaType)
+    if (
+      descriptor?.kind !== "text" ||
+      (entity && descriptor.mediaType !== mediaType)
+    )
       continue;
     const projection = source.protocol.projectGeneration(
       source.view.root,
@@ -265,7 +268,7 @@ export function inferTextCopy(
         blockId,
         inlineContentId,
         generation: descriptor.generation,
-        mediaType,
+        mediaType: descriptor.mediaType,
         projection: {
           ...projection,
           text,

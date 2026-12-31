@@ -216,6 +216,51 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
             .effects()
             .get(qualificationEffectIdentity(paste)),
         ).toEqual({ ...paste, catalogPaste: true });
+        // Replace the same target on a peer while the capture remains local.
+        // A text fragment inserts characters, without relabelling the target.
+        const changed = factory.load(beforeCapture);
+        const different =
+          mediaType === "text/plain"
+            ? 'Text/Markdown; charset="UTF-8"'
+            : "text/plain";
+        const newer = { kind: "human", id: "replacement" } as const;
+        changed.applyChange({
+          context: {
+            actorId: "peer",
+            effectId: "replace",
+            newOrigin: { ...newer, agentId: "peer" },
+          },
+          payloads: [
+            {
+              kind: "replace-text",
+              inlineContentId,
+              mediaType: different,
+              origin: newer,
+              text: "xy",
+            },
+          ],
+        });
+        const reunited = factory.load(source.encode());
+        changed.mergeEncoded(source.encode());
+        reunited.mergeEncoded(changed.encode());
+        dispatch(changed, paste, "paste", 0, 1, data);
+        reunited.mergeEncoded(changed.encode());
+        const afterPaste = factory.load(reunited.encode());
+        expect(
+          projectOrigins(afterPaste).snapshot.payloads.get(inlineContentId),
+        ).toMatchObject({
+          mediaType: different,
+          text: "▲猫y",
+          spans: [
+            { text: "▲", origin: author },
+            { text: "猫", origin: assistant },
+            { text: "y", origin: newer },
+          ],
+        });
+        expect(
+          afterPaste.effects().get(qualificationEffectIdentity(paste))?.source
+            ?.reference,
+        ).toBe(sourceReference);
         const target = factory.load(source.encode());
         target.applyChange({
           payloads: [

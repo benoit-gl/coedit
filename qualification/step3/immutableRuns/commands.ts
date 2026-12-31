@@ -923,7 +923,13 @@ function prepareApplyTransition(
         : selectedDescriptor?.kind === "text"
           ? selectedDescriptor.mediaType
           : undefined;
-    if (destinationMediaType !== mediaType)
+    // Pasting an interval inserts attributed source characters into the
+    // selected text generation. Neither full Media Type is changed.
+    const interval =
+      transition.kind === "copy" &&
+      !output &&
+      selectedDescriptor?.kind === "text";
+    if (!interval && destinationMediaType !== mediaType)
       throw new TypeError("Fixture transition Media Types differ.");
     const generation =
       output?.[0] === "text"
@@ -3375,7 +3381,8 @@ function validateApplyTransition(
       !destinationView.isBlockLive(blockId) ||
       descriptor?.kind !== "text" ||
       !sameRef(descriptor.generation, scope[2]) ||
-      descriptor.mediaType !== mediaType
+      ((!paste || payloads[0]?.kind === "replace-text") &&
+        descriptor.mediaType !== mediaType)
     )
       throw new TypeError("Transition destination scope is invalid.");
     destinationProjections.set(
