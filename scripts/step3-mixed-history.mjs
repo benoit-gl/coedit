@@ -5,6 +5,7 @@ import { createServer } from "vite";
 // Reproduce with: node scripts/step3-mixed-history.mjs > mixed-history.json
 // Each sample makes a new carrier. Alternating order reduces systematic bias.
 const counts = [12, 40, 100];
+const commandBytes = process.argv[2] === "--command-bytes";
 const samples = 3;
 const server = await createServer({
   appType: "custom",
@@ -26,12 +27,17 @@ try {
       "qualification/step3/integrated/automergeIntegratedDocumentCarrier.ts",
     ),
   ]);
-  const factories = [
-    createYjsIntegratedDocumentCarrierFactory,
-    createAutomergeIntegratedDocumentCarrierFactory,
-  ].map((make) =>
-    make(localDensePositionAllocator, localDensePositionAllocator),
-  );
+  const { commandByteFactory, yjsCommandByteFactory } = commandBytes
+    ? await load("qualification/step3/immutableRuns/commandByteFixture.ts")
+    : {};
+  const factories = commandBytes
+    ? [yjsCommandByteFactory, commandByteFactory]
+    : [
+        createYjsIntegratedDocumentCarrierFactory,
+        createAutomergeIntegratedDocumentCarrierFactory,
+      ].map((make) =>
+        make(localDensePositionAllocator, localDensePositionAllocator),
+      );
   const rows = [];
   for (const count of counts)
     for (let iteration = 0; iteration < samples; iteration++) {
@@ -56,6 +62,7 @@ try {
     JSON.stringify(
       {
         schemaVersion: 1,
+        ...(commandBytes ? { layout: "command-bytes" } : {}),
         status: "completed",
         generatedAt: new Date().toISOString(),
         revision: process.env.GITHUB_SHA ?? null,

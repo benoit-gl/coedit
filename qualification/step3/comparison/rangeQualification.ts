@@ -132,6 +132,7 @@ export function measureRangeQualification(
   factory: IntegratedDocumentCarrierFactory<LocalDensePosition>,
   shape: RangeQualificationShape,
   now: () => number,
+  mediaType: "text/plain" | "text/markdown" = "text/plain",
 ): Record<string, unknown> {
   const extraLineageEdges = shape.extraLineageEdges ?? 0;
   if (
@@ -193,14 +194,14 @@ export function measureRangeQualification(
       {
         kind: "replace-text",
         inlineContentId: content,
-        mediaType: "text/plain",
+        mediaType,
         text: "abcd",
         origin,
       },
       ...Array.from({ length: shape.unrelatedBlocks }, (_, i) => ({
         kind: "replace-text" as const,
         inlineContentId: parseInlineContentId(uuid(200 + i)),
-        mediaType: "text/plain",
+        mediaType,
         text: `unrelated-${i}`,
         origin,
       })),
@@ -399,14 +400,14 @@ export function measureRangeQualification(
       {
         kind: "replace-text",
         inlineContentId: content,
-        mediaType: "text/plain",
+        mediaType,
         text: "ab",
         origin,
       },
       {
         kind: "replace-text",
         inlineContentId: splitContent,
-        mediaType: "text/plain",
+        mediaType,
         text: "cd",
         origin,
       },
@@ -454,7 +455,7 @@ export function measureRangeQualification(
       {
         kind: "replace-text",
         inlineContentId: content,
-        mediaType: "text/plain",
+        mediaType,
         text: "abcd",
         origin,
       },
@@ -538,7 +539,7 @@ export function measureRangeQualification(
       {
         kind: "replace-text",
         inlineContentId: content,
-        mediaType: "text/plain",
+        mediaType,
         text: "abcd",
         origin,
       },
@@ -570,6 +571,7 @@ export function measureRangeQualification(
   if (
     restoredSnapshot.inlineContentOwners.get(content) !== block ||
     restoredPayload?.kind !== "text" ||
+    restoredPayload.mediaType !== mediaType ||
     restoredPayload.text !== "abcd"
   )
     throw new Error("Restored text identity differs from fixture expectation.");
