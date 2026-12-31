@@ -149,45 +149,24 @@ for (const factory of factories) {
         effectId: "copy",
         source: { kind: "copy", reference: retained },
       } as const;
-      const copy = () =>
-        carrier.applyChange({
-          inlineContents: [{ inlineContentId: copiedContent, blockId: root }],
-          payloads: [
-            {
-              ...source,
-              kind: "replace-opaque",
-              inlineContentId: copiedContent,
-            },
-          ],
+      carrier.applyChange({
+        inlineContents: [{ inlineContentId: copiedContent, blockId: root }],
+        payloads: [
+          {
+            ...source,
+            kind: "replace-opaque",
+            inlineContentId: copiedContent,
+          },
+        ],
+        context,
+      });
+      source.bytes.fill(1);
+      for (const result of [carrier, factory.load(carrier.encode())]) {
+        expect(result.snapshot().payloads.get(copiedContent)).toEqual(original);
+        expect(result.snapshot().payloads.get(opaqueContent)).toEqual(original);
+        expect(result.effects().get(effectKey("copier", "copy"))).toEqual(
           context,
-        });
-      if (factory === commandByteFactory) {
-        // An atomic refusal is a capability gap. Do not substitute a replacement
-        // that drops the actor's copy derivation.
-        const before = carrier.encode();
-        const effects = carrier.effects();
-        expect(copy).toThrow(
-          "Common copy transition requires one pure destination insertion",
         );
-        expect(carrier.encode()).toEqual(before);
-        expect(carrier.effects()).toEqual(effects);
-        expect(carrier.snapshot()).toEqual(
-          carrier.materializeHistoricalState(retained),
-        );
-      } else {
-        copy();
-        source.bytes.fill(1);
-        for (const result of [carrier, factory.load(carrier.encode())]) {
-          expect(result.snapshot().payloads.get(copiedContent)).toEqual(
-            original,
-          );
-          expect(result.snapshot().payloads.get(opaqueContent)).toEqual(
-            original,
-          );
-          expect(result.effects().get(effectKey("copier", "copy"))).toEqual(
-            context,
-          );
-        }
       }
       carrier.applyChange({
         payloads: [
