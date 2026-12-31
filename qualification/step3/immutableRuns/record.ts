@@ -685,8 +685,9 @@ function normalizeManifestBody(
     )
       throw new TypeError("Genesis settings are invalid.");
     const context = canonicalContext(tuple[3]);
-    if (decodeEffectContext(context).newOrigin !== undefined)
-      throw new TypeError("Genesis cannot create an Origin.");
+    const decoded = decodeEffectContext(context);
+    if (decoded.newOrigin !== undefined || decoded.catalogPaste)
+      throw new TypeError("Genesis cannot create an Origin or paste.");
     if (effect === null || !effectMatchesContext(effect, context))
       throw new TypeError("Genesis context does not match its effect.");
     const normalizedSettings: GenesisBody[2] = Object.freeze([

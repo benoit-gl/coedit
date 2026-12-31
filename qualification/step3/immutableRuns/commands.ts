@@ -210,6 +210,8 @@ export interface PrepareImmutableRunApplyV1<Position> {
   readonly transition?: ImmutableRunPreparedTransitionV1;
   /** Exact source for an integrated entity copy or attributed clipboard paste. */
   readonly copySource?: ImmutableRunCopySourceV1;
+  /** Available only for private paste when a retained Version cannot be resolved. */
+  readonly pasteCatalog?: ReadonlyMap<string, QualificationOrigin>;
 }
 
 /** One already-resolved text scope used by private transition authoring. */
@@ -275,6 +277,38 @@ interface WorkingPayload {
   descriptor: ImmutableRunNativeDescriptorV1 | undefined;
   index: ImmutableRunSourceIndex | undefined;
   previousSource: RecordRef | null;
+}
+
+// A catalog proves attribution independently of the copy location. Never
+// attach a transition or source claim to an unresolved private fragment.
+function validateCatalogPaste(
+  catalog: ReadonlyMap<string, QualificationOrigin> | undefined,
+  payloads: readonly IntegratedPayloadChange[],
+  mixed: boolean,
+) {
+  const first = payloads[0];
+  if (
+    !catalog ||
+    mixed ||
+    !first ||
+    (first.kind !== "delete-text" && first.kind !== "insert-text")
+  )
+    throw new TypeError("Expected a catalog-validated text paste.");
+  let offset = first.kind === "delete-text" ? first.start : first.offset;
+  const inserts = first.kind === "delete-text" ? payloads.slice(1) : payloads;
+  if (!inserts.length)
+    throw new TypeError("Expected a nonempty catalog paste.");
+  for (const op of inserts) {
+    if (
+      op.kind !== "insert-text" ||
+      !op.text ||
+      op.inlineContentId !== first.inlineContentId ||
+      op.offset !== offset ||
+      catalog.get(op.origin.id)?.kind !== op.origin.kind
+    )
+      throw new TypeError("Invalid catalog paste or unresolved Origin.");
+    offset += op.text.length;
+  }
 }
 
 interface SourceCursor {
@@ -455,6 +489,12 @@ export function prepareImmutableRunApplyCommandV1<Position>(
         ({ inlineContentId }) => inlineContentId,
       ),
       payloads,
+    );
+  if (context.catalogPaste)
+    validateCatalogPaste(
+      input.pasteCatalog,
+      payloads,
+      structural.length !== 0 || transition !== undefined,
     );
   const claim = originClaim(context, payloads, transition !== undefined);
   if (context.newOrigin && !state.view.checkOrigin)
@@ -3104,6 +3144,24 @@ function validateApplyManifest(
     throw new TypeError("Envelope payload evidence presence is incorrect.");
 
   const rows = rowMap(body[5]);
+  if ("catalogPaste" in decodedContext) {
+    // A concurrent or later creation cannot authorize this paste. Only
+    // events already visible to its author may supply attribution.
+    const catalog = new Map<string, QualificationOrigin>();
+    for (const { record } of protocol.closure(body[1])) {
+      if (record[3] !== "context") continue;
+      const encoded = record[10][0];
+      if (typeof encoded !== "string")
+        throw new TypeError("Invalid Origin context.");
+      const event = decodeEffectContext(encoded).newOrigin;
+      if (event) catalog.set(event.id, event);
+    }
+    validateCatalogPaste(
+      catalog,
+      operations.map((row) => row.operation),
+      body[6].length !== 0 || rows.has("transition:0"),
+    );
+  }
   // This first cursor supports only ordinary fine edits. Every other form takes
   // the unchanged projection path and ends the contiguous exact-root segment.
   const eligible =

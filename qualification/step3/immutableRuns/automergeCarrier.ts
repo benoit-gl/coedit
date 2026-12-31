@@ -22,6 +22,7 @@ import {
   decodeEffectContext,
   type QualificationEffectContext,
 } from "../integrated/effectContext.js";
+import { readOriginCatalog } from "../integrated/originCatalog.js";
 import { isOrdinaryTextChange } from "../integrated/ordinaryEdit.js";
 import {
   captureHistoricalState,
@@ -150,7 +151,7 @@ class ImmutableRunCarrier<
   public applyFixtureTransition(
     input: ImmutableRunFixtureTransitionV1<Position>,
   ): void {
-    if (input.context.newOrigin)
+    if (input.context.newOrigin || input.context.catalogPaste)
       throw new TypeError("A transition cannot create an Origin.");
     for (const block of input.deleteBlockIds ?? []) {
       if (
@@ -330,7 +331,7 @@ class ImmutableRunCarrier<
       throw new TypeError(
         "Immutable-run restore context must name the exact retained token.",
       );
-    if (context?.newOrigin)
+    if (context?.newOrigin || context?.catalogPaste)
       throw new TypeError("A restore cannot create an Origin.");
     const baseContext = context ?? syntheticContext();
     const attributed: QualificationEffectContext = Object.freeze({
@@ -538,7 +539,7 @@ class ImmutableRunCarrier<
       );
     if (revision !== this.ordinaryRevision)
       throw new TypeError("Ordinary immutable-run revision is stale.");
-    if (!isOrdinaryTextChange(change))
+    if (change.context?.catalogPaste || !isOrdinaryTextChange(change))
       throw new TypeError(
         "Ordinary immutable-run change must be payload-only fine text.",
       );
@@ -730,6 +731,9 @@ class ImmutableRunCarrier<
       change,
       context,
       positionCodec: this.positionCodec,
+      ...(context.catalogPaste
+        ? { pasteCatalog: readOriginCatalog(this) }
+        : {}),
       ...(reference !== undefined
         ? {
             copySource: {

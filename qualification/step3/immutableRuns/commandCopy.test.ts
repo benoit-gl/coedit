@@ -48,6 +48,89 @@ function entity(inlineContentId: typeof original) {
 
 for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
   describe(`${factory.candidate} command-byte copy`, () => {
+    it("accepts only known Origins in one validated private paste without derivation", () => {
+      const carrier = factory.create(root);
+      carrier.applyChange({
+        ...entity(original),
+        context: { ...created, newOrigin: { ...author, agentId: "writer" } },
+        payloads: [
+          {
+            kind: "replace-text",
+            inlineContentId: original,
+            mediaType: "text/plain",
+            origin: author,
+            text: "seed",
+          },
+        ],
+      });
+      const context = {
+        actorId: "paster",
+        effectId: "private",
+        catalogPaste: true,
+      } as const;
+      const insert = {
+        kind: "insert-text",
+        inlineContentId: original,
+        offset: 0,
+        text: "p",
+        origin: author,
+      } as const;
+      const remove = {
+        kind: "delete-text",
+        inlineContentId: original,
+        start: 0,
+        end: 2,
+      } as const;
+      const bytes = carrier.encode();
+      const initial = projectOrigins(carrier);
+      for (const attempt of [
+        { context, payloads: [remove] },
+        {
+          context,
+          payloads: [insert, { ...insert, offset: 1, origin: imported }],
+        },
+        {
+          context,
+          payloads: [
+            insert,
+            {
+              ...insert,
+              offset: 1,
+              origin: { ...author, kind: "unknown" as const },
+            },
+          ],
+        },
+        { context, payloads: [insert, insert] },
+        { context, payloads: [opaque] },
+        {
+          context: {
+            ...context,
+            newOrigin: { ...imported, agentId: "external" },
+          },
+          payloads: [insert],
+        },
+        {
+          context: { ...context, source: copy("unresolved").source },
+          payloads: [insert],
+        },
+        { ...entity(other), context, payloads: [insert] },
+      ]) {
+        expect(() => carrier.applyChange(attempt)).toThrow();
+        expect(carrier.encode()).toEqual(bytes);
+        expect(projectOrigins(carrier)).toEqual(initial);
+      }
+      carrier.applyChange({ context, payloads: [remove, insert] });
+      const peer = factory.load(bytes);
+      peer.mergeEncoded(carrier.encode());
+      expect(projectOrigins(peer).origins).toEqual(initial.origins);
+      expect(peer.snapshot().payloads.get(original)).toMatchObject({
+        text: "ped",
+      });
+      expect(peer.effects().get(qualificationEffectIdentity(context))).toEqual(
+        context,
+      );
+    });
+
     it("resolves the exact historical opaque value and refuses ambiguous or inconsistent claims", () => {
       const seed = factory.create(root);
       seed.applyChange({

@@ -230,7 +230,9 @@ export interface ProseMirrorEditorMountOptions<Position> {
   /** Explicit imported/unknown Origin for ordinary clipboard paste. */
   readonly pasteOrigin: QualificationOrigin;
   /** Produces one fresh qualification context for each published action. */
-  readonly nextContext: () => QualificationEffectContext;
+  readonly nextContext: (
+    paste?: "external" | "catalog" | "copy",
+  ) => QualificationEffectContext;
   /** Applies one complete carrier-neutral semantic change. */
   readonly publish: (change: IntegratedDocumentChange<Position>) => void;
   /** Candidate-native anchors used only for qualification insertion undo. */
@@ -461,13 +463,14 @@ export function mountProseMirrorEditor<Position>(
       readonly text: string;
     },
     operations?: readonly EditorTextOperation[],
+    paste?: "external" | "catalog" | "copy",
   ): void {
     if (!sameBuffer(options.readCurrentBuffer(), before))
       throw new TypeError(
         "Editor publication has a stale canonical text base.",
       );
     const context = {
-      ...options.nextContext(),
+      ...options.nextContext(paste),
       ...(source === undefined ? {} : { source }),
     };
     const change =
@@ -796,6 +799,11 @@ export function mountProseMirrorEditor<Position>(
             insertion: decoded.spans,
           },
         ],
+        !decoded.privateOriginPreserved
+          ? "external"
+          : decoded.source
+            ? "copy"
+            : "catalog",
       );
     } catch (error) {
       resetViewToCurrent();
