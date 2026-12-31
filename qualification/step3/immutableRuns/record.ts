@@ -16,6 +16,7 @@ import type {
   IntegratedPayloadChange,
 } from "../integrated/carrier.js";
 import {
+  decodeEffectContext,
   encodeEffectContext,
   qualificationEffectIdentity,
 } from "../integrated/effectContext.js";
@@ -684,6 +685,8 @@ function normalizeManifestBody(
     )
       throw new TypeError("Genesis settings are invalid.");
     const context = canonicalContext(tuple[3]);
+    if (decodeEffectContext(context).newOrigin !== undefined)
+      throw new TypeError("Genesis cannot create an Origin.");
     if (effect === null || !effectMatchesContext(effect, context))
       throw new TypeError("Genesis context does not match its effect.");
     const normalizedSettings: GenesisBody[2] = Object.freeze([
@@ -1140,37 +1143,7 @@ function normalizeRelation(
 
 function canonicalContext(value: unknown): string {
   const encoded = requireString(value, "Encoded effect context");
-  const parsed: unknown = JSON.parse(encoded);
-  const object = exactObject(parsed, ["effectId", "actorId"], ["source"]);
-  const effectId = requireNonemptyString(
-    own(object, "effectId"),
-    "Context effect ID",
-  );
-  const actorId = requireNonemptyString(
-    own(object, "actorId"),
-    "Context actor ID",
-  );
-  const sourceValue = ownOptional(object, "source");
-  let canonical: string;
-  if (sourceValue === undefined) {
-    canonical = encodeEffectContext({ effectId, actorId });
-  } else {
-    const source = exactObject(sourceValue, ["kind", "reference"], []);
-    const sourceKind = own(source, "kind");
-    if (!(sourceKind === "copy" || sourceKind === "restore"))
-      throw new TypeError("Context derivation kind is invalid.");
-    canonical = encodeEffectContext({
-      effectId,
-      actorId,
-      source: {
-        kind: sourceKind,
-        reference: requireNonemptyString(
-          own(source, "reference"),
-          "Context source reference",
-        ),
-      },
-    });
-  }
+  const canonical = encodeEffectContext(decodeEffectContext(encoded));
   if (canonical !== encoded)
     throw new TypeError("Effect context is not canonically encoded.");
   return canonical;

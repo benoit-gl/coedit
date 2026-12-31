@@ -2,6 +2,7 @@ import {
   resolveImmutableRunParagraphRoute,
   type ImmutableRunParagraphRoute,
 } from "./joinRoute.js";
+import { OriginIndex } from "./originIndex.js";
 import {
   decodeRecordKeyV1,
   type CanonicalRecordEntry,
@@ -321,6 +322,9 @@ export class ImmutableRunProtocolV1 {
       if (!claimedMembers.has(key))
         fail("Command member Ref names a root record.");
 
+    // Check the complete union, including already verified branches. A pair
+    // of valid forks can independently allocate the same document-scoped ID.
+    OriginIndex.rebuild([...byRef.values()]);
     this.#validateRootGraph();
     if (settings[1] === 2 || settings[1] === 3)
       this.#indexConcurrentParagraphs(settings[1]);

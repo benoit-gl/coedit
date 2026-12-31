@@ -11,6 +11,7 @@ import type {
   PreparedImmutableRunCommandV1,
 } from "./commands.js";
 import type { CanonicalRecordEntry, RecordRef } from "./record.js";
+import { OriginIndex, type OriginClaim } from "./originIndex.js";
 
 /** Derived identity, liveness and descriptor caches common to both immutable-run stores. */
 export class WarmNativeView implements ImmutableRunNativeViewV1 {
@@ -28,6 +29,7 @@ export class WarmNativeView implements ImmutableRunNativeViewV1 {
   readonly #descriptors = new Map<string, ImmutableRunNativeDescriptorV1>();
   readonly #tokens = new Map<string, RecordRef[]>();
   readonly #effects = new Map<string, RecordRef>();
+  #origins = new OriginIndex();
 
   public constructor(
     cold: ImmutableRunNativeViewV1,
@@ -53,6 +55,7 @@ export class WarmNativeView implements ImmutableRunNativeViewV1 {
     this.#descriptors.clear();
     this.#tokens.clear();
     this.#effects.clear();
+    this.#origins = OriginIndex.rebuild(entries);
     this.blockIds.add(cold.rootBlockId);
     this.#liveBlocks.add(cold.rootBlockId);
     for (const entry of entries) this.consumeRecord(entry);
@@ -128,8 +131,14 @@ export class WarmNativeView implements ImmutableRunNativeViewV1 {
     return this.#effects.get(JSON.stringify([actorId, effectId]));
   }
 
+  /** Check a proposed reservation without modifying the committed index. */
+  public checkOrigin(claim: OriginClaim): void {
+    this.#origins.check(claim);
+  }
+
   /** Advance the derived facts of a verified publication. */
   public adopt(command: PreparedImmutableRunCommandV1): void {
+    this.#origins.add(command.originClaim);
     const affected = new Set<string>();
     for (const entry of command.entries) {
       this.consumeRecord(entry);
