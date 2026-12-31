@@ -85,7 +85,7 @@ export type QualificationStableTextPosition =
       readonly candidate: "yjs";
       /** Allowlisted text payload to which the position belongs. */
       readonly inlineContentId: InlineContentId;
-      /** Yjs relative-position bytes; never a portable document value. */
+      /** Yjs relative position or encoded source gap on the byte layout, private to its variant. */
       readonly encoded: Uint8Array;
     }
   | {

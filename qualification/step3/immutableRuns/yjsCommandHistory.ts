@@ -35,7 +35,8 @@ export function packYjsCommand(entries: readonly CanonicalRecordEntry[]): {
 
 // Only an edit observing multiple tips needs a stored join. Merely receiving a
 // concurrent edit never authors a Yjs update. Peers derive the same root.
-function joinOf(tips: readonly RecordRef[]): CanonicalRecordEntry {
+/** Derive the same virtual root on every replica observing these maximal commands. */
+export function joinOf(tips: readonly RecordRef[]): CanonicalRecordEntry {
   const sorted = [...tips].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const h = hex(
     encoder.encode(JSON.stringify(["yjs-command-join-v1", sorted])),
@@ -94,7 +95,7 @@ export function unpackYjsCommand(
   const join = joins[0];
   if (body[0] === "genesis" && body.length === 4 && records.length === 1)
     return { manifest, entries, parents: [], join };
-  if (body[0] !== "apply" || body.length !== 8)
+  if ((body[0] !== "apply" && body[0] !== "restore") || body.length !== 8)
     throw new TypeError("Unsupported Yjs command.");
   if (!join) return { manifest, entries, parents: [body[1]], join };
   const parents = join.record[10][0] as readonly RecordRef[];

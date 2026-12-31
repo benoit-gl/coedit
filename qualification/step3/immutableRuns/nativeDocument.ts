@@ -3096,7 +3096,8 @@ export function captureSnapshot(
   });
 }
 
-function sameCaptureSnapshot(
+/** Compare retained values independently of map enumeration order. */
+export function sameCaptureSnapshot(
   left: IntegratedDocumentSnapshot<string>,
   right: IntegratedDocumentSnapshot<string>,
 ): boolean {
