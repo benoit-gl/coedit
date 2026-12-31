@@ -166,6 +166,26 @@ export class YjsByteStore {
     ]);
   }
 
+  /**
+   * Stage complete state on a new writer for bulk reconciliation. Reject
+   * equivocation before native update union can hide a different value with
+   * the same clock or map key. No mutation of the accepted replica.
+   */
+  public merged(bytes: Uint8Array): YjsByteStore {
+    const native = this.#ready();
+    const peer = YjsByteStore.load(bytes);
+    const incoming = peer.encode();
+    for (const entry of decode(incoming)) {
+      if (contains(native, entry)) continue;
+      if (
+        native.ids.has(entry.key) ||
+        entry.id.clock < (native.clocks.get(entry.id.client) ?? 0)
+      )
+        throw new TypeError("Conflicting Yjs command identity.");
+    }
+    return YjsByteStore.load(Y.mergeUpdates([this.encode(), incoming]));
+  }
+
   /** Returns a complete native snapshot independent of the recovery journal. */
   public encode(): Uint8Array {
     return Y.encodeStateAsUpdate(this.#ready().doc);

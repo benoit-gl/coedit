@@ -1,3 +1,4 @@
+import { YjsImmutableRunDocument } from "./yjsNativeDocument.js";
 import {
   WarmNativeView,
   qualificationKind,
@@ -102,14 +103,13 @@ export interface ImmutableRunFixtureTransitionV1<Position> {
  * Qualification-only integrated carrier backed by immutable source runs.
  *
  * @remarks Warm apply prepares against operation-sized caches and publishes one
- * native Automerge change. Full record/history validation is restricted to
- * creation, load, merge, and explicit recovery. Restore and fixture-transition
- * authoring are refused until their closed validators are implemented.
+ * native command. Both byte stores share the same validated authoring, copy,
+ * recovery and projection logic. Native integration remains store-specific.
  */
-class AutomergeImmutableRunCarrier<
+class ImmutableRunCarrier<
   Position,
 > implements IntegratedDocumentCarrier<Position> {
-  public readonly candidate = "automerge" as const;
+  public readonly candidate: "automerge" | "yjs";
   private activation: ImmutableRunNativeActivationV1;
   private readonly view: WarmNativeView;
   private readonly sourceIndexes = new Map<string, ImmutableRunSourceIndex>();
@@ -119,10 +119,13 @@ class AutomergeImmutableRunCarrier<
   private derivedStateValid = true;
 
   public constructor(
-    private readonly native: AutomergeImmutableRunDocument,
+    private readonly native:
+      AutomergeImmutableRunDocument | YjsImmutableRunDocument,
     private readonly positionCodec: StructuralPositionCodec<Position>,
     private readonly options: IntegratedCarrierQualificationOptions,
   ) {
+    this.candidate =
+      native instanceof YjsImmutableRunDocument ? "yjs" : "automerge";
     this.activation = native.activate();
     const cold = this.activation.provider.view(this.activation.root);
     this.view = new WarmNativeView(cold, this.activation.entries);
@@ -147,6 +150,8 @@ class AutomergeImmutableRunCarrier<
   public applyFixtureTransition(
     input: ImmutableRunFixtureTransitionV1<Position>,
   ): void {
+    if (input.context.newOrigin)
+      throw new TypeError("A transition cannot create an Origin.");
     for (const block of input.deleteBlockIds ?? []) {
       if (
         input.kind !== "merge" ||
@@ -325,6 +330,8 @@ class AutomergeImmutableRunCarrier<
       throw new TypeError(
         "Immutable-run restore context must name the exact retained token.",
       );
+    if (context?.newOrigin)
+      throw new TypeError("A restore cannot create an Origin.");
     const baseContext = context ?? syntheticContext();
     const attributed: QualificationEffectContext = Object.freeze({
       actorId: baseContext.actorId,
@@ -418,8 +425,13 @@ class AutomergeImmutableRunCarrier<
     );
   }
 
-  /** Reports the pinned Automerge lifecycle honestly. */
+  /** Report the lifecycle of the backing library without simulating compaction. */
   public nativeLifecycle() {
+    if (this.candidate === "yjs")
+      return {
+        kind: "automatic-garbage-collection" as const,
+        availability: "supported" as const,
+      };
     return {
       kind: "none" as const,
       availability: "unavailable" as const,
@@ -550,6 +562,12 @@ class AutomergeImmutableRunCarrier<
     if (index === undefined)
       throw new TypeError("Text generation index is unavailable.");
     const position = index.createPosition(editorUtf16Offset, affinity);
+    if (this.candidate === "yjs")
+      return Object.freeze({
+        candidate: "yjs",
+        inlineContentId,
+        encoded: new TextEncoder().encode(JSON.stringify(position)),
+      });
     return Object.freeze({
       candidate: "automerge",
       inlineContentId,
@@ -564,19 +582,30 @@ class AutomergeImmutableRunCarrier<
   ): number | undefined {
     if (
       !this.derivedStateValid ||
-      position.candidate !== "automerge" ||
+      position.candidate !== this.candidate ||
       !this.isLivePayloadTarget(position.inlineContentId)
     )
       return undefined;
     const descriptor = this.view.descriptorOf(position.inlineContentId);
     if (
       descriptor?.kind !== "text" ||
-      position.textObjectId !== encodeRefValue(descriptor.generation)
+      (position.candidate === "automerge" &&
+        position.textObjectId !== encodeRefValue(descriptor.generation))
     )
       return undefined;
     const index = this.sourceIndexes.get(descriptor.generation[0]);
     if (index === undefined) return undefined;
-    return index.resolvePosition(decodePosition(position.cursor));
+    const cursor = decodePosition(
+      position.candidate === "yjs"
+        ? new TextDecoder("utf-8", { fatal: true }).decode(position.encoded)
+        : position.cursor,
+    );
+    if (
+      encodeRefValue(cursor.generation) !==
+      encodeRefValue(descriptor.generation)
+    )
+      return undefined;
+    return index.resolvePosition(cursor);
   }
 
   /** Encodes complete candidate state. */
@@ -590,6 +619,8 @@ class AutomergeImmutableRunCarrier<
     message: Parameters<AutomergeImmutableRunDocument["stageSync"]>[1],
   ) {
     this.assertDerivedState();
+    if (this.native instanceof YjsImmutableRunDocument)
+      return this.receiveYjs(this.native, message);
     const packet = this.native.stageSync(
       state,
       message,
@@ -635,8 +666,48 @@ class AutomergeImmutableRunCarrier<
     return { ...receipt, route: "reconcile" as const };
   }
 
+  private receiveYjs(native: YjsImmutableRunDocument, message: Uint8Array) {
+    let nativeReceivedAt = 0;
+    let inlineContentIds: readonly InlineContentId[] = [];
+    try {
+      const changed = native.receive(message, (step, join) => {
+        const prepared = prepareLiveProjection(
+          {
+            view: this.view,
+            replicaUuid: this.replicaUuid,
+            runSourceUnits: native.runSourceUnits,
+            sourceIndexes: this.sourceIndexes,
+          },
+          this.entries,
+          { commands: [step], joins: join ? [join] : [] },
+        );
+        if (!prepared) throw new TypeError("Expected an ordinary Yjs command.");
+        for (const patch of prepared.patches) patch.assertCurrent();
+        return (root) => {
+          nativeReceivedAt = performance.now();
+          for (const patch of prepared.patches) patch.commit();
+          if (join) this.entries.set(encodeRefValue(join.ref), join);
+          this.adopt(prepared.commands[0]!);
+          this.view.root = root;
+          this.ordinaryRevision = Symbol("immutable-run-ordinary");
+          inlineContentIds = prepared.ids;
+        };
+      });
+      return {
+        nativeReceivedAt: changed ? nativeReceivedAt : performance.now(),
+        route: changed ? "project" : "unchanged",
+        inlineContentIds,
+      };
+    } catch (error) {
+      if (error instanceof ImmutableRunNativePublicationError)
+        this.invalidateDerivedState();
+      throw error;
+    }
+  }
+
   /** Merges and cold-validates same-bootstrap native state before adoption. */
   public mergeEncoded(encoded: Uint8Array): void {
+    this.assertDerivedState();
     this.native.mergeEncoded(encoded);
     this.coldRefresh();
   }
@@ -822,6 +893,31 @@ class AutomergeImmutableRunCarrier<
   }
 }
 
+/** Integrated Yjs command path using the same immutable runs and private native byte store. */
+export function createYjsImmutableRunCarrierFactory<Position>(
+  positionCodec: StructuralPositionCodec<Position>,
+  positionOrdering: StructuralPositionOrdering<Position>,
+  options: IntegratedCarrierQualificationOptions = {},
+): IntegratedDocumentCarrierFactory<Position> {
+  return Object.freeze({
+    candidate: "yjs",
+    positionCodec,
+    positionOrdering,
+    create: (root: BlockId) =>
+      new ImmutableRunCarrier(
+        YjsImmutableRunDocument.create(root),
+        positionCodec,
+        options,
+      ),
+    load: (bytes: Uint8Array) =>
+      new ImmutableRunCarrier(
+        YjsImmutableRunDocument.load(bytes),
+        positionCodec,
+        options,
+      ),
+  });
+}
+
 /** Creates the unselected immutable-run Automerge qualification factory. */
 export function createAutomergeImmutableRunCarrierFactory<Position>(
   positionCodec: StructuralPositionCodec<Position>,
@@ -842,7 +938,7 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
     positionCodec,
     positionOrdering,
     create: (rootId: BlockId) =>
-      new AutomergeImmutableRunCarrier(
+      new ImmutableRunCarrier(
         AutomergeImmutableRunDocument.create(
           rootId,
           options.paragraphRoutingVersion ??
@@ -853,7 +949,7 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
         options,
       ),
     load: (encoded: Uint8Array, recovery?: ImmutableRunRecovery) =>
-      new AutomergeImmutableRunCarrier(
+      new ImmutableRunCarrier(
         AutomergeImmutableRunDocument.load(
           encoded,
           options.openActor,
@@ -873,7 +969,7 @@ export function createAutomergeImmutableRunCarrierFactory<Position>(
 export function inspectAutomergeImmutableRunTransitionsV1<Position>(
   carrier: IntegratedDocumentCarrier<Position>,
 ): readonly TransitionBody[] {
-  if (!(carrier instanceof AutomergeImmutableRunCarrier))
+  if (!(carrier instanceof ImmutableRunCarrier))
     throw new TypeError("Carrier is not the immutable-run fixture variant.");
   return carrier.fixtureTransitions();
 }
@@ -888,7 +984,7 @@ export function applyAutomergeImmutableRunFixtureTransitionV1<Position>(
   carrier: IntegratedDocumentCarrier<Position>,
   input: ImmutableRunFixtureTransitionV1<Position>,
 ): void {
-  if (!(carrier instanceof AutomergeImmutableRunCarrier))
+  if (!(carrier instanceof ImmutableRunCarrier))
     throw new TypeError("Carrier is not the immutable-run fixture variant.");
   carrier.applyFixtureTransition(input);
 }

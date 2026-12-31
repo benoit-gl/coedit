@@ -54,7 +54,8 @@ const codec = { encode: (s: string) => s, decode: (s: string) => s };
 const runSourceUnits = 512;
 type Change = IntegratedDocumentChange<string>;
 
-function genesis(root: BlockId, id: string): CanonicalRecordEntry {
+/** Create the shared version-three Yjs command bootstrap. */
+export function genesis(root: BlockId, id: string): CanonicalRecordEntry {
   return commitRecordV1([
     "coedit-step3-record",
     1,

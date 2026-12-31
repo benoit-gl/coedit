@@ -3,7 +3,10 @@ import {
   parseBlockId,
   parseInlineContentId,
 } from "../../../src/domain/index.js";
-import { createAutomergeImmutableRunCarrierFactory } from "./automergeCarrier.js";
+import {
+  createYjsImmutableRunCarrierFactory,
+  createAutomergeImmutableRunCarrierFactory,
+} from "./automergeCarrier.js";
 import { commandByteOptions } from "./commandByteFixture.js";
 import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
 
@@ -34,6 +37,7 @@ const append = (d: IntegratedDocumentCarrier<string>, s: string) => {
 const read = (d: IntegratedDocumentCarrier<string>) =>
   d.snapshot().payloads.get(inlineContentId);
 for (const factory of [
+  createYjsImmutableRunCarrierFactory(codec, order, commandByteOptions),
   createAutomergeImmutableRunCarrierFactory(codec, order, commandByteOptions),
 ]) {
   describe(factory.candidate + " command register", () => {
