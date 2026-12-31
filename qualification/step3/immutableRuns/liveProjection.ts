@@ -43,13 +43,30 @@ function fineCommand(entry: CanonicalRecordEntry): CommandBody | undefined {
 
 // The closed record codec has already checked these tuples, including clocks,
 // reference syntax and interval bounds. Only read source facts for this target.
-function facts(entries: readonly CanonicalRecordEntry[], generation: string) {
+function facts(
+  entries: readonly CanonicalRecordEntry[],
+  generation: string,
+  receiver?: ImmutableRunSourceIndex,
+) {
   const result: SourceFact[] = [];
   for (const { ref, record } of entries) {
-    if (record[4][0] !== "text" || record[4][2] !== generation) continue;
+    if (
+      record[4][0] !== "text" ||
+      (record[3] !== "run" && record[3] !== "erase")
+    )
+      continue;
+    const local = record[4][2] === generation;
+    if (!local && !receiver?.hasRoutedRuns) continue;
     const clock = record[5]!;
     const rank = { counter: BigInt(clock[0]), replicaUuid: clock[1] };
     if (record[3] === "run") {
+      // A concurrent source edit can already appear at a mapped gap in
+      // this receiver's index, yet be absent from the author's base.
+      if (!local) {
+        const routed = receiver?.routedRun(ref);
+        if (routed) result.push(routed);
+        continue;
+      }
       const [anchor, source, origin] = record[10] as readonly [
         RecordAnchor,
         string,
@@ -63,7 +80,11 @@ function facts(entries: readonly CanonicalRecordEntry[], generation: string) {
         anchor: anchor && { run: anchor[0], sourceEndOffset: anchor[1] },
       });
     } else if (record[3] === "erase") {
-      const intervals = record[10][0] as readonly ObservedInterval[];
+      const observed = record[10][0] as readonly ObservedInterval[];
+      const intervals = local
+        ? observed
+        : observed.filter(([run]) => receiver?.routedRun(run));
+      if (!intervals.length) continue;
       result.push({
         ...rank,
         erase: ref,
@@ -152,7 +173,7 @@ function planEdit(
     for (const row of concurrent[5])
       for (const ref of row[2]) other.push(resolve(JSON.stringify(ref))!);
   }
-  const concurrent = facts(other, generation);
+  const concurrent = facts(other, generation, index);
   const incoming = facts(
     body[5].flatMap((row) =>
       row[2].map((ref) => lookup.get(JSON.stringify(ref))!),

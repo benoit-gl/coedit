@@ -51,7 +51,7 @@ export interface ImmutableRunPreparedIndexChange<T> {
 export type SourceFact = ImmutableRunReachedRunV1 | ImmutableRunReachedEraseV1;
 
 // Ascending counterpart of the reference projection's descending child order.
-// Only same-generation ordinary insertions can occur in the concurrent delta.
+// Compare only same-generation ordinary insertions.
 function compareRank(
   a: ImmutableRunReachedRunV1,
   b: ImmutableRunReachedRunV1,
@@ -125,6 +125,7 @@ export class ImmutableRunSourceIndex {
   readonly #extraErases = new Map<Leaf, number>();
   #root: Node | undefined;
   #maximum: bigint;
+  readonly #hasRoutedRuns: boolean;
   #version = Symbol("immutable-source-index");
   #journal: Assignment[] | undefined;
 
@@ -136,6 +137,7 @@ export class ImmutableRunSourceIndex {
   ) {
     this.#generation = refCopy(projection.generation);
     this.#maximum = projection.maximumCounter;
+    this.#hasRoutedRuns = false;
     this.#work = work;
     for (const fact of projection.runs) {
       if (
@@ -156,6 +158,7 @@ export class ImmutableRunSourceIndex {
                 sourceEndOffset: fact.anchor.sourceEndOffset,
               }),
       });
+      if (owned.routed) this.#hasRoutedRuns = true;
       this.#runs.set(owned.run[0], {
         fact: owned,
         leaves: new Array<Leaf>(owned.source.length),
@@ -200,15 +203,11 @@ export class ImmutableRunSourceIndex {
       // Routed runs retain their original generation's clock. An erase
       // only names runs in its own generation, so a single interval
       // identifies the clock domain even for a partially routed erase.
-      let hasRoutes = false;
-      for (const run of projection.runs) {
-        if (run.routed) hasRoutes = true;
-        else count(clocks, this.#extraClocks, run.counter);
-      }
+      for (const run of projection.runs)
+        if (!run.routed) count(clocks, this.#extraClocks, run.counter);
       for (const erase of projection.erasures) {
-        const first = erase.intervals[0];
-        if (hasRoutes && first && this.isRoutedRun(first.run)) continue;
-        count(clocks, this.#extraClocks, erase.counter);
+        if (this.usesLocalClock(erase))
+          count(clocks, this.#extraClocks, erase.counter);
         this.eachErased(erase, (leaf) =>
           count(erased, this.#extraErases, leaf),
         );
@@ -241,6 +240,25 @@ export class ImmutableRunSourceIndex {
   /** Whether a validated paragraph split or join routed the original run into this generation. */
   public isRoutedRun(ref: RecordRef): boolean {
     return this.requireRun(ref).fact.routed === true;
+  }
+
+  /** Inbound paragraph routes are fixed until the next structural activation. */
+  public get hasRoutedRuns(): boolean {
+    return this.#hasRoutedRuns;
+  }
+
+  /** Look up an inbound run among concurrent records from other generations. */
+  public routedRun(ref: RecordRef): ImmutableRunReachedRunV1 | undefined {
+    const fact = this.#runs.get(ref[0])?.fact;
+    if (fact?.routed && sameRef(fact.run, ref)) return fact;
+    return undefined;
+  }
+
+  private usesLocalClock(fact: SourceFact): boolean {
+    if (!this.#hasRoutedRuns) return true;
+    if ("run" in fact) return !fact.routed;
+    const first = fact.intervals[0];
+    return !first || !this.isRoutedRun(first.run);
   }
 
   /** Returns exact detached spans for the requested visible range only. */
@@ -371,7 +389,8 @@ export class ImmutableRunSourceIndex {
       const clocks = new Map<bigint, number>();
       const erasures = new Map<Leaf, number>();
       for (const fact of missing) {
-        clocks.set(fact.counter, (clocks.get(fact.counter) ?? 0) + 1);
+        if (this.usesLocalClock(fact))
+          clocks.set(fact.counter, (clocks.get(fact.counter) ?? 0) + 1);
         if ("erase" in fact)
           this.eachErased(fact, (leaf) =>
             erasures.set(leaf, (erasures.get(leaf) ?? 0) + 1),
@@ -408,7 +427,14 @@ export class ImmutableRunSourceIndex {
     concurrent: readonly SourceFact[],
   ): void {
     this.requirePreparation();
-    const runs = concurrent.filter((fact) => "run" in fact).sort(compareRank);
+    // Routed children sit below every post-transition insertion at their
+    // destination gap, irrespective of their original source counter.
+    const runs = concurrent
+      .filter(
+        (fact): fact is ImmutableRunReachedRunV1 =>
+          "run" in fact && !fact.routed,
+      )
+      .sort(compareRank);
     for (const fact of incoming) {
       if (fact.counter > this.#maximum) this.counterTo(fact.counter);
       else this.increment(this.#extraClocks, fact.counter);
