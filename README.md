@@ -5,10 +5,10 @@ progress: the payload, structural/allocator, integrated collaborative-document f
 structural/payload semantics, historical lifecycle, retained-state/Range lifecycle, and
 application/editor qualification merge units are complete. Units 8–11 record the evidence foundation,
 representative browser workloads, ordinary-edit eligibility and
-[final comparison](qualification/step3/comparison/UNIT11_RESULTS.md).
+[unit 11 comparison](qualification/step3/comparison/UNIT11_RESULTS.md).
 The [unit 10b investigation](qualification/step3/comparison/evidence/unit10b/README.md)
-compares typing with Yjs and Automerge command bytes. [Unit 11b](qualification/step3/comparison/WORK_PLAN.md#carrier-eligibility-closure-unit-11b)
-addresses the remaining prerequisites for Gate B.
+compares typing with Yjs and Automerge command bytes. [Unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md)
+records the integrated comparison. Typing interruptions still block Gate B.
 Step 3 qualifies
 Media-Type-labelled InlineContent payloads
 (`text/markdown`, `text/plain`, and representative opaque Media Types), universal whole-payload replacement,

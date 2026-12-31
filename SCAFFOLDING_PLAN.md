@@ -1,7 +1,8 @@
 # Coedit document-engine MVP scaffolding plan
 
-**Status:** Steps 0–2 and Step 3 units 1–11 are complete. Unit 11b follows the comparative record.
-The [comparative record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies gaps to close before Gate B.
+**Status:** Steps 0–2 and Step 3 units 1–11 are complete.
+[Unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md) has
+a blocking performance finding. Return to planning before Gate B.
 The [Yjs command-byte results](qualification/step3/comparison/evidence/unit10b/README.md)
 extend the ordinary-edit comparison.
 
@@ -420,8 +421,10 @@ Preserve the scoped planning and implementation commits with fast-forward update
 The maintainer's planned fast-forward into `main` requires an exception to the
 [squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.
-The [unit 11 record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies unresolved mandatory
-prerequisites. Unit 11b owns their resolution before unit 12. Further redesign requires prior planning.
+The [unit 11b record](qualification/step3/comparison/UNIT11B_RESULTS.md) revisits the original gaps
+on both command-byte paths. Functional cases passed. The paired campaigns found interruptions in
+continuous typing. Keep unit 12 blocked until planning addresses the performance evidence and a
+candidate meets the mandatory prerequisites. Further redesign requires prior planning.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`

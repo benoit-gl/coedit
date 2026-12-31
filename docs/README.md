@@ -75,8 +75,8 @@ Steps 1 and 2 are complete. Step 3 carrier qualification is in progress: the pay
 integrated collaborative-document foundation, integrated structural/payload semantics, historical lifecycle, and
 retained-state/Range lifecycle and application/editor qualification merge units are complete. Units 8–11 record
 the comparative foundation, representative workloads, ordinary-edit eligibility and
-[final comparison](../qualification/step3/comparison/UNIT11_RESULTS.md). [Unit 11b](../qualification/step3/comparison/WORK_PLAN.md#carrier-eligibility-closure-unit-11b)
-addresses the remaining prerequisites for Gate B.
+[unit 11 comparison](../qualification/step3/comparison/UNIT11_RESULTS.md). [Unit 11b](../qualification/step3/comparison/UNIT11B_RESULTS.md)
+records the integrated comparison. Typing interruptions still block Gate B.
 No carrier or allocator is selected, and no production collaborative API exists yet. The payload requirements
 below remain accepted design direction. Gate B owns carrier selection and deterministic concurrent whole-payload
 replacement, and the mixed replacement/text-edit policy.
@@ -133,9 +133,9 @@ Step 3 is the current implementation step. Its payload, structural/allocator, an
 foundation, integrated structural/payload semantics, historical lifecycle, retained-state/Range lifecycle, and
 application/editor qualification merge units are complete.
 The [unit 11 record](../qualification/step3/comparison/UNIT11_RESULTS.md)
-identifies open requirements.
-The [Yjs command-byte comparison](../qualification/step3/comparison/evidence/unit10b/README.md)
-extends the evidence for Gate B. Step 3 qualifies the Yjs and Automerge candidates.
+and the [Yjs command-byte investigation](../qualification/step3/comparison/evidence/unit10b/README.md)
+describe the earlier implementations. The [integrated results](../qualification/step3/comparison/UNIT11B_RESULTS.md)
+cover both command-byte paths, the observable winner, attributed copy, placement, lifecycle and sustained input.
 The payload suite covers allowlisted
 fine-grained text, representative generic opaque Media Types, universal whole-payload replacement, deterministic
 concurrent replacement, and raw/coarse boundary factorization through representative test codecs. The structural carrier

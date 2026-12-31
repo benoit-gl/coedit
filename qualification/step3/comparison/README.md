@@ -2,7 +2,7 @@
 
 ## Reproduce unit 11b
 
-See the [mechanisms and lifecycle](UNIT11B_MECHANISMS.md) and the
+See the [unit 11b results](UNIT11B_RESULTS.md), [mechanisms and lifecycle](UNIT11B_MECHANISMS.md) and the
 [checklist](WORK_PLAN.md#carrier-eligibility-closure-unit-11b) for scope. The original unit 11
 campaign and the ordinary unit 10b probe stay separate. Use a clean, bootstrapped checkout,
 Node 24 and Chromium. Run `npm run check` and `npm run test:browser` before interpreting timing.
@@ -71,7 +71,7 @@ Positive differences mean Yjs took longer. Scalar differences include misses and
 gaps. Blank fields mean absent, insufficient or inapplicable observations. A nearest-rank p99
 needs 100 complete observations, so the 50-receipt rows report a maximum without a p99.
 `firstDispatch` starts at the schedule. `firstPublish` and `firstFeedback` start at keydown.
-`open` is Alice's cold load, `storedBytes` the native journal, `catchUp` the separate final
+`open` is Alice's cold load and mount, `storedBytes` the native journal, `catchUp` the separate final
 merge and `recovery` the journal recovery observation. Peaks count outstanding scheduled inputs.
 `publish2x`, `publish3x`, `refresh2x` and `refresh3x` count observed synchronous local publications
 or incoming receipt-to-refresh intervals that would use at least one cadence under the
