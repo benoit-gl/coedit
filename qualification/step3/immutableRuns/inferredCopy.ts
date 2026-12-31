@@ -231,7 +231,7 @@ export function inferTextCopy(
     offset += operation.text.length;
   }
   const text = spans.map((span) => span.text).join("");
-  if (!text) throw new TypeError("Copy fragment is empty.");
+  if (!entity && !text) throw new TypeError("Copy fragment is empty.");
 
   const location = readCopyReference(source.reference);
   if (location && entity !== (location.start === undefined))
@@ -254,7 +254,7 @@ export function inferTextCopy(
     for (
       let start = projection.text.indexOf(text);
       start !== -1;
-      start = projection.text.indexOf(text, start + 1)
+      start = text ? projection.text.indexOf(text, start + 1) : -1
     ) {
       if (
         location?.start !== undefined &&
