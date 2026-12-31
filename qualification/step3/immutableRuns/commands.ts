@@ -15,6 +15,7 @@ import type {
   IntegratedPayloadChange,
 } from "../integrated/carrier.js";
 import {
+  decodeEffectContext,
   encodeEffectContext,
   qualificationEffectIdentity,
   type QualificationEffectContext,
@@ -30,6 +31,11 @@ import {
   isQualificationFineGrainedMediaType,
   type QualificationOrigin,
 } from "../payload/carrier.js";
+import {
+  inferTextCopy,
+  verifyOpaqueCopy,
+  type ImmutableRunCopySourceV1,
+} from "./inferredCopy.js";
 import {
   ImmutableRunProtocolV1,
   type ImmutableRunGenerationProjectionV1,
@@ -197,6 +203,8 @@ export interface PrepareImmutableRunApplyV1<Position> {
   readonly uuids?: ImmutableRunUuidSourceV1;
   /** Optional qualification-private logical transition committed atomically. */
   readonly transition?: ImmutableRunPreparedTransitionV1;
+  /** Exact source for an integrated entity copy or attributed clipboard paste. */
+  readonly copySource?: ImmutableRunCopySourceV1;
 }
 
 /** One already-resolved text scope used by private transition authoring. */
@@ -283,16 +291,24 @@ interface SourceCursor {
 export function prepareImmutableRunApplyCommandV1<Position>(
   input: PrepareImmutableRunApplyV1<Position>,
 ): PreparedImmutableRunCommandV1 {
-  const { state, change, context, positionCodec } = input;
+  const { state, change, positionCodec, copySource } = input;
   assertWarmState(state);
-  if (
-    context.source !== undefined &&
-    !(input.transition?.kind === "copy" && context.source.kind === "copy")
+  const context =
+    copySource || input.transition?.kind === "copy"
+      ? decodeEffectContext(encodeEffectContext(input.context))
+      : input.context;
+  let transition = input.transition;
+  if (copySource !== undefined) {
+    if (
+      transition !== undefined ||
+      context.source?.kind !== "copy" ||
+      context.source.reference !== copySource.reference
+    )
+      throw new TypeError("Copy requires a single matching source reference.");
+  } else if (
+    context.source?.kind === "restore" ||
+    (transition?.kind === "copy") !== (context.source?.kind === "copy")
   )
-    throw new TypeError(
-      "Copy/restore derivation authoring requires transition support.",
-    );
-  if (input.transition?.kind === "copy" && context.source?.kind !== "copy")
     throw new TypeError("Copy transition requires exact copy attribution.");
   const acceptedBase = copyRef(state.view.root);
   const effect = recordEffect(context);
@@ -411,12 +427,27 @@ export function prepareImmutableRunApplyCommandV1<Position>(
   // records below use this same detached value rather than reading getters
   // again or allowing caller-controlled serialization hooks.
   const payloads = (change.payloads ?? []).map((operation) => {
-    if (!("origin" in operation)) return operation;
+    if (!("origin" in operation))
+      return copySource ? { ...operation } : operation;
     const supplied = operation.origin;
     const origin = Object.freeze({ id: supplied.id, kind: supplied.kind });
     assertQualificationOrigin(origin);
-    return { ...operation, origin };
+    const detached = { ...operation, origin };
+    if (copySource && detached.kind === "replace-opaque")
+      return { ...detached, bytes: new Uint8Array(detached.bytes) };
+    return detached;
   });
+  const structural = Object.freeze([
+    ...deletionOutputs,
+    ...placementOutputs,
+    ...inlineOutputs,
+  ]);
+  if (copySource !== undefined) {
+    if (payloads[0]?.kind === "replace-opaque")
+      verifyOpaqueCopy(copySource.view, state.view, structural, payloads);
+    else
+      transition = inferTextCopy(copySource, state.view, structural, payloads);
+  }
   const replacementBases = Array.from(
     { length: payloads.length },
     (): string | undefined => undefined,
@@ -572,9 +603,9 @@ export function prepareImmutableRunApplyCommandV1<Position>(
     }
   }
 
-  if (input.transition !== undefined) {
+  if (transition !== undefined) {
     const transitionPlan = prepareApplyTransition({
-      transition: input.transition,
+      transition,
       state,
       payloads,
       payloadPlans,
@@ -651,11 +682,6 @@ export function prepareImmutableRunApplyCommandV1<Position>(
       compareStrings(left[1], right[1]),
     ),
   );
-  const structural = Object.freeze([
-    ...deletionOutputs,
-    ...placementOutputs,
-    ...inlineOutputs,
-  ]);
   const body: CommandBody = Object.freeze([
     "apply",
     acceptedBase,
@@ -3107,18 +3133,41 @@ function validateApplyManifest(
     cursor,
   );
   const transitionRow = rows.get("transition:0");
+  // Only a copy can carry a source on an apply command. Resolve it at the
+  // actual dependencies, so later captures and concurrent effects cannot
+  // justify derivation retroactively.
+  let copySource: ImmutableRunCopySourceV1 | undefined;
+  if ("source" in decodedContext) {
+    const source = decodeEffectContext(contextBody[0]).source;
+    if (source?.kind !== "copy")
+      throw new TypeError("Apply command has invalid source attribution.");
+    const referent = provider.resolveReferent(source.reference, manifest.ref);
+    if (referent === undefined)
+      throw new TypeError("Copy transition source reference is unresolved.");
+    copySource = {
+      reference: source.reference,
+      view: provider.view(referent.root),
+      protocol,
+    };
+  }
   if (transitionRow !== undefined)
     validateApplyTransition(
       transitionRow,
-      decodedContext,
+      copySource,
+      operations,
       manifest,
       body,
       entries,
       protocol,
       provider,
     );
-  else if ("source" in decodedContext)
-    throw new TypeError("Copy attribution lacks transition evidence.");
+  else if (copySource)
+    verifyOpaqueCopy(
+      copySource.view,
+      authoredBase.view,
+      body[6],
+      operations.map(({ operation }) => operation),
+    );
   const expectedRowCount =
     decodedEnvelope.deleteBlockIds.length +
     decodedEnvelope.placements.length +
@@ -3142,7 +3191,8 @@ function validateApplyManifest(
 
 function validateApplyTransition(
   row: OperationRow,
-  decodedContext: object,
+  copySource: ImmutableRunCopySourceV1 | undefined,
+  operations: readonly ImmutableRunPayloadOperationV1[],
   manifest: CanonicalRecordEntry,
   body: CommandBody,
   entries: ReadonlyMap<string, CanonicalRecordEntry>,
@@ -3165,28 +3215,33 @@ function validateApplyTransition(
   const kind = transition[1];
   if (kind === "copy" && transition[3].length !== 1)
     throw new TypeError("Copy transition requires one source scope.");
-  let sourceRoot = body[1];
-  if (kind === "copy") {
-    const source = (decodedContext as { source?: unknown }).source;
-    if (
-      source === null ||
-      typeof source !== "object" ||
-      (source as { kind?: unknown }).kind !== "copy" ||
-      typeof (source as { reference?: unknown }).reference !== "string"
-    )
-      throw new TypeError("Copy transition lacks exact source attribution.");
-    const referent = provider.resolveReferent(
-      (source as { reference: string }).reference,
-      manifest.ref,
+  const sourceRoot = copySource?.view.root ?? body[1];
+  if (
+    (kind === "copy") !== (copySource !== undefined) ||
+    !sameRef(transition[2], sourceRoot)
+  )
+    throw new TypeError("Transition source root or attribution is invalid.");
+  const sourceView = copySource?.view ?? provider.view(sourceRoot);
+  // Paste claims one exact contiguous selection. Recompute the interval
+  // independently, rather than accepting a subset supplied by the mappings.
+  const paste =
+    copySource && operations[0]?.operation.kind !== "replace-text"
+      ? inferTextCopy(
+          copySource,
+          provider.authoredBase(manifest.ref).view,
+          body[6],
+          operations.map(({ operation }) => operation),
+        )
+      : undefined;
+  if (
+    paste &&
+    (paste.sources[0]!.inlineContentId !== transition[3][0]![1] ||
+      transition[4].length !== 1 ||
+      paste.destinations[0]!.inlineContentId !== transition[4][0]![1])
+  )
+    throw new TypeError(
+      "Paste transition names the wrong source or destination.",
     );
-    if (referent === undefined || !sameRef(referent.root, transition[2]))
-      throw new TypeError("Copy transition source reference is unresolved.");
-    sourceRoot = referent.root;
-  } else {
-    if ("source" in decodedContext || !sameRef(transition[2], body[1]))
-      throw new TypeError("Lineage transition source root is invalid.");
-  }
-  const sourceView = provider.view(sourceRoot);
   const destinationView = provider.view(manifest.ref);
   const sourceProjections = new Map<
     string,
@@ -3332,18 +3387,14 @@ function validateApplyTransition(
         );
   if (kind === "copy" && mappedSourceUnits === 0)
     throw new TypeError("Copy transition maps no source material.");
-  const sourceGroups = transition[3].map((scope) => {
-    const projection = sourceProjections.get(JSON.stringify(scope))!;
-    return projectedTransitionGroup(
+  const sourceGroups = transition[3].map((scope) =>
+    projectedTransitionGroup(
       scope,
-      projection,
-      kind !== "copy" ||
-        ((unit) =>
-          sourceCounts.get(
-            unitCountKey(JSON.stringify(scope), unit.run, unit.offset),
-          ) !== 0),
-    );
-  });
+      paste?.sources[0]?.projection ??
+        sourceProjections.get(JSON.stringify(scope))!,
+      true,
+    ),
+  );
   const destinationGroups = transition[4].map((scope) =>
     projectedTransitionGroup(
       scope,

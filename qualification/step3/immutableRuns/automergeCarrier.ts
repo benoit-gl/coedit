@@ -42,7 +42,6 @@ import type {
 import {
   prepareImmutableRunApplyCommandV1,
   prepareImmutableRunRestoreCommandV1,
-  type ImmutableRunNativeDescriptorV1,
   type ImmutableRunNativeViewV1,
   type ImmutableRunWarmStateV1,
   type PreparedImmutableRunCommandV1,
@@ -64,7 +63,6 @@ import {
   type ImmutableRunIndexPosition,
 } from "./sourceIndex.js";
 import { prepareLiveProjection } from "./liveProjection.js";
-import type { ImmutableRunGenerationProjectionV1 } from "./protocol.js";
 
 /** Explicit logical scope used only by immutable-run transition fixtures. */
 export interface ImmutableRunFixtureScopeV1 {
@@ -142,10 +140,6 @@ class AutomergeImmutableRunCarrier<
     // decoder qualifies for the bounded ordinary path.
     if (this.options.purePositionDecoder !== true) this.snapshot();
     const context = change.context ?? syntheticContext();
-    if (context.source?.kind === "copy") {
-      this.publishInferredCopy(change, context);
-      return;
-    }
     this.publish(change, context);
   }
 
@@ -162,8 +156,7 @@ class AutomergeImmutableRunCarrier<
         throw new TypeError("Only a consumed merge source Block can retire.");
     }
     this.coldRefresh();
-    let sourceRoot = this.activation.root;
-    let sourceView = this.activation.provider.view(sourceRoot);
+    let sourceView = this.activation.provider.view(this.activation.root);
     let context = input.context;
     if (input.kind === "copy") {
       const reference = input.sourceReference;
@@ -176,33 +169,14 @@ class AutomergeImmutableRunCarrier<
       )
         throw new TypeError("Copy fixture context names a different source.");
       context = Object.freeze({
-        actorId: context.actorId,
-        effectId: context.effectId,
+        ...context,
         source: Object.freeze({ kind: "copy", reference }),
       });
-      const capture = this.native.readCapture(reference);
-      let effectRoot: RecordRef | undefined;
-      try {
-        const identity: unknown = JSON.parse(reference);
-        if (
-          Array.isArray(identity) &&
-          identity.length === 2 &&
-          typeof identity[0] === "string" &&
-          typeof identity[1] === "string"
-        )
-          effectRoot = this.view.effectRoot(identity[0], identity[1]);
-      } catch {
-        // Exact retained tokens need not be JSON effect identities.
-      }
-      if (capture !== undefined && effectRoot !== undefined)
-        throw new TypeError("Copy source reference is ambiguous.");
-      sourceRoot = capture?.root ?? effectRoot!;
-      if (sourceRoot === undefined)
-        throw new TypeError("Copy source reference is unresolved.");
-      sourceView = this.activation.provider.view(sourceRoot);
+      sourceView = this.resolveCopyReferent(reference);
     } else if (context.source !== undefined) {
       throw new TypeError("Split/merge attribution cannot name copy source.");
     }
+    const sourceRoot = sourceView.root;
     const sources = input.sources.map((scope) => {
       const descriptor = sourceView.descriptorOf(scope.inlineContentId);
       if (
@@ -671,6 +645,9 @@ class AutomergeImmutableRunCarrier<
     change: IntegratedDocumentChange<Position>,
     context: QualificationEffectContext,
   ): void {
+    const source = context.source;
+    const reference = source?.kind === "copy" ? source.reference : undefined;
+    if (reference !== undefined) this.coldRefresh();
     const state: ImmutableRunWarmStateV1 = {
       view: this.view,
       replicaUuid: this.replicaUuid,
@@ -682,6 +659,15 @@ class AutomergeImmutableRunCarrier<
       change,
       context,
       positionCodec: this.positionCodec,
+      ...(reference !== undefined
+        ? {
+            copySource: {
+              reference,
+              view: this.resolveCopyReferent(reference),
+              protocol: this.activation.protocol,
+            },
+          }
+        : {}),
     });
     this.publishPrepared(command);
   }
@@ -731,161 +717,7 @@ class AutomergeImmutableRunCarrier<
       );
   }
 
-  private publishInferredCopy(
-    change: IntegratedDocumentChange<Position>,
-    context: QualificationEffectContext,
-  ): void {
-    this.coldRefresh();
-    const resolved = this.resolveCopyReferent(context.source!.reference);
-    const insertions = (change.payloads ?? [])
-      .map((operation, index) => ({ operation, index }))
-      .filter(
-        (
-          value,
-        ): value is {
-          operation: Extract<IntegratedPayloadChange, { kind: "insert-text" }>;
-          index: number;
-        } => value.operation.kind === "insert-text",
-      );
-    if (
-      insertions.length !== 1 ||
-      insertions.length !== (change.payloads?.length ?? 0) ||
-      (change.placements?.length ?? 0) !== 0 ||
-      (change.inlineContents?.length ?? 0) !== 0 ||
-      (change.deleteBlockIds?.length ?? 0) !== 0
-    )
-      throw new TypeError(
-        "Common copy transition requires one pure destination insertion.",
-      );
-    const targets = new Map<InlineContentId, typeof insertions>();
-    for (const insertion of insertions) {
-      const values = targets.get(insertion.operation.inlineContentId) ?? [];
-      values.push(insertion);
-      targets.set(insertion.operation.inlineContentId, values);
-    }
-    if (targets.size !== 1)
-      throw new TypeError(
-        "Common copy transition requires one unambiguous destination fragment.",
-      );
-    const [destinationId, destinationInsertions] = [...targets][0]!;
-    const expected = destinationInsertions.flatMap(({ operation }) =>
-      [...operation.text].flatMap((character) =>
-        character.length === 1
-          ? [{ text: character, origin: operation.origin }]
-          : [
-              { text: character.slice(0, 1), origin: operation.origin },
-              { text: character.slice(1), origin: operation.origin },
-            ],
-      ),
-    );
-    const candidates: {
-      readonly blockId: BlockId;
-      readonly inlineContentId: InlineContentId;
-      readonly descriptor: Extract<
-        ImmutableRunNativeDescriptorV1,
-        { kind: "text" }
-      >;
-      readonly projection: ImmutableRunGenerationProjectionV1;
-      readonly units: ImmutableRunGenerationProjectionV1["units"];
-    }[] = [];
-    for (const inlineContentId of resolved.view.inlineIdentities?.() ?? []) {
-      const descriptor = resolved.view.descriptorOf(inlineContentId);
-      const blockId = resolved.view.ownerOf(inlineContentId);
-      if (
-        descriptor?.kind !== "text" ||
-        blockId === undefined ||
-        !resolved.view.isInlineLive(inlineContentId) ||
-        !resolved.view.isBlockLive(blockId)
-      )
-        continue;
-      const projection = this.activation.protocol.projectGeneration(
-        resolved.root,
-        descriptor.generation,
-      );
-      for (
-        let start = 0;
-        start + expected.length <= projection.units.length;
-        start++
-      ) {
-        const units = projection.units.slice(start, start + expected.length);
-        if (
-          units.every(
-            (unit, index) =>
-              unit.text === expected[index]!.text &&
-              unit.origin.kind === expected[index]!.origin.kind &&
-              unit.origin.id === expected[index]!.origin.id,
-          )
-        )
-          candidates.push({
-            blockId,
-            inlineContentId,
-            descriptor,
-            projection,
-            units,
-          });
-      }
-    }
-    if (candidates.length !== 1)
-      throw new TypeError("Copy fragment source is missing or ambiguous.");
-    const source = candidates[0]!;
-    const destinationBlock = this.view.ownerOf(destinationId);
-    const destinationDescriptor = this.view.descriptorOf(destinationId);
-    if (
-      destinationBlock === undefined ||
-      !this.view.isInlineLive(destinationId) ||
-      !this.view.isBlockLive(destinationBlock) ||
-      destinationDescriptor?.kind !== "text"
-    )
-      throw new TypeError("Copy destination is not selected live text.");
-    const selectedProjection: ImmutableRunGenerationProjectionV1 =
-      Object.freeze({
-        ...source.projection,
-        text: source.units.map((unit) => unit.text).join(""),
-        units: Object.freeze([...source.units]),
-        spans: Object.freeze(
-          destinationInsertions.map(({ operation }) =>
-            Object.freeze({ text: operation.text, origin: operation.origin }),
-          ),
-        ),
-      });
-    const command = prepareImmutableRunApplyCommandV1({
-      state: {
-        view: this.view,
-        replicaUuid: this.replicaUuid,
-        runSourceUnits: this.native.runSourceUnits,
-        sourceIndexes: this.sourceIndexes,
-      },
-      change,
-      context,
-      positionCodec: this.positionCodec,
-      transition: {
-        kind: "copy",
-        sourceRoot: resolved.root,
-        sources: [
-          {
-            blockId: source.blockId,
-            inlineContentId: source.inlineContentId,
-            generation: source.descriptor.generation,
-            mediaType: source.descriptor.mediaType,
-            projection: selectedProjection,
-          },
-        ],
-        destinations: [
-          {
-            blockId: destinationBlock,
-            inlineContentId: destinationId,
-            operationIndexes: destinationInsertions.map(({ index }) => index),
-          },
-        ],
-      },
-    });
-    this.publishPrepared(command);
-  }
-
-  private resolveCopyReferent(reference: string): Readonly<{
-    root: RecordRef;
-    view: ImmutableRunNativeViewV1;
-  }> {
+  private resolveCopyReferent(reference: string): ImmutableRunNativeViewV1 {
     const capture = this.native.readCapture(reference);
     let effectRoot: RecordRef | undefined;
     try {
@@ -905,10 +737,7 @@ class AutomergeImmutableRunCarrier<
     const root = capture?.root ?? effectRoot;
     if (root === undefined)
       throw new TypeError("Copy source reference is unresolved.");
-    return Object.freeze({
-      root,
-      view: this.activation.provider.view(root),
-    });
+    return this.activation.provider.view(root);
   }
 
   private adopt(command: PreparedImmutableRunCommandV1): void {

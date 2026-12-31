@@ -1,0 +1,218 @@
+import {
+  parseBlockId,
+  type BlockId,
+  type InlineContentId,
+} from "../../../src/domain/index.js";
+import type { IntegratedPayloadChange } from "../integrated/carrier.js";
+import type { QualificationTextSpan } from "../payload/carrier.js";
+import type {
+  ImmutableRunNativeViewV1,
+  ImmutableRunPreparedTransitionScopeV1,
+  ImmutableRunPreparedTransitionV1,
+} from "./commands.js";
+import type {
+  ImmutableRunGenerationProjectionV1,
+  ImmutableRunProtocolV1,
+} from "./protocol.js";
+import type { StructuralOutput } from "./record.js";
+
+/** A capture or effect resolved at the author's dependency frontier. */
+export interface ImmutableRunCopySourceV1 {
+  /** Exact retained token or actor/effect identity named by the context. */
+  readonly reference: string;
+  /** Ownership, liveness and payload selection at the named Version. */
+  readonly view: ImmutableRunNativeViewV1;
+  /** Validated source graph containing the named root. */
+  readonly protocol: ImmutableRunProtocolV1;
+}
+
+function* liveSources(view: ImmutableRunNativeViewV1) {
+  for (const inlineContentId of view.inlineIdentities?.() ?? []) {
+    const blockId = view.ownerOf(inlineContentId);
+    if (
+      blockId !== undefined &&
+      view.isBlockLive(blockId) &&
+      view.isInlineLive(inlineContentId)
+    )
+      yield {
+        blockId,
+        inlineContentId,
+        descriptor: view.descriptorOf(inlineContentId),
+      };
+  }
+}
+
+function newDestination(
+  view: ImmutableRunNativeViewV1,
+  structural: readonly StructuralOutput[],
+  id: InlineContentId,
+): BlockId {
+  const creation = structural.at(-1);
+  const placement = structural[0];
+  if (
+    creation?.[0] !== "inline-create" ||
+    creation[1] !== id ||
+    view.hasInlineIdentity(id) ||
+    !(
+      structural.length === 1 ||
+      (structural.length === 2 &&
+        placement?.[0] === "placement" &&
+        placement[1] === creation[2] &&
+        !view.hasBlockIdentity(placement[1]))
+    )
+  )
+    throw new TypeError("Entity copy requires one fresh destination.");
+  return parseBlockId(creation[2]);
+}
+
+/**
+ * Verify opaque derivation at authoring and replay. The context identifies a
+ * retained root and the replacement identifies exactly one live value there.
+ * No text generation or Range transition is created for opaque bytes.
+ */
+export function verifyOpaqueCopy(
+  source: ImmutableRunNativeViewV1,
+  destination: ImmutableRunNativeViewV1,
+  structural: readonly StructuralOutput[],
+  payloads: readonly IntegratedPayloadChange[],
+): void {
+  const copy = payloads[0];
+  if (payloads.length !== 1 || copy?.kind !== "replace-opaque")
+    throw new TypeError("Opaque copy requires one complete replacement.");
+  newDestination(destination, structural, copy.inlineContentId);
+  let found = false;
+  for (const { descriptor } of liveSources(source)) {
+    if (
+      descriptor?.kind !== "opaque" ||
+      descriptor.mediaType !== copy.mediaType ||
+      descriptor.origin.id !== copy.origin.id ||
+      descriptor.origin.kind !== copy.origin.kind ||
+      descriptor.bytes.length !== copy.bytes.length ||
+      !descriptor.bytes.every((byte, offset) => byte === copy.bytes[offset])
+    )
+      continue;
+    if (found) throw new TypeError("Opaque copy source is ambiguous.");
+    found = true;
+  }
+  if (!found) throw new TypeError("Opaque copy source is missing.");
+}
+
+function matchesOrigins(
+  projection: ImmutableRunGenerationProjectionV1,
+  start: number,
+  spans: readonly QualificationTextSpan[],
+): boolean {
+  let offset = start;
+  for (const span of spans) {
+    for (let index = 0; index < span.text.length; index++) {
+      const origin = projection.units[offset++]!.origin;
+      if (origin.id !== span.origin.id || origin.kind !== span.origin.kind)
+        return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Resolve one exact attributed source interval for a contiguous private paste
+ * or a complete new text entity. Only newly authored runs carry the mapping.
+ * A leading deletion replaces the selection in the same command.
+ */
+export function inferTextCopy(
+  source: ImmutableRunCopySourceV1,
+  destination: ImmutableRunNativeViewV1,
+  structural: readonly StructuralOutput[],
+  payloads: readonly IntegratedPayloadChange[],
+): ImmutableRunPreparedTransitionV1 {
+  const first = payloads[0];
+  if (!first || first.kind === "replace-opaque")
+    throw new TypeError("Text copy requires a destination.");
+  const id = first.inlineContentId;
+  const entity = first.kind === "replace-text";
+  let blockId: BlockId;
+  let mediaType: string;
+  if (entity) {
+    blockId = newDestination(destination, structural, id);
+    mediaType = first.mediaType;
+  } else {
+    const owner = destination.ownerOf(id);
+    const descriptor = destination.descriptorOf(id);
+    if (structural.length !== 0)
+      throw new TypeError(
+        "A pure destination insertion cannot change structure.",
+      );
+    if (
+      owner === undefined ||
+      !destination.isBlockLive(owner) ||
+      !destination.isInlineLive(id) ||
+      descriptor?.kind !== "text"
+    )
+      throw new TypeError("Copy destination is not selected live text.");
+    blockId = owner;
+    mediaType = descriptor.mediaType;
+  }
+
+  const spans: QualificationTextSpan[] = [];
+  let offset = entity
+    ? 0
+    : first.kind === "delete-text"
+      ? first.start
+      : first.offset;
+  for (const [index, operation] of payloads.entries()) {
+    if (index === 0 && operation.kind === "delete-text") continue;
+    if (
+      operation.inlineContentId !== id ||
+      !(
+        (index === 0 && operation.kind === "replace-text") ||
+        (operation.kind === "insert-text" && operation.offset === offset)
+      )
+    )
+      throw new TypeError("Copy requires a single contiguous text fragment.");
+    spans.push({ text: operation.text, origin: operation.origin });
+    offset += operation.text.length;
+  }
+  const text = spans.map((span) => span.text).join("");
+  if (!text) throw new TypeError("Copy fragment is empty.");
+
+  let match: ImmutableRunPreparedTransitionScopeV1 | undefined;
+  for (const { descriptor, blockId, inlineContentId } of liveSources(
+    source.view,
+  )) {
+    if (descriptor?.kind !== "text" || descriptor.mediaType !== mediaType)
+      continue;
+    const projection = source.protocol.projectGeneration(
+      source.view.root,
+      descriptor.generation,
+    );
+    if (entity && projection.text !== text) continue;
+    for (
+      let start = projection.text.indexOf(text);
+      start !== -1;
+      start = projection.text.indexOf(text, start + 1)
+    ) {
+      if (!matchesOrigins(projection, start, spans)) continue;
+      if (match)
+        throw new TypeError("Copy fragment source is missing or ambiguous.");
+      match = {
+        blockId,
+        inlineContentId,
+        generation: descriptor.generation,
+        mediaType,
+        projection: {
+          ...projection,
+          text,
+          spans,
+          units: projection.units.slice(start, start + text.length),
+        },
+      };
+    }
+  }
+  if (!match)
+    throw new TypeError("Copy fragment source is missing or ambiguous.");
+  return {
+    kind: "copy",
+    sourceRoot: source.view.root,
+    sources: [match],
+    destinations: [{ blockId, inlineContentId: id }],
+  };
+}
