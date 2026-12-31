@@ -289,7 +289,13 @@ function render(peer) {
         refreshOnFocus: true,
         carrier: peer.carrier,
         inlineContentId: id,
-        origin: origin(peer.name),
+        // Stage the same event in the editor's forward and inverse slices
+        // that the carrier will publish for this gesture.
+        get origin() {
+          return origin(
+            peer.integrated ? peer.name + "/" + peer.active.effect : peer.name,
+          );
+        },
         nextContext: () => {
           check(
             peer.active?.editing,
@@ -456,6 +462,7 @@ async function openPeer(s, name, expectedTexts) {
     name,
     host,
     carrier,
+    integrated: s.pair?.integrated,
     editors: new Map(),
     byElement: new WeakMap(),
     active: null,
@@ -471,7 +478,17 @@ async function openPeer(s, name, expectedTexts) {
       row && row.effect === change.context.effectId && !row.publishedAt,
       "key/command correlation failed",
     );
-    const result = apply(attributed(change, s.pair), revision);
+    const publication = attributed(change, s.pair);
+    if (publication.context.newOrigin) {
+      const event = publication.context.newOrigin;
+      for (const p of change.payloads)
+        if ("origin" in p)
+          check(
+            p.origin.id === event.id && p.origin.kind === event.kind,
+            "editor staged a different Origin",
+          );
+    }
+    const result = apply(publication, revision);
     row.publishedAt = now();
     if (peer.latest && peer.latest !== row && peer.latest.frameAt === undefined)
       peer.latest.superseded = true;
@@ -911,6 +928,23 @@ async function finish() {
   await frame();
   cancelAnimationFrame(s.raf);
   s.observer.disconnect();
+  // Check before catch-up remounts or refreshes the editor. A successful
+  // carrier replay alone cannot verify the local attribution index.
+  if (s.pair?.integrated) {
+    const id = left.inlineContentId;
+    const spans = (xs) =>
+      xs.map(({ text, origin }) => [text, origin.kind, origin.id]);
+    for (const peer of [alice, bob]) {
+      const editor = peer.editors.get(id);
+      const end = editor.view.state.doc.content.size;
+      const current = peer.carrier.readOrdinaryTextRange(id, 0, end);
+      check(
+        current?.length === end &&
+          equal(spans(editor.read(0, end)), spans(current.spans)),
+        "mounted Origin index diverged before catch-up",
+      );
+    }
+  }
   if (s.pair) await s.pair.catchUp(s, render, frame);
   const receivers = s.sustain && !s.pair ? ["alice"] : names;
   const observed = receivers.map((name) => readPeer(s.peers[name]));
