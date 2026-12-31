@@ -9,6 +9,7 @@ import {
   commandByteFactory,
   yjsCommandByteFactory,
 } from "./commandByteFixture.js";
+import { applyAutomergeImmutableRunFixtureTransitionV1 } from "./automergeCarrier.js";
 import { ImmutableRunNativePublicationError } from "./nativeDocument.js";
 import { WarmNativeView } from "./warmView.js";
 import { YjsByteStore } from "./yjsByteStore.js";
@@ -60,13 +61,31 @@ function revision(carrier: Carrier) {
   return carrier.readOrdinaryTextRange(inlineContentId, 0, 0)!.revision;
 }
 
-function expectClosed(carrier: Carrier, stale: symbol) {
+function expectClosed(carrier: Carrier, stale: symbol, token?: string) {
   expect(carrier.readOrdinaryTextRange(inlineContentId, 0, 0)).toBeUndefined();
   expect(() => carrier.snapshot()).toThrow(/explicit recovery/u);
   expect(() => carrier.projectEditorPayload(inlineContentId)).toThrow(
     /explicit recovery/u,
   );
   expect(() => carrier.effects()).toThrow(/explicit recovery/u);
+  if (token !== undefined) {
+    expect(() => carrier.materializeHistoricalState(token)).toThrow(
+      /explicit recovery/u,
+    );
+    expect(() => carrier.restoreHistoricalState(token)).toThrow(
+      /explicit recovery/u,
+    );
+  }
+  expect(() => carrier.recordedPayloadEffects()).toThrow(/explicit recovery/u);
+  expect(() => carrier.captureHistoricalState()).toThrow(/explicit recovery/u);
+  expect(() =>
+    applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
+      kind: "copy",
+      sources: [{ blockId: root, inlineContentId }],
+      destinations: [],
+      context: { actorId: "editor", effectId: "transition" },
+    }),
+  ).toThrow(/explicit recovery/u);
   expect(() => carrier.applyOrdinaryChange(insert("x", 1), stale)).toThrow(
     /explicit recovery/u,
   );
@@ -93,7 +112,7 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
     expect(() => carrier.applyOrdinaryChange(insert("x", 1), stale)).toThrow(
       /after view adoption/u,
     );
-    expectClosed(carrier, stale);
+    expectClosed(carrier, stale, token);
 
     // Both local adapters have already accepted the native command at this
     // point. Rebuild its indexes once and prevent replay of the old receipt.
@@ -167,7 +186,7 @@ it("recovers the accepted Yjs baseline, captures, local and received edits after
   expect(() => receiver.applyOrdinaryChange(retry, stale)).toThrow(
     ImmutableRunNativePublicationError,
   );
-  expectClosed(receiver, stale);
+  expectClosed(receiver, stale, token);
   expect(receiver.resolveStableTextPosition(cursor)).toBeUndefined();
   expect(() => receive(receiver, update)).toThrow(/explicit recovery/u);
   expect(() => receiver.mergeEncoded(accepted)).toThrow(/explicit recovery/u);
@@ -176,7 +195,7 @@ it("recovers the accepted Yjs baseline, captures, local and received edits after
     throw new Error("Injected journal failure.");
   });
   expect(() => receiver.prepareOrdinaryText()).toThrow(/journal failure/u);
-  expectClosed(receiver, stale);
+  expectClosed(receiver, stale, token);
   expect(receiver.prepareOrdinaryText()).toBe(true);
   expect(receiver.encode()).toEqual(accepted);
   expect(projectOrigins(receiver)).toEqual(expected);

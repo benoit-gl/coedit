@@ -152,6 +152,7 @@ class ImmutableRunCarrier<
   public applyFixtureTransition(
     input: ImmutableRunFixtureTransitionV1<Position>,
   ): void {
+    this.assertDerivedState();
     if (input.context.newOrigin || input.context.catalogPaste)
       throw new TypeError("A transition cannot create an Origin.");
     for (const block of input.deleteBlockIds ?? []) {
@@ -288,6 +289,7 @@ class ImmutableRunCarrier<
 
   /** Retains exact current material and native heads as observation metadata. */
   public captureHistoricalState(): string {
+    this.assertDerivedState();
     // Capture is an explicit cold transition: retain the complete committed
     // source graph and exact native winner view observed by this token.
     this.coldRefresh();
@@ -310,6 +312,7 @@ class ImmutableRunCarrier<
   public materializeHistoricalState(
     token: string,
   ): IntegratedDocumentSnapshot<Position> {
+    this.assertDerivedState();
     const capture = this.native.readCapture(token);
     if (capture === undefined)
       throw new TypeError("Unknown retained state token is unknown.");
@@ -384,6 +387,7 @@ class ImmutableRunCarrier<
 
   /** Expands v2 root ancestry only for this explicit legacy inspection. */
   public recordedPayloadEffects(): readonly RecordedPayloadEffect[] {
+    this.assertDerivedState();
     this.coldRefresh();
     const result: RecordedPayloadEffect[] = [];
     const byRef = this.entries;
