@@ -1,3 +1,4 @@
+import { readCopyReference } from "./inferredCopy.js";
 import { YjsImmutableRunDocument } from "./yjsNativeDocument.js";
 import {
   WarmNativeView,
@@ -738,7 +739,9 @@ class ImmutableRunCarrier<
         ? {
             copySource: {
               reference,
-              view: this.resolveCopyReferent(reference),
+              view: this.resolveCopyReferent(
+                readCopyReference(reference)?.capture ?? reference,
+              ),
               protocol: this.activation.protocol,
             },
           }

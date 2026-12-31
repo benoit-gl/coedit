@@ -33,6 +33,7 @@ import {
 } from "../payload/carrier.js";
 import {
   inferTextCopy,
+  readCopyReference,
   verifyOpaqueCopy,
   type ImmutableRunCopySourceV1,
 } from "./inferredCopy.js";
@@ -479,7 +480,7 @@ export function prepareImmutableRunApplyCommandV1<Position>(
   ]);
   if (copySource !== undefined) {
     if (payloads[0]?.kind === "replace-opaque")
-      verifyOpaqueCopy(copySource.view, state.view, structural, payloads);
+      verifyOpaqueCopy(copySource, state.view, structural, payloads);
     else
       transition = inferTextCopy(copySource, state.view, structural, payloads);
   }
@@ -3218,7 +3219,10 @@ function validateApplyManifest(
     const source = decodeEffectContext(contextBody[0]).source;
     if (source?.kind !== "copy")
       throw new TypeError("Apply command has invalid source attribution.");
-    const referent = provider.resolveReferent(source.reference, manifest.ref);
+    const referent = provider.resolveReferent(
+      readCopyReference(source.reference)?.capture ?? source.reference,
+      manifest.ref,
+    );
     if (referent === undefined)
       throw new TypeError("Copy transition source reference is unresolved.");
     copySource = {
@@ -3240,7 +3244,7 @@ function validateApplyManifest(
     );
   else if (copySource)
     verifyOpaqueCopy(
-      copySource.view,
+      copySource,
       authoredBase.view,
       body[6],
       operations.map(({ operation }) => operation),
@@ -3307,7 +3311,9 @@ function validateApplyTransition(
   // independently, rather than accepting a subset supplied by the mappings.
   const payloads = operations.map(({ operation }) => operation);
   const paste =
-    copySource && payloads[0]?.kind !== "replace-text"
+    copySource &&
+    (payloads[0]?.kind !== "replace-text" ||
+      readCopyReference(copySource.reference))
       ? inferTextCopy(
           copySource,
           provider.authoredBase(manifest.ref).view,

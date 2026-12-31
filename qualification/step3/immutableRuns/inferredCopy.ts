@@ -1,4 +1,6 @@
 import {
+  isCanonicalUuidV4,
+  parseInlineContentId,
   parseBlockId,
   type BlockId,
   type InlineContentId,
@@ -15,6 +17,59 @@ import type {
   ImmutableRunProtocolV1,
 } from "./protocol.js";
 import type { StructuralOutput } from "./record.js";
+
+const prefix = "coedit-step3-copy:";
+
+/** Narrow a retained reference to one entity or one exact text interval. */
+export function copyReference(
+  capture: string,
+  id: InlineContentId,
+  range?: readonly [number, number],
+): string {
+  const result = prefix + JSON.stringify([capture, id, ...(range ?? [])]);
+  readCopyReference(result);
+  return result;
+}
+
+/** Unpack a private location. Unqualified historical references keep the original lookup. */
+export function readCopyReference(reference: string):
+  | {
+      /** Retained observation token to resolve at the authoring frontier. */
+      readonly capture: string;
+      /** One live source entity at this observation. */
+      readonly id: InlineContentId;
+      /** Inclusive UTF-16 start, omitted for a whole entity. */
+      readonly start?: number;
+      /** Exclusive UTF-16 end, omitted for a whole entity. */
+      readonly end?: number;
+    }
+  | undefined {
+  if (!reference.startsWith(prefix)) return;
+  const fields: unknown = JSON.parse(reference.slice(prefix.length));
+  if (
+    !Array.isArray(fields) ||
+    (fields.length !== 2 && fields.length !== 4) ||
+    typeof fields[0] !== "string" ||
+    !isCanonicalUuidV4(fields[0]) ||
+    typeof fields[1] !== "string"
+  )
+    throw new TypeError("Malformed copy reference.");
+  const capture = fields[0],
+    id = parseInlineContentId(fields[1]);
+  const start: unknown = fields[2],
+    end: unknown = fields[3];
+  if (fields.length === 2) return { capture, id };
+  if (
+    typeof start !== "number" ||
+    !Number.isSafeInteger(start) ||
+    start < 0 ||
+    typeof end !== "number" ||
+    !Number.isSafeInteger(end) ||
+    end <= start
+  )
+    throw new TypeError("Malformed copy interval.");
+  return { capture, id, start, end };
+}
 
 /** A capture or effect resolved at the author's dependency frontier. */
 export interface ImmutableRunCopySourceV1 {
@@ -71,7 +126,7 @@ function newDestination(
  * No text generation or Range transition is created for opaque bytes.
  */
 export function verifyOpaqueCopy(
-  source: ImmutableRunNativeViewV1,
+  source: ImmutableRunCopySourceV1,
   destination: ImmutableRunNativeViewV1,
   structural: readonly StructuralOutput[],
   payloads: readonly IntegratedPayloadChange[],
@@ -81,7 +136,11 @@ export function verifyOpaqueCopy(
     throw new TypeError("Opaque copy requires one complete replacement.");
   newDestination(destination, structural, copy.inlineContentId);
   let found = false;
-  for (const { descriptor } of liveSources(source)) {
+  const location = readCopyReference(source.reference);
+  if (location?.start !== undefined)
+    throw new TypeError("Opaque copy cannot name a text interval.");
+  for (const { inlineContentId, descriptor } of liveSources(source.view)) {
+    if (location && inlineContentId !== location.id) continue;
     if (
       descriptor?.kind !== "opaque" ||
       descriptor.mediaType !== copy.mediaType ||
@@ -174,10 +233,14 @@ export function inferTextCopy(
   const text = spans.map((span) => span.text).join("");
   if (!text) throw new TypeError("Copy fragment is empty.");
 
+  const location = readCopyReference(source.reference);
+  if (location && entity !== (location.start === undefined))
+    throw new TypeError("Copy scope does not match the requested operation.");
   let match: ImmutableRunPreparedTransitionScopeV1 | undefined;
   for (const { descriptor, blockId, inlineContentId } of liveSources(
     source.view,
   )) {
+    if (location && inlineContentId !== location.id) continue;
     if (descriptor?.kind !== "text" || descriptor.mediaType !== mediaType)
       continue;
     const projection = source.protocol.projectGeneration(
@@ -190,6 +253,11 @@ export function inferTextCopy(
       start !== -1;
       start = projection.text.indexOf(text, start + 1)
     ) {
+      if (
+        location?.start !== undefined &&
+        (start !== location.start || start + text.length !== location.end)
+      )
+        continue;
       if (!matchesOrigins(projection, start, spans)) continue;
       if (match)
         throw new TypeError("Copy fragment source is missing or ambiguous.");
