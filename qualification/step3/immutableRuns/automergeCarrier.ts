@@ -959,8 +959,9 @@ class AutomergeImmutableRunCarrier<
 
   private rebuildSelectedIndexes(): void {
     this.sourceIndexes.clear();
-    for (const descriptor of this.native.descriptors().values()) {
-      if (descriptor.kind !== "text") continue;
+    for (const id of this.view.inlineIdentities()) {
+      const descriptor = this.view.descriptorOf(id);
+      if (descriptor?.kind !== "text") continue;
       const projection = this.activation.protocol.projectGeneration(
         this.activation.root,
         descriptor.generation,

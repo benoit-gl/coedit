@@ -1,3 +1,4 @@
+import { CommandRegisters } from "./commandRegisters.js";
 import * as A from "@automerge/automerge";
 import { digest } from "lib0/hash/sha256";
 
@@ -1208,7 +1209,8 @@ export class AutomergeImmutableRunDocument {
   }
 }
 
-function validateIdentityFacts(
+/** Reject ambiguous durable identities before exposing a joined command graph. */
+export function validateIdentityFacts(
   entries: readonly CanonicalRecordEntry[],
   rootBlock: string,
 ): void {
@@ -1243,6 +1245,7 @@ function validateIdentityFacts(
 }
 
 class NativeProvider implements ImmutableRunColdViewProviderV1 {
+  readonly #registers: CommandRegisters | undefined;
   readonly #versions = new Map<string, readonly string[] | null>();
   readonly #dependencies = new Map<string, string[]>();
   readonly #rootMetadata = new Map<string, NativeMetadataSnapshot>();
@@ -1260,6 +1263,10 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
     prefix?: VerifiedFrontier,
     private recovery?: ImmutableRunRecovery,
   ) {
+    this.#registers =
+      readCell(document.layout, "Layout") === COMMAND_BYTES_LAYOUT_V1
+        ? new CommandRegisters(protocol)
+        : undefined;
     const entryByRef = new Map(
       entries.map((entry) => [encodeRef(entry.ref), entry]),
     );
@@ -1705,69 +1712,90 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
     root: RecordRef,
     metadata: NativeMetadataSnapshot,
   ): ImmutableRunNativeViewV1 {
-    const rootBlockId = parseBlockId(metadata.rootBlock);
-    const owners = metadata.owners;
-    const descriptors = new Map<string, ImmutableRunNativeDescriptorV1>();
-    for (const [id, encoded] of metadata.descriptors)
-      descriptors.set(id, decodeDescriptor(encoded));
-    const closure = this.protocol.closure(root);
-    const blockIds = new Set<string>([rootBlockId]);
-    const inlineIds = new Set<string>();
-    const lives = new Map<string, RecordRef[]>();
-    const retired = new Set<string>();
-    const effects = new Map<string, RecordRef>();
-    for (const entry of closure) {
-      const record = entry.record;
-      if (record[3] === "manifest" && record[7] !== null)
-        effects.set(JSON.stringify(record[7]), entry.ref);
-      if (record[4][0] === "block") blockIds.add(record[4][1]);
-      if (record[4][0] === "inline") inlineIds.add(record[4][1]);
-      if (record[3] === "live") {
-        const [kind, id] = this.protocol.effectiveTokenScope(root, entry);
-        const key = `${kind}:${id}`;
-        const current = lives.get(key);
-        if (current === undefined) lives.set(key, [entry.ref]);
-        else current.push(entry.ref);
-      } else if (record[3] === "retire") {
-        const references = retireRefs(record[10]);
-        for (const reference of references) retired.add(encodeRef(reference));
-      }
-    }
-    const hasUnretiredToken = (
-      kind: "block" | "inline",
-      id: BlockId | InlineContentId,
-    ): boolean =>
-      (lives.get(`${kind}:${id}`) ?? []).some(
-        (reference) => !retired.has(encodeRef(reference)),
+    const descriptors =
+      this.#registers?.descriptors(root) ??
+      new Map(
+        [...metadata.descriptors].map(([id, encoded]) => [
+          id,
+          decodeDescriptor(encoded),
+        ]),
       );
-    return Object.freeze({
+    return commandView(
       root,
-      rootBlockId,
-      blockIdentities: () =>
-        Object.freeze([...blockIds].map((id) => parseBlockId(id))),
-      inlineIdentities: () =>
-        Object.freeze([...inlineIds].map((id) => parseInlineContentId(id))),
-      hasBlockIdentity: (id: string): boolean => blockIds.has(id),
-      isBlockLive: (id: BlockId): boolean =>
-        id === rootBlockId || hasUnretiredToken("block", id),
-      hasInlineIdentity: (id: string): boolean => inlineIds.has(id),
-      isInlineLive: (id: InlineContentId): boolean =>
-        hasUnretiredToken("inline", id),
-      ownerOf: (id: InlineContentId) => {
-        const owner = owners.get(id);
-        return owner === undefined ? undefined : parseBlockId(owner);
-      },
-      descriptorOf: (id: InlineContentId) => descriptors.get(id),
-      liveTokens: (kind: "block" | "inline", id: BlockId | InlineContentId) =>
-        Object.freeze(
-          (lives.get(`${kind}:${id}`) ?? []).filter(
-            (reference) => !retired.has(encodeRef(reference)),
-          ),
-        ),
-      effectRoot: (actorId: string, effectId: string) =>
-        effects.get(JSON.stringify([actorId, effectId])),
-    });
+      this.protocol,
+      metadata.rootBlock,
+      metadata.owners,
+      descriptors,
+    );
   }
+}
+
+/** Project live tokens and effects from one exact closure, using the selected carrier registers. */
+export function commandView(
+  root: RecordRef,
+  protocol: ImmutableRunProtocolV1,
+  rootBlock: string,
+  owners: ReadonlyMap<string, string>,
+  descriptors: ReadonlyMap<string, ImmutableRunNativeDescriptorV1>,
+): ImmutableRunNativeViewV1 {
+  const rootBlockId = parseBlockId(rootBlock);
+  const closure = protocol.closure(root);
+  const blockIds = new Set<string>([rootBlockId]);
+  const inlineIds = new Set<string>();
+  const lives = new Map<string, RecordRef[]>();
+  const retired = new Set<string>();
+  const effects = new Map<string, RecordRef>();
+  for (const entry of closure) {
+    const record = entry.record;
+    if (record[3] === "manifest" && record[7] !== null)
+      effects.set(JSON.stringify(record[7]), entry.ref);
+    if (record[4][0] === "block") blockIds.add(record[4][1]);
+    if (record[4][0] === "inline") inlineIds.add(record[4][1]);
+    if (record[3] === "live") {
+      const [kind, id] = protocol.effectiveTokenScope(root, entry);
+      const key = `${kind}:${id}`;
+      const current = lives.get(key);
+      if (current === undefined) lives.set(key, [entry.ref]);
+      else current.push(entry.ref);
+    } else if (record[3] === "retire") {
+      const references = retireRefs(record[10]);
+      for (const reference of references) retired.add(encodeRef(reference));
+    }
+  }
+  const hasUnretiredToken = (
+    kind: "block" | "inline",
+    id: BlockId | InlineContentId,
+  ): boolean =>
+    (lives.get(`${kind}:${id}`) ?? []).some(
+      (reference) => !retired.has(encodeRef(reference)),
+    );
+  return Object.freeze({
+    root,
+    rootBlockId,
+    blockIdentities: () =>
+      Object.freeze([...blockIds].map((id) => parseBlockId(id))),
+    inlineIdentities: () =>
+      Object.freeze([...inlineIds].map((id) => parseInlineContentId(id))),
+    hasBlockIdentity: (id: string): boolean => blockIds.has(id),
+    isBlockLive: (id: BlockId): boolean =>
+      id === rootBlockId || hasUnretiredToken("block", id),
+    hasInlineIdentity: (id: string): boolean => inlineIds.has(id),
+    isInlineLive: (id: InlineContentId): boolean =>
+      hasUnretiredToken("inline", id),
+    ownerOf: (id: InlineContentId) => {
+      const owner = owners.get(id);
+      return owner === undefined ? undefined : parseBlockId(owner);
+    },
+    descriptorOf: (id: InlineContentId) => descriptors.get(id),
+    liveTokens: (kind: "block" | "inline", id: BlockId | InlineContentId) =>
+      Object.freeze(
+        (lives.get(`${kind}:${id}`) ?? []).filter(
+          (reference) => !retired.has(encodeRef(reference)),
+        ),
+      ),
+    effectRoot: (actorId: string, effectId: string) =>
+      effects.get(JSON.stringify([actorId, effectId])),
+  });
 }
 
 function assertHeader(document: A.Doc<NativeState>): void {
@@ -2991,9 +3019,10 @@ function isMapPatchValue(value: unknown): boolean {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function captureSnapshot(
+/** Reconstruct the exact visible material at a retained frontier independently of warm caches. */
+export function captureSnapshot(
   root: RecordRef,
-  metadata: NativeMetadataSnapshot,
+  metadata: Pick<NativeMetadataSnapshot, "placements">,
   protocol: ImmutableRunProtocolV1,
   view: ImmutableRunNativeViewV1,
 ): IntegratedDocumentSnapshot<string> {
