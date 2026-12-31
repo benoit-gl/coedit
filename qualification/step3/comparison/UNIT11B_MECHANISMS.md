@@ -26,7 +26,11 @@ encoding and ordering there. The local dense fixtures cannot establish Fugue beh
   The receiver validates the union before applying the original update to the same writer.
   Rejection leaves its previous revision, bytes and native writer usable. This fallback still
   counts as ordinary delivery. Its full replay cost is outside the single-target timing cases.
-  A separate bulk import validates the incoming document and union before adopting a new writer.
+  A [capture between edits](../immutableRuns/commandRecovery.test.ts) occupies the same native
+  writer clock. The receiver validates that observation through the staged union, then projects
+  the next edit incrementally. Invalid material leaves the prior state usable. This correction
+  follows the mounted campaign. Its typing workload contains no captures. A separate bulk import
+  validates the incoming document and union before adopting a new writer.
 - **Automerge** carries each authored partition in native bytes together with replicated structural
   and descriptor metadata. Native heads, historical dependency reads, actor ordering and native
   sync remain in the [adapter](../immutableRuns/nativeDocument.ts). Ordinary delivery can defer
