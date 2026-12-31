@@ -50,6 +50,62 @@ function entity(inlineContentId: typeof original) {
 
 for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
   describe(`${factory.candidate} command-byte copy`, () => {
+    it("keeps a usable edit receipt through failed copy preflight and retires it on successful copy", () => {
+      const carrier = factory.create(root);
+      carrier.applyChange({
+        ...entity(original),
+        context: { ...created, newOrigin: { ...author, agentId: "writer" } },
+        payloads: [
+          {
+            kind: "replace-text",
+            inlineContentId: original,
+            mediaType: "text/plain",
+            origin: author,
+            text: "ab",
+          },
+        ],
+      });
+      const receipt = () =>
+        carrier.readOrdinaryTextRange(original, 0, 0)!.revision;
+      const revision = receipt();
+      const token = carrier.captureHistoricalState();
+      expect(receipt()).toBe(revision);
+      expect(carrier.recordedPayloadEffects()).toHaveLength(1);
+      expect(receipt()).toBe(revision);
+      const bytes = carrier.encode();
+      const context = copy(copyReference(token, original, [0, 1]));
+      const insert = {
+        kind: "insert-text",
+        inlineContentId: original,
+        offset: 0,
+        text: "a",
+        origin: author,
+      } as const;
+      for (const invalid of [
+        { context: copy("unknown"), payloads: [insert] },
+        { context, payloads: [{ ...insert, text: "b" }] },
+      ]) {
+        expect(() => carrier.applyChange(invalid)).toThrow();
+        expect(carrier.encode()).toEqual(bytes);
+        expect(receipt()).toBe(revision);
+      }
+      const edit = {
+        context: { actorId: "writer", effectId: "remove" },
+        payloads: [
+          { kind: "delete-text", inlineContentId: original, start: 0, end: 1 },
+        ],
+      } as const;
+      const next = carrier.applyOrdinaryChange(edit, revision);
+      carrier.applyChange({ context, payloads: [insert] });
+      expect(receipt()).not.toBe(next);
+      expect(() => carrier.applyOrdinaryChange(edit, next)).toThrow(/stale/u);
+      expect(
+        projectOrigins(factory.load(carrier.encode())).snapshot.payloads.get(
+          original,
+        ),
+      ).toMatchObject({ text: "ab" });
+    });
+
     it("accepts only known Origins in one validated private paste without derivation", () => {
       const carrier = factory.create(root);
       carrier.applyChange({

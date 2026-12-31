@@ -163,7 +163,7 @@ class ImmutableRunCarrier<
       )
         throw new TypeError("Only a consumed merge source Block can retire.");
     }
-    this.coldRefresh();
+    this.refreshAcceptedView();
     let sourceView = this.activation.provider.view(this.activation.root);
     let context = input.context;
     if (input.kind === "copy") {
@@ -292,7 +292,7 @@ class ImmutableRunCarrier<
     this.assertDerivedState();
     // Capture is an explicit cold transition: retain the complete committed
     // source graph and exact native winner view observed by this token.
-    this.coldRefresh();
+    this.refreshAcceptedView();
     const token = crypto.randomUUID();
     const material = captureHistoricalState(
       this.snapshot(),
@@ -388,7 +388,7 @@ class ImmutableRunCarrier<
   /** Expands v2 root ancestry only for this explicit legacy inspection. */
   public recordedPayloadEffects(): readonly RecordedPayloadEffect[] {
     this.assertDerivedState();
-    this.coldRefresh();
+    this.refreshAcceptedView();
     const result: RecordedPayloadEffect[] = [];
     const byRef = this.entries;
     for (const entry of this.entries.values()) {
@@ -724,7 +724,7 @@ class ImmutableRunCarrier<
   ): void {
     const source = context.source;
     const reference = source?.kind === "copy" ? source.reference : undefined;
-    if (reference !== undefined) this.coldRefresh();
+    if (reference !== undefined) this.refreshAcceptedView();
     const state: ImmutableRunWarmStateV1 = {
       view: this.view,
       replicaUuid: this.replicaUuid,
@@ -886,6 +886,15 @@ class ImmutableRunCarrier<
         ),
       );
     }
+  }
+
+  // Cold inspection or preflight against the same accepted state is not
+  // a new edit. Preserve the receipt only if the whole rebuild succeeds.
+  // Publication, reconciliation and explicit recovery rotate it separately.
+  private refreshAcceptedView(): void {
+    const revision = this.ordinaryRevision;
+    this.coldRefresh();
+    this.ordinaryRevision = revision;
   }
 
   private coldRefresh(): void {
