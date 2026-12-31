@@ -1,0 +1,21 @@
+candidate,policy,outcome,bytes,operations,kind,invalidPosition,malformedCarrier,concurrentAlternatives,winner
+yjs,fixed,controlled refusal before publication,2048,4,text,,,,
+yjs,adaptive,controlled refusal before publication,2048,4,text,,,,
+yjs,operationSpecific,controlled refusal before publication,2048,4,text,,,,
+yjs,normalRuntime,admitted to runtime (no safe-allocation guarantee),2048,4,text,,,,
+yjs,fixed,controlled refusal before publication,2048,4,opaque,,,,
+yjs,adaptive,controlled refusal before publication,2048,4,opaque,,,,
+yjs,operationSpecific,controlled refusal before publication,2048,4,opaque,,,,
+yjs,normalRuntime,admitted to runtime (no safe-allocation guarantee),2048,4,opaque,,,,
+yjs,,,,,,rejected unchanged,rejected unchanged,,
+yjs,,,,,,,,converged to intact branch and reloaded,opaque
+automerge,fixed,controlled refusal before publication,2048,4,text,,,,
+automerge,adaptive,controlled refusal before publication,2048,4,text,,,,
+automerge,operationSpecific,controlled refusal before publication,2048,4,text,,,,
+automerge,normalRuntime,admitted to runtime (no safe-allocation guarantee),2048,4,text,,,,
+automerge,fixed,controlled refusal before publication,2048,4,opaque,,,,
+automerge,adaptive,controlled refusal before publication,2048,4,opaque,,,,
+automerge,operationSpecific,controlled refusal before publication,2048,4,opaque,,,,
+automerge,normalRuntime,admitted to runtime (no safe-allocation guarantee),2048,4,opaque,,,,
+automerge,,,,,,rejected unchanged,rejected unchanged,,
+automerge,,,,,,,,converged to intact branch and reloaded,text

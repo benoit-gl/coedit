@@ -1,0 +1,87 @@
+candidate,name,ms,outcome,size,fragments,iteration
+yjs,wrong-retained-content,1.211,valid origin; no derivation,,,
+yjs,retained,0.081,validated derivation,,,
+yjs,reload,0.099,validated derivation,,,
+yjs,unresolved,0.107,valid origin; no derivation,,,
+yjs,equal-content-other-inline,,matching fragment cannot authenticate which InlineContent was copied,,,
+yjs,scaled-reload,0.261,validated derivation,1024,1,0
+yjs,scaled-reload,0.142,validated derivation,1024,1,1
+yjs,scaled-reload,0.037,validated derivation,1024,1,2
+yjs,fragmented-encoded-guard,,fallback before retained lookup,1024,,
+yjs,fragmented-spans-guard,,fallback before retained lookup,1024,,
+yjs,fragmented-text-guard,,fallback before retained lookup,1024,,
+yjs,scaled-reload,0.354,validated derivation,1024,8,0
+yjs,scaled-reload,0.184,validated derivation,1024,8,1
+yjs,scaled-reload,0.142,validated derivation,1024,8,2
+yjs,scaled-reload,0.627,validated derivation,16384,1,0
+yjs,scaled-reload,0.07,validated derivation,16384,1,1
+yjs,scaled-reload,0.027,validated derivation,16384,1,2
+yjs,fragmented-encoded-guard,,fallback before retained lookup,16384,,
+yjs,fragmented-spans-guard,,fallback before retained lookup,16384,,
+yjs,fragmented-text-guard,,fallback before retained lookup,16384,,
+yjs,scaled-reload,8.821,validated derivation,16384,8,0
+yjs,scaled-reload,1.136,validated derivation,16384,8,1
+yjs,scaled-reload,0.859,validated derivation,16384,8,2
+yjs,scaled-reload,0.248,validated derivation,65536,1,0
+yjs,scaled-reload,0.069,validated derivation,65536,1,1
+yjs,scaled-reload,0.059,validated derivation,65536,1,2
+yjs,fragmented-encoded-guard,,fallback before retained lookup,65536,,
+yjs,fragmented-spans-guard,,fallback before retained lookup,65536,,
+yjs,fragmented-text-guard,,fallback before retained lookup,65536,,
+yjs,scaled-reload,12.282,validated derivation,65536,8,0
+yjs,scaled-reload,5.343,validated derivation,65536,8,1
+yjs,scaled-reload,2.886,validated derivation,65536,8,2
+yjs,missing-private,,plain fallback with imported Origin,,,
+yjs,cross-document,,plain fallback with imported Origin,,,
+yjs,missing-reference,,plain fallback with imported Origin,,,
+yjs,empty-span,,plain fallback with imported Origin,,,
+yjs,malformed-json,,plain fallback with imported Origin,,,
+yjs,wrong-version,,plain fallback with imported Origin,,,
+yjs,unknown-origin,,plain fallback with imported Origin,,,
+yjs,mismatch,,plain fallback with imported Origin,,,
+yjs,encoded-guard,,plain fallback with imported Origin,,,
+yjs,spans-guard,,plain fallback with imported Origin,,,
+yjs,text-guard,,plain fallback with imported Origin,,,
+automerge,wrong-retained-content,0.197,valid origin; no derivation,,,
+automerge,retained,0.045,validated derivation,,,
+automerge,reload,0.019,validated derivation,,,
+automerge,unresolved,0.083,valid origin; no derivation,,,
+automerge,equal-content-other-inline,,matching fragment cannot authenticate which InlineContent was copied,,,
+automerge,scaled-reload,0.106,validated derivation,1024,1,0
+automerge,scaled-reload,0.023,validated derivation,1024,1,1
+automerge,scaled-reload,0.017,validated derivation,1024,1,2
+automerge,fragmented-encoded-guard,,fallback before retained lookup,1024,,
+automerge,fragmented-spans-guard,,fallback before retained lookup,1024,,
+automerge,fragmented-text-guard,,fallback before retained lookup,1024,,
+automerge,scaled-reload,0.16,validated derivation,1024,8,0
+automerge,scaled-reload,0.081,validated derivation,1024,8,1
+automerge,scaled-reload,0.055,validated derivation,1024,8,2
+automerge,scaled-reload,0.32,validated derivation,16384,1,0
+automerge,scaled-reload,0.049,validated derivation,16384,1,1
+automerge,scaled-reload,0.042,validated derivation,16384,1,2
+automerge,fragmented-encoded-guard,,fallback before retained lookup,16384,,
+automerge,fragmented-spans-guard,,fallback before retained lookup,16384,,
+automerge,fragmented-text-guard,,fallback before retained lookup,16384,,
+automerge,scaled-reload,0.664,validated derivation,16384,8,0
+automerge,scaled-reload,0.483,validated derivation,16384,8,1
+automerge,scaled-reload,3.712,validated derivation,16384,8,2
+automerge,scaled-reload,0.503,validated derivation,65536,1,0
+automerge,scaled-reload,0.206,validated derivation,65536,1,1
+automerge,scaled-reload,0.257,validated derivation,65536,1,2
+automerge,fragmented-encoded-guard,,fallback before retained lookup,65536,,
+automerge,fragmented-spans-guard,,fallback before retained lookup,65536,,
+automerge,fragmented-text-guard,,fallback before retained lookup,65536,,
+automerge,scaled-reload,2.764,validated derivation,65536,8,0
+automerge,scaled-reload,14.15,validated derivation,65536,8,1
+automerge,scaled-reload,3.326,validated derivation,65536,8,2
+automerge,missing-private,,plain fallback with imported Origin,,,
+automerge,cross-document,,plain fallback with imported Origin,,,
+automerge,missing-reference,,plain fallback with imported Origin,,,
+automerge,empty-span,,plain fallback with imported Origin,,,
+automerge,malformed-json,,plain fallback with imported Origin,,,
+automerge,wrong-version,,plain fallback with imported Origin,,,
+automerge,unknown-origin,,plain fallback with imported Origin,,,
+automerge,mismatch,,plain fallback with imported Origin,,,
+automerge,encoded-guard,,plain fallback with imported Origin,,,
+automerge,spans-guard,,plain fallback with imported Origin,,,
+automerge,text-guard,,plain fallback with imported Origin,,,

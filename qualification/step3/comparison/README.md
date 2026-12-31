@@ -1,9 +1,112 @@
 # Step 3 comparative evidence
 
+## Reproduce unit 11b
+
+See the [mechanisms and lifecycle](UNIT11B_MECHANISMS.md) and the
+[checklist](WORK_PLAN.md#carrier-eligibility-closure-unit-11b) for scope. The original unit 11
+campaign and the ordinary unit 10b probe stay separate. Use a clean, bootstrapped checkout,
+Node 24 and Chromium. Run `npm run check` and `npm run test:browser` before interpreting timing.
+
+### Paired browser input
+
+The [workflow](../../../.github/workflows/step3-unit11b.yml) runs one job per starting condition.
+Each job compares both carriers serially in the same browser build. Its full command for the history
+axis is `node scripts/step3-unit10b.mjs --unit11b history --out step3-evidence/history`.
+Use a new output directory each time. Substitute each axis name in the table to reproduce all jobs.
+The flag selects the **integrated** command-byte adapters with Fugue positions and event attribution.
+
+| Axis       | Change relative to the common starting document         |
+| ---------- | ------------------------------------------------------- |
+| `baseline` | One retained writer, no extra history or Blocks         |
+| `history`  | 1,020 prior edits                                       |
+| `blocks`   | 64 unrelated Blocks                                     |
+| `single`   | 128 edits by one writer                                 |
+| `many`     | 128 edits spread over 128 retained writers              |
+| `small`    | Two prior edits with a one-unit preceding insertion     |
+| `large`    | Two prior edits with a 100,000-unit preceding insertion |
+
+Each axis has six cells, with 60 or 80 ms between scheduled actions and local-only,
+ordinary synchronized or delayed delivery. Delayed runs add 220 ms before peer delivery and
+120 ms before storage. The [schedule](../../../scripts/step3-unit10b-report.mjs) pairs a 27-action
+warmup and two 450-action repetitions per carrier and cell. It reverses both native writer and
+carrier order together across measured repetitions. This balances the two orders without isolating
+the effect of one from the other. Each [cycle](unit10Tape.mjs) has nine local actions,
+including seven edits, and one incoming edit in the delivery cells. Use the unshortened command
+for qualification. A short diagnostic such as `--quick --unit11b history` cannot replace it.
+
+Retain each artifact including `sources.json`, `summary.json`, `run.log` and the individual
+`burst-N.json` journals. Check the artifact digest, source hashes, clean revision, runtime, CPU
+and package versions independently. From the repository root, with all seven axis directories
+extracted below `step3-evidence`, run the following command on the audited revision.
+
+```sh
+node scripts/step3-unit11b-audit.mjs step3-evidence/baseline step3-evidence/history step3-evidence/blocks step3-evidence/single step3-evidence/many step3-evidence/small step3-evidence/large > feedback.csv
+```
+
+The [driver](../../../scripts/step3-unit10-browser-driver.mjs) aligns Node and page monotonic clocks
+at the midpoint of the fastest of nine round trips. It sends Chromium key events against fixed
+deadlines without waiting for the preceding edit. Each burst starts with fresh loads. Writer assignments
+alternate across repetitions on the same saved base for a carrier. The local editor types and corrects the
+prefix of one InlineContent. A second writer prepares the suffix changes before the burst.
+The [mounted fixture](unit10Browser.mjs) delivers the saved packets one by one while typing.
+It checks the actual text, Origins, directed selection and revisions against the independent tape.
+After the burst, [catch-up and recovery](unit10bBrowser.mjs) exercise stored incremental Yjs
+updates and a complete Automerge catch-up followed by recovery from saved native changes. These
+whole-document and journal costs have different endpoints. They run outside the typing interval.
+
+The [audit](../../../scripts/step3-unit11b-audit.mjs) recomputes all measured bursts, warmups,
+key and receipt observations, journal digests, fixture and baseline matches, rank bounds and paired
+differences. A missing burst stops the audit. Missing observations within completed bursts stay missing.
+The runner uses exit 3 for incomplete receipt overlap or visibility and retains the journals. A
+recorded run can still have a local interruption. Inspect the actual frame and queue columns.
+
+In the final revision `longAnimationFrames` adds already buffered Chromium entries for the input
+interval to each journal. Their times are on the same page clock as keydown. Read them after
+completion. The buffer can omit events and no script entry proves the cause of a pause.
+The signal is supplementary and does not alter the frame counts.
+
+The feedback CSV uses milliseconds and rounds to three decimals. Read the two absolute rows and the Yjs minus
+Automerge row together. For timed sequences, subtract matching observations **before** ranking.
+Positive differences mean Yjs took longer. Scalar differences include misses and maximum callback
+gaps. Blank fields mean absent, insufficient or inapplicable observations. A nearest-rank p99
+needs 100 complete observations, so the 50-receipt rows report a maximum without a p99.
+`firstDispatch` starts at the schedule. `firstPublish` and `firstFeedback` start at keydown.
+`open` is Alice's cold load, `storedBytes` the native journal, `catchUp` the separate final
+merge and `recovery` the journal recovery observation. Peaks count outstanding scheduled inputs.
+`publish2x`, `publish3x`, `refresh2x` and `refresh3x` count observed synchronous local publications
+or incoming receipt-to-refresh intervals that would use at least one cadence under the
+[experimental factors](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+Keep the detailed stage, first-use, storage, separate peer, recovery and per-operation rows in
+the summaries. A matching animation callback precedes paint. No desktop delay is inferred.
+
+### Admission and retained material
+
+Use the following commands in separate processes. The first three opt into command bytes for the
+existing profiles. They use local dense positions. The History worker takes the carrier, number of
+prior single-unit insertions and starting text length in UTF-16 units. Run each of the four pairs
+`100 1`, `1000 1`, `5000 1` and `0 100000` on both carriers, alternating which goes first.
+Save stdout and stderr separately, including partial phase records.
+
+```sh
+node scripts/step3-admission-boundary.mjs step3-evidence/admission.json --command-bytes
+node scripts/step3-range-qualification.mjs --command-bytes > step3-evidence/range.json
+node scripts/step3-mixed-history.mjs --command-bytes > step3-evidence/mixed.json
+node scripts/step3-unit11b-history.mjs yjs 5000 1 > step3-evidence/yjs-5000.jsonl
+node scripts/step3-unit11b-history.mjs automerge 5000 1 > step3-evidence/automerge-5000.jsonl
+```
+
+The [History worker](../../../scripts/step3-unit11b-history.mjs) isolates one Markdown InlineContent
+and one actor. Each insert has a distinct event. The long-source case repeats Markdown with a
+supplementary character, newline and ASCII padding. Time each synchronous phase separately with
+verification outside that phase. Reopen encoded bytes, replace with three opaque bytes, materialize
+the earlier text and catalog, restore, append and reopen again. One fresh observation per shape,
+no warmup or tail claim. Process high-water memory includes setup and overlapping documents.
+Only the final `verified` row establishes completion.
+
 ## Unit 11 campaign
 
 Review the [decision evidence](UNIT11_RESULTS.md) and [measurements](UNIT11_MEASUREMENTS.md)
-for the current comparison. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
+for the original unit 11 comparison. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
 closes unit 10a on its measured profile. The [unit 10b comparison](evidence/unit10b/README.md)
 adds a separate Yjs byte-value probe and paired typing runs.
 [Unit 11b](WORK_PLAN.md#carrier-eligibility-closure-unit-11b) follows up on carrier eligibility before Gate B.
