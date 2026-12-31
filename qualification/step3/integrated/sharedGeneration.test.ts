@@ -3,7 +3,10 @@ import {
   parseBlockId,
   parseInlineContentId,
 } from "../../../src/domain/index.js";
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
 import { localDensePositionAllocator as positions } from "../structure/localDensePosition.js";
 import { createAutomergeIntegratedDocumentCarrierFactory } from "./automergeIntegratedDocumentCarrier.js";
 import { createYjsIntegratedDocumentCarrierFactory } from "./yjsIntegratedDocumentCarrier.js";
@@ -19,12 +22,14 @@ for (const factory of [
   createYjsIntegratedDocumentCarrierFactory(positions, positions),
   createAutomergeIntegratedDocumentCarrierFactory(positions, positions),
   commandByteFactory,
+  yjsCommandByteFactory,
 ]) {
   const label =
-    factory === commandByteFactory
-      ? "automerge command-bytes"
+    factory === commandByteFactory || factory === yjsCommandByteFactory
+      ? `${factory.candidate} command-bytes`
       : factory.candidate;
-  describe(label + " concurrent text on one generation", () => {
+  const labels = ["text/plain", "text/markdown"] as const;
+  describe.each(labels)(label + " %s edits", (mediaType) => {
     for (const mode of ["insert", "delete", "splice", "mixed"]) {
       it(
         "converges at equal and adjacent boundaries for " + mode,
@@ -36,7 +41,7 @@ for (const factory of [
               {
                 kind: "replace-text",
                 inlineContentId: content,
-                mediaType: "text/plain",
+                mediaType,
                 text: original,
                 origin: origin("seed"),
               },
@@ -100,7 +105,7 @@ for (const factory of [
                 )
                 .join("");
               const added = members.filter((key) => inserts.has(key));
-              expect(payload.mediaType).toBe("text/plain");
+              expect(payload.mediaType).toBe(mediaType);
               expect(payload.text.replace(/[LRT]/gu, "")).toBe(survivors);
               expect(
                 [...payload.text].filter((c) => !original.includes(c)).sort(),

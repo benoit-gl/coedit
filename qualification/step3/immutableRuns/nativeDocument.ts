@@ -3022,7 +3022,7 @@ function isMapPatchValue(value: unknown): boolean {
 /** Reconstruct the exact visible material at a retained frontier independently of warm caches. */
 export function captureSnapshot(
   root: RecordRef,
-  metadata: Pick<NativeMetadataSnapshot, "placements">,
+  metadata: { readonly placements: ReadonlyMap<string, string> },
   protocol: ImmutableRunProtocolV1,
   view: ImmutableRunNativeViewV1,
 ): IntegratedDocumentSnapshot<string> {

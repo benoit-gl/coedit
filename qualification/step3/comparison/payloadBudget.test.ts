@@ -4,7 +4,11 @@ import {
   parseBlockId,
   parseInlineContentId,
 } from "../../../src/domain/index.js";
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
+import { YjsByteStore } from "../immutableRuns/yjsByteStore.js";
 import { AutomergeImmutableRunDocument } from "../immutableRuns/nativeDocument.js";
 import { COMMAND_BYTES_LAYOUT_V1 } from "../immutableRuns/changeMessageRecords.js";
 import { createAutomergeIntegratedDocumentCarrierFactory } from "../integrated/automergeIntegratedDocumentCarrier.js";
@@ -62,10 +66,11 @@ for (const factory of [
   createYjsIntegratedDocumentCarrierFactory(positions, positions),
   createAutomergeIntegratedDocumentCarrierFactory(positions, positions),
   commandByteFactory,
+  yjsCommandByteFactory,
 ]) {
   const label =
-    factory === commandByteFactory
-      ? "automerge command-bytes"
+    factory === commandByteFactory || factory === yjsCommandByteFactory
+      ? `${factory.candidate} command-bytes`
       : factory.candidate;
   test(`${label} refuses the whole batch before publication and retries with sufficient space`, () => {
     const carrier = factory.create(root);
@@ -90,6 +95,8 @@ for (const factory of [
     const snapshot = carrier.snapshot();
     const effects = carrier.recordedPayloadEffects();
     const encoded = carrier.encode();
+    if (factory === yjsCommandByteFactory)
+      expect(YjsByteStore.load(encoded).entries().length).toBeGreaterThan(1);
     if (factory === commandByteFactory)
       expect(AutomergeImmutableRunDocument.load(encoded).layout).toBe(
         COMMAND_BYTES_LAYOUT_V1,

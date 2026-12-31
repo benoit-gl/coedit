@@ -2,7 +2,10 @@ import * as Automerge from "@automerge/automerge";
 import * as Y from "yjs";
 import { describe, expect, it, vi } from "vitest";
 
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -74,6 +77,7 @@ const factories: readonly (IntegratedDocumentCarrierFactory<LocalDensePosition> 
     ordinaryEditVariant: "immutable-runs",
   },
   { ...commandByteFactory, ordinaryEditVariant: "command-bytes" },
+  { ...yjsCommandByteFactory, ordinaryEditVariant: "command-bytes" },
 ];
 
 for (const factory of factories) {

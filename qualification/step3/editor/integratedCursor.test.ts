@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -19,6 +22,7 @@ const origin = { id: "human-original", kind: "human" as const };
 const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[] =
   [
     commandByteFactory,
+    yjsCommandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -31,8 +35,8 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
 
 for (const factory of factories) {
   const label =
-    factory === commandByteFactory
-      ? "automerge command-bytes"
+    factory === commandByteFactory || factory === yjsCommandByteFactory
+      ? `${factory.candidate} command-bytes`
       : factory.candidate;
   describe(label + " integrated editor positions", () => {
     it("round-trips a transient selection through candidate positions and reload", () => {
@@ -80,7 +84,9 @@ for (const factory of factories) {
       // carrier-neutral editor-position policy. The pinned candidates have
       // distinct, recorded boundary behavior.
       expect(selection).toEqual(
-        factory.candidate === "yjs" || factory === commandByteFactory
+        factory.candidate === "yjs" ||
+          factory === commandByteFactory ||
+          factory === yjsCommandByteFactory
           ? [1, 2]
           : [2, 2],
       );
@@ -92,7 +98,7 @@ for (const factory of factories) {
       expect(() =>
         carrier.createStableTextPosition(opaqueId, 0, "after"),
       ).toThrow(
-        factory === commandByteFactory
+        factory === commandByteFactory || factory === yjsCommandByteFactory
           ? /Stable position target is not text/u
           : /text payload/u,
       );
