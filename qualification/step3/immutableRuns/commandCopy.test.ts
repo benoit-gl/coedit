@@ -10,6 +10,7 @@ import {
   commandByteFactory,
   yjsCommandByteFactory,
 } from "./commandByteFixture.js";
+import { inspectAutomergeImmutableRunTransitionsV1 } from "./automergeCarrier.js";
 import { copyReference } from "./inferredCopy.js";
 import { prepareImmutableRunApplyCommandV1 } from "./commands.js";
 import { AutomergeImmutableRunDocument } from "./nativeDocument.js";
@@ -351,6 +352,88 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
     });
 
     for (const mediaType of ["text/plain", "text/markdown"]) {
+      it(`copies a retained empty ${mediaType} entity without inventing an Origin or a text interval`, () => {
+        const seed = factory.create(root);
+        const text = {
+          kind: "replace-text",
+          inlineContentId: original,
+          mediaType,
+          text: "xx",
+          origin: author,
+        } as const;
+        seed.applyChange({
+          ...entity(original),
+          context: { ...created, newOrigin: { ...author, agentId: "writer" } },
+          payloads: [text],
+        });
+        seed.applyChange({
+          context: { actorId: "writer", effectId: "clear" },
+          payloads: [
+            {
+              kind: "delete-text",
+              inlineContentId: original,
+              start: 0,
+              end: 2,
+            },
+          ],
+        });
+        const token = seed.captureHistoricalState();
+        const base = seed.encode();
+        const carrier = factory.load(base);
+        const context = copy(copyReference(token, original));
+        const empty = { ...text, text: "", inlineContentId: destination };
+        expect(() =>
+          carrier.applyChange({
+            context,
+            payloads: [{ ...empty, inlineContentId: original }],
+          }),
+        ).toThrow();
+        expect(() =>
+          carrier.applyChange({
+            context: copy(copyReference(token, original, [0, 1])),
+            payloads: [
+              {
+                kind: "insert-text",
+                inlineContentId: original,
+                offset: 0,
+                text: "",
+                origin: author,
+              },
+            ],
+          }),
+        ).toThrow();
+        expect(carrier.encode()).toEqual(base);
+        carrier.applyChange({
+          ...entity(destination),
+          context,
+          payloads: [empty],
+        });
+        const peer = factory.load(base);
+        peer.mergeEncoded(carrier.encode());
+        const reopened = factory.load(peer.encode());
+        const { snapshot, origins } = projectOrigins(reopened);
+        expect(origins.size).toBe(0);
+        expect(snapshot.payloads.get(destination)).toEqual({
+          kind: "text",
+          mediaType,
+          text: "",
+          spans: [],
+        });
+        expect(
+          reopened.effects().get(qualificationEffectIdentity(context)),
+        ).toEqual(context);
+        expect(
+          reopened.materializeHistoricalState(token).payloads.has(destination),
+        ).toBe(false);
+        const transitions = inspectAutomergeImmutableRunTransitionsV1(reopened);
+        expect(transitions).toHaveLength(1);
+        const transition = transitions[0]!;
+        expect(transition[1]).toBe("copy");
+        expect(transition[3][0]![2]).not.toEqual(transition[4][0]![2]);
+        expect(transition[5]).toHaveLength(0);
+        expect(transition[6].length).toBeGreaterThan(0);
+      });
+
       it(`copies a complete ${mediaType} entity and pastes its attributed interval atomically`, () => {
         const seed = factory.create(root);
         seed.applyChange({

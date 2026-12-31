@@ -834,6 +834,19 @@ function assertTransitionReplacements(
     throw new TypeError("Transition includes unrelated payload operations.");
 }
 
+function emptyEntityCopy(
+  payloads: readonly IntegratedPayloadChange[],
+  base: ImmutableRunNativeViewV1,
+): boolean {
+  const first = payloads[0];
+  return (
+    payloads.length === 1 &&
+    first?.kind === "replace-text" &&
+    first.text === "" &&
+    !base.hasInlineIdentity(first.inlineContentId)
+  );
+}
+
 function prepareApplyTransition(
   input: PrepareApplyTransitionInput,
 ): OperationPlan {
@@ -981,7 +994,9 @@ function prepareApplyTransition(
   const boundaryMappings: TransitionBody[6][number][] = [];
   const flattenedSources = sourceGroups.flatMap((group) => group.units);
   if (transition.kind === "copy") {
-    if (!flattenedSources.length)
+    // An empty entity has two distinct generations and a boundary mapping
+    // but no text units. No other zero-length copy is admissible.
+    if (!flattenedSources.length && !emptyEntityCopy(payloads, state.view))
       throw new TypeError("Copy transition maps no source material.");
     for (const destination of destinationGroups) {
       mapTransitionUnits(
@@ -3485,7 +3500,12 @@ function validateApplyTransition(
         throw new TypeError(
           "Transition command output coverage is incomplete.",
         );
-  if (kind === "copy" && mappedSourceUnits === 0)
+  if (
+    kind === "copy" &&
+    mappedSourceUnits === 0 &&
+    (sourceCounts.size !== 0 ||
+      !emptyEntityCopy(payloads, provider.authoredBase(manifest.ref).view))
+  )
     throw new TypeError("Copy transition maps no source material.");
   const sourceGroups = transition[3].map((scope) =>
     projectedTransitionGroup(
