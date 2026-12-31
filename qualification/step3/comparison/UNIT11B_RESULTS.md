@@ -22,7 +22,7 @@ run](#mounted-attribution-and-routing-rechecks) for the current implementation.
 
 **Neither carrier met uninterrupted feedback in the corrected campaign.** All six
 superseded revisions came after 1,020 edits or after inserting and removing 100,000
-UTF-16 units. All 2,800 incoming edits per carrier had a frame on time. Yjs published
+UTF-16 units. Each of the 2,800 incoming edits per carrier had a distinct frame. Yjs published
 sooner in 83 of 84 paired repetitions and refreshed sooner in all 56 delivery pairs,
 using the median of matched differences. The largest operation-level p99 upper bound
 was 16.8 ms on each carrier. The favorable processing and tail results do not explain
@@ -112,7 +112,40 @@ processing stage. Yjs retained at least 36.4 ms and 24.6 ms for local publicatio
 43.6 ms and 33.8 ms for incoming refresh, respectively. Automerge retained 38.4 ms and
 27.6 ms locally and 21.8 ms and **2.7 ms** for refresh. In the routing run one Automerge
 refresh after long history would have exceeded a 60 ms interval by 2.4 ms at 3×.
-All measured peer edits had timely frames in both runs.
+
+#### Peer visibility
+
+All 2,800 measured receipts per carrier in each campaign arrived during local typing
+and had a distinct frame callback. The [overlap check](unit10Tape.mjs) counts receipts
+outside the burst as late. It sets no peer deadline. The scheduled delivery time includes
+the configured 220 ms delay where applicable. Intervals below are observed maxima in ms.
+Use the [individual records](evidence/unit11b/peer-maxima.csv) for the zero-based index
+in each journal's `remote` array. The maxima can occur on different edits.
+
+| Campaign | Carrier   | Scheduled delivery to receipt | Receipt to frame | Scheduled delivery to frame |
+| -------- | --------- | ----------------------------: | ---------------: | --------------------------: |
+| Routing  | Yjs       |                         148.9 |             20.9 |                       160.8 |
+| Routing  | Automerge |                          21.7 |             28.6 |                        38.0 |
+| Mounted  | Yjs       |                          73.5 |             57.8 |                        81.2 |
+| Mounted  | Automerge |                          57.5 |             34.9 |                        71.9 |
+
+For example, after the large prior change on mounted Yjs, one packet reached the
+receiver 72.6 ms after its scheduled delivery. Refresh and the following callback
+took another 8.6 ms. With long history a packet waited 73.5 ms before receipt and
+took 3.4 ms to reach the frame. Both arrival delay and local processing affect what
+the user sees.
+
+#### Local interruptions and clock alignment
+
+The peer intervals above use the page clock. Scheduled keyboard input uses a
+[driver-to-page clock estimate](README.md#paired-browser-input). In the fourth
+campaign the fastest calibration round trip in Yjs history burst 24 took 5.386 ms.
+For 420 of its 450 actions the estimated keydown preceded the scheduled time by
+up to 1.60 ms. Retain these signed estimates as alignment error. No other measured
+burst in the last two campaigns had negative keydown lag. The fifth campaign's
+fastest round trips ranged from 0.204 to 0.707 ms across bursts. Keydown to
+publication, frame callbacks and the count of superseded revisions use page times
+directly.
 
 In the routing run each carrier missed one frame after 1,020 edits. After the large prior edit,
 Yjs missed three and Automerge four. All nine actions reached keydown 49.98 to 143.13 ms
