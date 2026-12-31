@@ -37,6 +37,8 @@ export interface QualificationEffectContext {
    * refer to their retained source and preserve its existing records.
    */
   readonly newOrigin?: QualificationOriginEvent;
+  /** Trusted private fragment with known document Origins but no resolved source Version. */
+  readonly catalogPaste?: true;
 }
 
 /** Return the canonical qualification-only identity for one actor/effect pair. */
@@ -79,6 +81,17 @@ function normalizeContext(value: unknown): QualificationEffectContext {
     throw new TypeError("Qualification actor/effect identity is invalid.");
   const source = "source" in value ? value.source : undefined;
   const event = "newOrigin" in value ? value.newOrigin : undefined;
+  if ("catalogPaste" in value && value.catalogPaste !== undefined) {
+    if (
+      value.catalogPaste !== true ||
+      source !== undefined ||
+      event !== undefined
+    )
+      throw new TypeError(
+        "Catalog paste cannot claim a source or a new event.",
+      );
+    return { actorId, effectId, catalogPaste: true };
+  }
   if (source !== undefined) {
     if (event !== undefined)
       throw new TypeError("Copy or restore cannot create an Origin.");

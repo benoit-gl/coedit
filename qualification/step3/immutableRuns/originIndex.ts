@@ -24,6 +24,9 @@ export function originClaim(
   payloads: readonly IntegratedPayloadChange[],
   transition: boolean,
 ): OriginClaim {
+  // Catalog-only paste is verified against its authored frontier by the
+  // command validator. It never allocates a new ID.
+  if (context.catalogPaste) return;
   const event = context.newOrigin;
   if (transition || context.source) {
     if (event) throw new TypeError("A transition cannot create an Origin.");

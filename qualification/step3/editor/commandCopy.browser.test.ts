@@ -52,7 +52,12 @@ function dispatch(
     readCurrentBuffer: read,
     origin: author,
     pasteOrigin: imported,
-    nextContext: () => context,
+    nextContext: (intent) =>
+      intent === "catalog"
+        ? { ...context, catalogPaste: true }
+        : intent === "external"
+          ? { ...context, newOrigin: { ...imported, agentId: "external" } }
+          : context,
     publish: (change) => {
       carrier.applyChange(change);
       publications++;
@@ -148,6 +153,7 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
             newOrigin: { ...assistant, agentId: "assistant" },
           },
         });
+        const beforeCapture = source.encode();
         const data = new DataTransfer();
         dispatch(source, paste, "copy", 1, 3, data);
         expect(data.getData("text/plain")).toBe("▲猫");
@@ -155,6 +161,26 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
         const { sourceReference } = JSON.parse(privateText) as {
           sourceReference: string;
         };
+        // A second instance can have both events without the new capture.
+        const portable = factory.load(beforeCapture);
+        dispatch(portable, paste, "paste", 5, 7, data);
+        const transferred = factory.load(portable.encode());
+        expect(readEditorText(transferred, inlineContentId).text).toBe(
+          "L▲猫R[▲猫]",
+        );
+        expect(projectOrigins(transferred).origins).toEqual(
+          projectOrigins(source).origins,
+        );
+        expect(
+          transferred.effects().get(qualificationEffectIdentity(paste)),
+        ).toEqual({ ...paste, catalogPaste: true });
+        transferred.mergeEncoded(source.encode());
+        expect(
+          factory
+            .load(transferred.encode())
+            .effects()
+            .get(qualificationEffectIdentity(paste)),
+        ).toEqual({ ...paste, catalogPaste: true });
         const target = factory.load(source.encode());
         target.applyChange({
           payloads: [
@@ -207,7 +233,7 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
             ...paste,
             newOrigin: { ...imported, agentId: "external" },
           };
-          dispatch(fallback, context, "paste", 3, 5, data);
+          dispatch(fallback, paste, "paste", 3, 5, data);
           const reopened = factory.load(fallback.encode());
           expect(readEditorText(reopened, inlineContentId)).toEqual({
             text: "LR[▲猫]",
