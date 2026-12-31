@@ -5,6 +5,9 @@ policy or production limit is selected. [Measurements](UNIT11_MEASUREMENTS.md) i
 implementation, paired samples, resources, environment and reproduction method. The separate
 [desktop bursts](evidence/immutable-runs/guarded/desktop/README.md) test the mandatory feedback criterion.
 
+The [unit 11b follow-up](UNIT11B_RESULTS.md) evaluates integrated command bytes on both carriers.
+The dispositions below apply to the earlier implementations and their measured revisions.
+
 ## What the evidence permits
 
 **No representation is ready for a Gate B selection on this record.** The following prerequisites need

@@ -326,34 +326,38 @@ Checked items mean the investigation has an observed disposition. Carrier eligib
 
 ## Carrier eligibility closure (unit 11b)
 
+The [unit 11b results](UNIT11B_RESULTS.md) account for each item below. A check marks an
+exercised question with a recorded disposition. The performance finding remains a blocker.
+Return to planning before unit 12.
+
 The [comparison](UNIT11_RESULTS.md) supplies the baseline. Preserve its three historical adapters and
 the narrower Unit 10b conclusions. Use qualification-private mechanisms on the actual byte layouts.
 A pass from a different layout cannot substitute for evidence. Do not install a production default.
 
-- [ ] **Common carrier suite.** Extend the private Yjs command store and immutable-run projection to
+- [x] **Common carrier suite.** Extend the private Yjs command store and immutable-run projection to
       integrated placement and liveness, mixed payload changes, opaque content, capture, restore,
       effect evidence, Range and editor operations. Retain the incremental typing path, GC, atomic
       refusal and failure recovery. Check ordinary and reordered delivery, forks, duplicates and reload.
       Exercise input admission, replay and the applicable lifecycle and resource probes on both layouts.
-- [ ] **Observable replacement.** Exercise a specified existing causal frontier ranking on current state,
+- [x] **Observable replacement.** Exercise a specified existing causal frontier ranking on current state,
       including a write to a losing branch, causal successors, same-type and mixed replacements and reload.
       Verify the winner and retained alternatives independently of transport order and native tie breaks.
-- [ ] **Authorship and text.** Publish immutable document-scoped Origin records with their creating effects.
+- [x] **Authorship and text.** Publish immutable document-scoped Origin records with their creating effects.
       Resolve detached records for the same Version as the projected material. Check distinct events by one
       agent, conflict rejection, copy and restore. Exercise editing, delivery, attribution, Range, mounted
       clipboard and reload under both actual labels, `text/plain` and `text/markdown`.
-- [ ] **Copy and paste.** Preserve same-document opaque copy derivation and validated text paste over
+- [x] **Copy and paste.** Preserve same-document opaque copy derivation and validated text paste over
       a selection and across multiple Origins. Verify actor and source separately, atomic refusal,
       invalid-fragment fallback and recovery after reopen.
-- [ ] **Structural placement.** Exercise Fugue through both integrated byte carriers, including narrow-gap
+- [x] **Structural placement.** Exercise Fugue through both integrated byte carriers, including narrow-gap
       concurrent parent and child runs, liveness, moves, mixed changes and serialization. Retain the
       counterexamples for local dense and fractional indexing. Exercise the allocator in mounted editing.
-- [ ] **Paired feedback.** Run the full seven starting conditions at 60 and 80 ms with local,
+- [x] **Paired feedback.** Run the full seven starting conditions at 60 and 80 ms with local,
       synchronized and delayed delivery and storage. Pair the same logical histories on one runner per
       comparison, warm up and repeat 450 inputs in both orders. Record observed frames, queues, first
       input, publication, recovery, storage and peer costs. Report differences and processing headroom
       under [§6.6](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification). Keep raw
       artifacts, source and environment identities, errors and omissions. Preserve interruptions.
-- [ ] **Disposition.** Refresh the evidence and complexity comparison for each exact representation.
+- [x] **Disposition.** Refresh the evidence and complexity comparison for each exact representation.
       Identify verified choices and any remaining mandatory failures before the unit 12 decision.
       New product semantics, final policy selection and production promotion remain outside this unit.

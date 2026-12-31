@@ -1,0 +1,14 @@
+campaign,axis,carrier,journal,warmup,cadence,delivery,key,op,clockRttMs,issue,keydown,published,dom,frame,superseded,nextKeydown,callbackGapMax,overlapMaxLongFrameMs
+initial,large,yjs,burst-1.json,True,60,local,1,type,0.496,0.756,1.956,67.056,68.056,,True,68.256,80.4,
+initial,large,yjs,burst-16.json,False,60,delayed,263,type,0.377,0.216,89.408,95.308,95.508,,True,95.608,103.8,
+initial,large,automerge,burst-34.json,False,80,delayed,174,backspace,0.391,0.258,152.206,160.706,161.006,,True,161.206,190.1,
+initial,large,automerge,burst-34.json,False,80,delayed,175,forward-delete,0.391,0.152,81.206,83.006,83.306,,True,83.406,190.1,
+replay,history,yjs,burst-4.json,False,60,local,272,type,0.294,0.737,65.85,70.85,71.05,,True,71.15,86.1,
+replay,history,yjs,burst-5.json,False,60,local,256,forward-delete,0.324,0.481,58.303,63.403,63.603,,True,63.703,84.1,
+replay,large,automerge,burst-3.json,False,60,local,373,forward-delete,0.563,0.291,76.613,83.813,84.213,,True,84.313,107,
+feedback,history,yjs,burst-12.json,False,60,peer,133,backspace,0.57,0.035,57.708,63.008,63.308,,True,63.408,82,82
+feedback,history,yjs,burst-16.json,False,60,delayed,121,forward-delete,0.36,0.095,56.1,64.5,64.8,,True,65.1,86.3,86.2
+feedback,history,yjs,burst-17.json,False,60,delayed,134,retype,0.347,0.062,52.321,61.521,61.821,,True,62.021,76.6,76.5
+feedback,large,yjs,burst-5.json,False,60,local,279,move,0.565,0.518,80.58,,,,True,80.78,96,94.5
+feedback,large,yjs,burst-33.json,False,80,delayed,130,forward-delete,0.567,0.122,99.71,101.51,101.71,,True,101.81,113.4,113
+feedback,large,yjs,burst-36.json,False,80,delayed,207,move,0.594,0.051,90.398,,,,True,90.898,114.4,114.5
