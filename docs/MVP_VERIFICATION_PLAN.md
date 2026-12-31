@@ -351,6 +351,22 @@ Use paired, same-machine measurements for Yjs and Automerge and record OS, Node/
 carrier/library versions. Warm up each case and repeat it. Record median and tail latency rather than one stopwatch
 value.
 
+For Step 3 unit 11b, compare both command-byte candidates in the same job on the same cloud
+runner, using the same browser build, logical inputs, starting conditions and cadence. Alternate
+order. If the matrix spans jobs, pair within each job, retain each host profile and compare within
+pairs. Record sample counts, both absolute observations and the Yjs minus Automerge differences.
+Do not infer a carrier difference from results on different machines. A separate desktop run is
+optional. Preserve earlier desktop and shared-host observations with their original scope.
+
+This section owns an **experimental** 2× and 3× safety factor for slower local processing. Report
+both scenarios for measured edit processing from keydown to canonical publication and for separate
+synchronous processing stages where available. Compare with the available input interval and
+identify limited headroom. Apply neither multiplier to elapsed time waiting for dispatch, browser
+frames, network, persistence or queue drain. Report actual feedback and interruptions directly.
+These scenarios estimate sensitivity to processing cost. They cannot establish desktop performance,
+excuse a missed frame or backlog, fail correctness CI or introduce a product limit. Step 3 may
+revise or retire them with paired evidence under the [target policy](CAPACITY_AND_PERFORMANCE_TARGETS.md).
+
 Separate visible editor feedback from canonical local-model publication. Visible typing feedback is the critical hot
 path and must not wait for persistence, History materialization, network/replica delivery, or another slow subsystem.
 Use 50 ms from a normal local edit to canonical local collaborative state and projection back as an experimental

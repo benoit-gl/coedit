@@ -5,7 +5,8 @@
 Review the [decision evidence](UNIT11_RESULTS.md) and [measurements](UNIT11_MEASUREMENTS.md)
 for the current comparison. The [desktop record](evidence/immutable-runs/guarded/desktop/README.md)
 closes unit 10a on its measured profile. The [unit 10b comparison](evidence/unit10b/README.md)
-adds a separate Yjs byte-value probe and paired typing runs. Gate B remains open.
+adds a separate Yjs byte-value probe and paired typing runs.
+[Unit 11b](WORK_PLAN.md#carrier-eligibility-closure-unit-11b) follows up on carrier eligibility before Gate B.
 
 Run `npm run step3:qualification` from a clean, bootstrapped Git checkout with an empty
 `step3-evidence` directory. The [shared profile](profile.json) binds the existing fixtures

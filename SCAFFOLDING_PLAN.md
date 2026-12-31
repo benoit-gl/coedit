@@ -1,6 +1,6 @@
 # Coedit document-engine MVP scaffolding plan
 
-**Status:** Steps 0–2 and Step 3 units 1–11 are complete.
+**Status:** Steps 0–2 and Step 3 units 1–11 are complete. Unit 11b follows the comparative record.
 The [comparative record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies gaps to close before Gate B.
 The [Yjs command-byte results](qualification/step3/comparison/evidence/unit10b/README.md)
 extend the ordinary-edit comparison.
@@ -388,7 +388,17 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     synthetic lifecycle operation. Complete this unit only when requirements and selection questions are auditable;
     mandatory failures remain failures, not waived limitations.
 
-12. **Gate B decision.** After unit 11 and resolution of the mandatory gaps, record the selected
+    **11b. Carrier eligibility closure.** Use the [unit 11 findings](qualification/step3/comparison/UNIT11_RESULTS.md)
+    and [closure checklist](qualification/step3/comparison/WORK_PLAN.md#carrier-eligibility-closure-unit-11b)
+    to qualify the two command-byte paths. Exercise the Yjs byte store in the common suites. Verify a
+    deterministic live replacement winner, immutable Origin records, equivalent plain text and Markdown
+    behavior, copy derivation, private paste and the integrated Fugue allocator. Compare continuous typing
+    on matched cloud hardware using [§6.6](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+    Preserve failed cases and distinguish unsupported behavior from missing evidence. Recheck after changes
+    to the measured implementation. Close only with auditable dispositions and a candidate satisfying all
+    mandatory prerequisites, or return to planning for unresolved blockers. Keep policy choices in unit 12.
+
+12. **Gate B decision.** After unit 11b and resolution of the mandatory gaps, record the selected
     carrier and allocator in a deliberately small decision change. Include the
     observable concurrent-replacement winner rule, mixed replacement/edit semantics, selected carrier string domain,
     payload/carrier resource-admission behavior, private-clipboard guards, rejected candidates, and rationale. Every
@@ -405,12 +415,13 @@ first-class History early. Those first seven units build and exercise the mandat
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
 remaining browser/reference and eligibility work. Unit 10a's implementation landed on `main` at `32ac391`.
 The original unit 11 campaign used that revision with additional qualification fixtures. PR 72 adds unit 10b
-on top of that work and incorporates its results into unit 11. Preserve its scoped commits with fast-forward updates.
+on top of that work and incorporates its results into unit 11. Unit 11b continues on the same branch and PR.
+Preserve the scoped planning and implementation commits with fast-forward updates.
 The maintainer's planned fast-forward into `main` requires an exception to the
 [squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.
 The [unit 11 record](qualification/step3/comparison/UNIT11_RESULTS.md) identifies unresolved mandatory
-prerequisites. Resolve them before the unit 12 decision. A new mechanism requires prior planning.
+prerequisites. Unit 11b owns their resolution before unit 12. Further redesign requires prior planning.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`
