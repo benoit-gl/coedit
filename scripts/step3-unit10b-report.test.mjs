@@ -1,4 +1,6 @@
+import { Buffer } from "node:buffer";
 import { it, expect } from "vitest";
+import { rebuildTrial } from "./step3-unit11b-audit.mjs";
 import { sustainedTape } from "../qualification/step3/comparison/unit10Tape.mjs";
 import {
   schedule,
@@ -172,4 +174,38 @@ it("rejects writer-order mismatches, bad recovery, reordered commits and reverse
     change(trial);
     expect(() => summarize(spec, trial)).toThrow();
   }
+});
+
+it("recomputes a byte journal with missing samples and refuses substituted or unfinished bursts", () => {
+  const { spec, trial } = local();
+  spec.integrated = true;
+  Object.assign(trial.comparison, {
+    integrated: true,
+    allocator: "fugue",
+    aliceFirst: false,
+  });
+  Object.assign(trial, {
+    spec,
+    baseSha256: "0".repeat(64),
+    receiptFrames: { late: 0, missing: 0, superseded: 0 },
+    expected: "text",
+    errors: [],
+    stage: "done",
+    status: "pass",
+  });
+  const build = () =>
+    rebuildTrial(Buffer.from(JSON.stringify(trial)), spec, "burst-1.json");
+  const verified = build();
+  expect(verified.status).toBe("recorded");
+  expect(verified.missingFrames).toBe(1);
+  expect(verified.feedback[0]).toBeUndefined();
+  expect(verified.headroom[1].maximumMs).toBe(9);
+  trial.spec = { ...spec, iteration: 2 };
+  expect(build).toThrow();
+  trial.spec = spec;
+  trial.stage = "finish";
+  expect(build).toThrow();
+  trial.stage = "done";
+  trial.errors = ["unexpected failure"];
+  expect(build).toThrow();
 });
