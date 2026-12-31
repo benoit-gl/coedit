@@ -220,6 +220,21 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
           token,
         );
         const reopened = factory.load(carrier.encode());
+        const beforeCopy = reopened.encode();
+        const forged = type("spoof", 0, "a", "paster");
+        expect(() =>
+          reopened.applyChange({
+            ...forged,
+            context: {
+              ...forged.context,
+              source: { kind: "copy", reference: token },
+            },
+          }),
+        ).toThrow(/Origin/u);
+        expect(() =>
+          reopened.restoreHistoricalState(token, forged.context),
+        ).toThrow(/Origin/u);
+        expect(reopened.encode()).toEqual(beforeCopy);
         const pasted = decodePrivateClipboard(
           clipboard.privateText,
           clipboard.plainText,
@@ -319,8 +334,45 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
           expect(replica.encode()).toEqual(before);
           expect(projectOrigins(replica)).toEqual(after);
         }
-        // Independent documents may allocate the same descriptive fixture ID.
-        expect(projectOrigins(seed()).origins.size).toBe(1);
+      });
+
+      it("leaves empty text unclaimed and rejects mixing catalog and ID-only branches", () => {
+        const empty = factory.create(root);
+        empty.applyChange({
+          inlineContents: [{ blockId: root, inlineContentId }],
+          context: { actorId: "alice", effectId: "empty" },
+          payloads: [
+            {
+              kind: "replace-text",
+              mediaType,
+              inlineContentId,
+              text: "",
+              origin: reference(original),
+            },
+          ],
+        });
+        expect(projectOrigins(empty).origins.size).toBe(0);
+        const legacy = factory.load(empty.encode());
+        legacy.applyChange({
+          context: { actorId: "alice", effectId: "legacy" },
+          payloads: [insert(original, 0, "a")],
+        });
+        expect(() => projectOrigins(legacy)).toThrow(/Origin/u);
+        expect(() => legacy.applyChange(type("new", 0, "b"))).toThrow(
+          /Origin/u,
+        );
+        empty.applyChange(type(original.id, 0, "c", "other"));
+        expect(projectOrigins(empty).origins.get(original.id)?.agentId).toBe(
+          "other",
+        );
+        for (const [target, branch] of [
+          [empty, legacy],
+          [legacy, empty],
+        ] as const) {
+          const before = target.encode();
+          expect(() => target.mergeEncoded(branch.encode())).toThrow(/Origin/u);
+          expect(target.encode()).toEqual(before);
+        }
       });
 
       it("publishes a single event across text and opaque material and keeps overwritten records", () => {
