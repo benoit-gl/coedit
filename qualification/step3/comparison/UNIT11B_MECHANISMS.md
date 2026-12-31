@@ -84,7 +84,17 @@ Yjs now rebuilds the counts even in this case. Only clocks from the destination 
 count toward its maximum. The [source-index fixture](../immutableRuns/sourceIndex.test.ts)
 checks clock collisions with a foreign run and erase. The continued edit, duplicate
 delivery, bulk convergence and a second reopen agree for both paragraphs under both labels.
-The right-hand insertion can anchor to the routed `!`. Direct deletion of a routed source
+The right-hand insertion can anchor to the routed `!`.
+
+A second case keeps the split visible to both writers while only the receiver sees `!`.
+An author inserting `?` after `D` in `CDef` expects the receiver to show `C!D?ef`. Deleting
+`D` instead should leave `C!ef`. The receiver previously rejected these updates because it
+used the wrong text to check the author's offsets. During that check it now hides concurrent
+routed runs and accounts for overlapping source deletions without importing their clocks.
+At a shared gap the later destination insertion precedes the routed run. The tests compare
+live delivery before and after reopen with a full merge for both splits and joins.
+
+Direct deletion of a routed source
 unit by a destination-generation erase remains unsupported. The [routing experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writable-insertion-after-a-paragraph-split)
 also leaves general split-boundary affinity open. Do not infer general paragraph rewriting
 from these cases.

@@ -54,11 +54,11 @@ before reconstructing the summary and pairs from every journal. Raw journals are
 Actions artifacts for 90 days. Keep comparisons within a matched repetition on a single host.
 A later run can land on another CPU. These observations cannot calibrate a desktop multiplier.
 
-The comparison ends at `92491ee`. A [subsequent correction](UNIT11B_MECHANISMS.md#reopening-after-a-concurrent-paragraph-edit)
-reconstructs shared erasures when reopening Yjs documents with routed paragraph history.
-The measured fixtures contain no routed run. The correction affects cold index construction.
-The recorded timings and source hashes apply to their named revisions. The separate regression
-checks the affected continuation and does not establish timing for routed paragraphs.
+The comparison ends at `92491ee`. [Subsequent corrections](UNIT11B_MECHANISMS.md#reopening-after-a-concurrent-paragraph-edit)
+reconstruct shared erasures on reopen and account for concurrent paragraph edits when
+checking an ordinary delivery against the author's text. The measured fixtures contain no
+routed run. The recorded timings and source hashes apply to their named revisions. Separate
+regressions check these continuations and do not establish timing for routed paragraphs.
 
 ### Interruptions and earlier evidence
 

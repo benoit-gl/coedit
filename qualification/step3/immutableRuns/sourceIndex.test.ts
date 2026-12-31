@@ -170,16 +170,29 @@ describe("immutable source-unit weighted AVL index", () => {
       erase: ref(4),
       intervals: [{ run: foreign.run, start: 0, end: 1 }],
     };
+    const otherErase = { ...erase, erase: ref(5) };
     const index = new ImmutableRunSourceIndex(
       {
         ...base,
         runs: [...base.runs, foreign],
         sourceUnits: [...base.sourceUnits, hidden],
-        erasures: [...base.erasures, erase],
+        erasures: [...base.erasures, erase, otherErase],
       },
       undefined,
       true,
     );
+    index.atDependency([erase], () => {
+      expect(text(index)).toBe("b");
+      expect(index.maximumCounter).toBe(2n);
+    });
+    index.atDependency([erase, otherErase], () => {
+      expect(text(index)).toBe("b!");
+      expect(index.maximumCounter).toBe(2n);
+    });
+    index.atDependency([foreign, erase, otherErase], () => {
+      expect(text(index)).toBe("b");
+      expect(index.maximumCounter).toBe(2n);
+    });
     index.atDependency([base.erasures[0]!], () => {
       expect(text(index)).toBe("ab");
       expect(index.maximumCounter).toBe(1n);

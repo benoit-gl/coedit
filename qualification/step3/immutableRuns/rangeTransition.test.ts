@@ -351,6 +351,95 @@ describe.each([
               });
             },
           );
+        if (factory.candidate === "yjs")
+          for (const kind of ["split", "merge"])
+            it.each(["insert", "same gap", "delete"])(
+              `receives a ${mediaType} %s from a writer unaware of the insertion routed through a ${kind}`,
+              (operation) => {
+                const split = kind === "split";
+                const author = seed(factory, mediaType);
+                if (!split) splitParagraph(author, mediaType);
+                const writer = factory.load(author.encode());
+                if (split) splitParagraph(author, mediaType);
+                else mergeParagraphs(author, mediaType);
+                writer.applyChange({
+                  context: { actorId: "writer", effectId: "concurrent" },
+                  payloads: [
+                    {
+                      kind: "insert-text",
+                      inlineContentId: split ? left : right,
+                      offset: split ? 3 : 1,
+                      text: "!",
+                      origin: human,
+                    },
+                  ],
+                });
+                writer.mergeEncoded(author.encode());
+                // Only the receiver sees the routed "!". On the author's
+                // branch the next visible character after C is still D.
+                const inlineContentId = split ? right : left;
+                const end = split ? 2 : 4;
+                author.applyChange({
+                  context: { actorId: "author", effectId: "continue" },
+                  payloads: [
+                    operation === "delete"
+                      ? {
+                          kind: "delete-text",
+                          inlineContentId,
+                          start: end - 1,
+                          end,
+                        }
+                      : {
+                          kind: "insert-text",
+                          inlineContentId,
+                          offset: operation === "same gap" ? end - 1 : end,
+                          text: "?",
+                          origin: human,
+                        },
+                  ],
+                });
+                const update = Y.diffUpdate(
+                  author.encode(),
+                  Y.encodeStateVectorFromUpdate(writer.encode()),
+                );
+                author.mergeEncoded(writer.encode());
+                const suffix =
+                  operation === "delete"
+                    ? "C!ef"
+                    : operation === "same gap"
+                      ? "C?!Def"
+                      : "C!D?ef";
+                expect(
+                  author.snapshot().payloads.get(inlineContentId),
+                ).toMatchObject({
+                  mediaType,
+                  text: (split ? "" : "ab") + suffix,
+                });
+                for (const receiver of [
+                  writer,
+                  factory.load(writer.encode()),
+                ]) {
+                  if (!isYjsReceiver(receiver))
+                    throw new Error("Missing Yjs update transport.");
+                  expect(
+                    receiver.receiveSyncMessage(undefined, update),
+                  ).toMatchObject({
+                    route: "project",
+                    inlineContentIds: [inlineContentId],
+                  });
+                  expect(
+                    receiver.receiveSyncMessage(undefined, update),
+                  ).toMatchObject({ route: "unchanged" });
+                  for (const peer of [
+                    receiver,
+                    factory.load(receiver.encode()),
+                  ]) {
+                    expect(peer.snapshot()).toEqual(author.snapshot());
+                    expect(peer.effects()).toEqual(author.effects());
+                  }
+                }
+              },
+            );
         it.each(["split", "merge"] as const)(
           `routes a concurrent ${mediaType} insertion through a %s and continues after reopen`,
           (kind) => {
