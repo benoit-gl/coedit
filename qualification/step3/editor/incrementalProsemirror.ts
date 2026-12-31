@@ -1,7 +1,10 @@
 import type { InlineContentId } from "../../../src/domain/index.js";
 import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
 import type { QualificationEffectContext } from "../integrated/effectContext.js";
-import type { QualificationOrigin } from "../payload/carrier.js";
+import type {
+  QualificationOrigin,
+  QualificationTextSpan,
+} from "../payload/carrier.js";
 import { EditorView } from "prosemirror-view";
 import { TextSelection, type Transaction } from "prosemirror-state";
 import {
@@ -50,6 +53,8 @@ export interface MountedIncrementalProseMirror {
   readonly view: EditorView;
   /** Last synchronous dispatch intervals; nested publication is measured by the carrier fixture. */
   readonly timing: IncrementalDispatchTiming;
+  /** Read the mounted attribution before a refresh can rebuild it from the carrier. */
+  read(start: number, end: number): readonly QualificationTextSpan[];
   /** Re-activate after inbound, restore or replacement and reset transient editor state. */
   refresh(): void;
   /** Destroy the mounted view. */
@@ -138,6 +143,7 @@ export function mountIncrementalProseMirrorEditor<Position>(
   return {
     view,
     timing,
+    read: (start, end) => editor.read(start, end),
     refresh,
     unmount() {
       view.dom.removeEventListener("focus", activate, true);
