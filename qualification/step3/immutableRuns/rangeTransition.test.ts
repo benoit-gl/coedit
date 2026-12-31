@@ -3,12 +3,17 @@ import { describe, expect, it } from "vitest";
 
 import { commandByteOptions } from "./commandByteFixture.js";
 import { AutomergeImmutableRunDocument } from "./nativeDocument.js";
+import { YjsByteStore } from "./yjsByteStore.js";
+import { unpackYjsCommand } from "./yjsCommandHistory.js";
 import { decodeStoredPacksV1 } from "./changeMessageRecords.js";
 import {
   parseBlockId,
   parseInlineContentId,
 } from "../../../src/domain/index.js";
-import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
+import type {
+  IntegratedDocumentCarrier,
+  IntegratedDocumentCarrierFactory,
+} from "../integrated/carrier.js";
 import {
   createProbeRange,
   resolveProbeRange,
@@ -18,6 +23,7 @@ import {
 import {
   applyAutomergeImmutableRunFixtureTransitionV1,
   createAutomergeImmutableRunCarrierFactory,
+  createYjsImmutableRunCarrierFactory,
 } from "./automergeCarrier.js";
 import {
   ImmutableRunProtocolV1,
@@ -50,7 +56,8 @@ const codec = {
 const compare = (a: string, b: string): -1 | 0 | 1 =>
   a < b ? -1 : a > b ? 1 : 0;
 function seed(
-  factory: ReturnType<typeof createAutomergeImmutableRunCarrierFactory<string>>,
+  factory: IntegratedDocumentCarrierFactory<string>,
+  mediaType = "text/plain",
 ): IntegratedDocumentCarrier<string> {
   const carrier = factory.create(root);
   carrier.applyChange({
@@ -63,7 +70,7 @@ function seed(
       {
         kind: "replace-text",
         inlineContentId: left,
-        mediaType: "text/plain",
+        mediaType,
         text: "ab",
         origin: human,
       },
@@ -77,6 +84,60 @@ function seed(
     ],
   });
   return carrier;
+}
+
+const joinSources = [
+  { blockId: leftBlock, inlineContentId: left },
+  { blockId: rightBlock, inlineContentId: right },
+];
+
+function splitParagraph(
+  carrier: IntegratedDocumentCarrier<string>,
+  mediaType: string,
+): void {
+  applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
+    kind: "split",
+    sources: [{ blockId: leftBlock, inlineContentId: left }],
+    destinations: [
+      {
+        blockId: leftBlock,
+        inlineContentId: left,
+        mediaType,
+        spans: [spans[0]!],
+      },
+      {
+        blockId: rightBlock,
+        inlineContentId: right,
+        mediaType,
+        spans: [spans[1]!],
+      },
+    ],
+    // Current tree order is right then left; lineage remains left then right.
+    placements: [
+      { blockId: rightBlock, placement: { depth: 1, position: "a" } },
+    ],
+    context: { actorId: "actor", effectId: "split" },
+  });
+}
+
+function mergeParagraphs(
+  carrier: IntegratedDocumentCarrier<string>,
+  mediaType: string,
+): void {
+  applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
+    kind: "merge",
+    sources: joinSources,
+    deleteBlockIds: [rightBlock],
+    destinations: [
+      {
+        blockId: leftBlock,
+        inlineContentId: left,
+        mediaType,
+        spans,
+      },
+    ],
+    context: { actorId: "actor", effectId: "merge" },
+  });
 }
 
 function sameRef(a: RecordRef, b: RecordRef): boolean {
@@ -118,10 +179,19 @@ function persistedEdge(
 ): ProbeTransition {
   const entries = new Map<string, CanonicalRecordEntry>();
   const bytes = carrier.encode();
-  const layout = AutomergeImmutableRunDocument.load(bytes).layout;
-  for (const change of A.getAllChanges(A.load(bytes)))
-    for (const pack of decodeStoredPacksV1(A.decodeChange(change), layout))
-      for (const entry of pack.entries) entries.set(entry.key, entry);
+  if (carrier.candidate === "yjs") {
+    for (const [key, value] of YjsByteStore.load(bytes).entries()) {
+      if (key.startsWith("capture:")) continue;
+      const packet = unpackYjsCommand(key, value);
+      if (packet.join) entries.set(packet.join.key, packet.join);
+      for (const entry of packet.entries) entries.set(entry.key, entry);
+    }
+  } else {
+    const layout = AutomergeImmutableRunDocument.load(bytes).layout;
+    for (const change of A.getAllChanges(A.load(bytes)))
+      for (const pack of decodeStoredPacksV1(A.decodeChange(change), layout))
+        for (const entry of pack.entries) entries.set(entry.key, entry);
+  }
   const records = [...entries.values()];
   const model = ImmutableRunProtocolV1.validate(records);
   const transitionEntry = records.find(
@@ -174,46 +244,106 @@ function persistedEdge(
 }
 
 describe.each([
-  { label: "immutable-run", options: { purePositionDecoder: true } },
-  { label: "command-bytes", options: commandByteOptions },
+  {
+    label: "immutable-run",
+    options: { purePositionDecoder: true },
+    create: createAutomergeImmutableRunCarrierFactory,
+  },
+  {
+    label: "Automerge command-bytes",
+    options: commandByteOptions,
+    create: createAutomergeImmutableRunCarrierFactory,
+  },
+  {
+    label: "Yjs command-bytes",
+    options: commandByteOptions,
+    create: createYjsImmutableRunCarrierFactory,
+  },
 ])(
   "$label persisted Range feasibility",
   { timeout: 120_000 },
-  ({ options }) => {
-    const factory = createAutomergeImmutableRunCarrierFactory(
+  ({ options, create }) => {
+    const factory = create(
       codec,
       { compare, comparePrimary: compare },
       options,
     );
+    if (options === commandByteOptions) {
+      for (const mediaType of ["text/plain", "text/markdown"]) {
+        it.each(["split", "merge"] as const)(
+          `routes a concurrent ${mediaType} insertion through a %s and continues after reopen`,
+          (kind) => {
+            const split = kind === "split";
+            const author = seed(factory, mediaType);
+            if (!split) splitParagraph(author, mediaType);
+            const writer = factory.load(author.encode());
+            if (split) splitParagraph(author, mediaType);
+            else mergeParagraphs(author, mediaType);
+            const origin = { kind: "human", id: "writer" } as const;
+            const insertion = {
+              kind: "insert-text",
+              inlineContentId: split ? left : right,
+              offset: split ? 3 : 1,
+              text: "!",
+              origin,
+            } as const;
+            writer.applyChange({
+              context: { actorId: "writer", effectId: "concurrent" },
+              payloads: [insertion],
+            });
+            const structure = author.encode();
+            const edit = writer.encode();
+            author.mergeEncoded(edit);
+            writer.mergeEncoded(structure);
+            writer.mergeEncoded(edit);
+            const target = split ? right : left;
+            const expected = [
+              ...(split ? [] : [spans[0]!]),
+              { text: "C", origin: automation },
+              { text: "!", origin },
+              { text: "Def", origin: automation },
+            ];
+            const reopened = factory.load(author.encode());
+            for (const peer of [author, writer, reopened]) {
+              const snapshot = peer.snapshot();
+              expect(snapshot.payloads.get(target)).toEqual({
+                kind: "text",
+                mediaType,
+                text: split ? "C!Def" : "abC!Def",
+                spans: expected,
+              });
+              expect(snapshot.blockLiveness.get(rightBlock)).toBe(split);
+              expect(snapshot.payloads.has(right)).toBe(split);
+            }
+            const offset = split ? 2 : 4;
+            const read = reopened.readOrdinaryTextRange(target, 0, offset)!;
+            reopened.applyOrdinaryChange(
+              {
+                context: { actorId: "writer", effectId: "continue" },
+                payloads: [
+                  { ...insertion, inlineContentId: target, offset, text: "?" },
+                ],
+              },
+              read.revision,
+            );
+            writer.mergeEncoded(reopened.encode());
+            expect(
+              factory.load(writer.encode()).snapshot().payloads.get(target),
+            ).toMatchObject({
+              text: split ? "C!?Def" : "abC!?Def",
+            });
+          },
+        );
+      }
+    }
+
     it("resolves a retained span through reopened split and merge facts in lineage order", () => {
       let carrier = seed(factory);
       const before = carrier.captureHistoricalState();
       const range = createProbeRange(carrier, before, "span", [
         { blockId: leftBlock, inlineContentId: left, start: 1, end: 5 },
       ]);
-      applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
-        kind: "split",
-        sources: [{ blockId: leftBlock, inlineContentId: left }],
-        destinations: [
-          {
-            blockId: leftBlock,
-            inlineContentId: left,
-            mediaType: "text/plain",
-            spans: [spans[0]!],
-          },
-          {
-            blockId: rightBlock,
-            inlineContentId: right,
-            mediaType: "text/plain",
-            spans: [spans[1]!],
-          },
-        ],
-        // Current tree order is right then left; lineage remains left then right.
-        placements: [
-          { blockId: rightBlock, placement: { depth: 1, position: "a" } },
-        ],
-        context: { actorId: "actor", effectId: "split" },
-      });
+      splitParagraph(carrier, "text/plain");
       const splitToken = carrier.captureHistoricalState();
       carrier = factory.load(carrier.encode());
       const split = persistedEdge(carrier, "split", before, splitToken);
@@ -238,10 +368,6 @@ describe.each([
           text: "CDe",
         },
       ]);
-      const joinSources = [
-        { blockId: leftBlock, inlineContentId: left },
-        { blockId: rightBlock, inlineContentId: right },
-      ];
       expect(() =>
         applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
           kind: "merge",
@@ -253,20 +379,7 @@ describe.each([
           context: { actorId: "actor", effectId: "invalid-merge" },
         }),
       ).toThrow(/consumed merge source/);
-      applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
-        kind: "merge",
-        sources: joinSources,
-        deleteBlockIds: [rightBlock],
-        destinations: [
-          {
-            blockId: leftBlock,
-            inlineContentId: left,
-            mediaType: "text/plain",
-            spans,
-          },
-        ],
-        context: { actorId: "actor", effectId: "merge" },
-      });
+      mergeParagraphs(carrier, "text/plain");
       const mergedToken = carrier.captureHistoricalState();
       carrier = factory.load(carrier.encode());
       expect(carrier.snapshot().blockLiveness.get(rightBlock)).toBe(false);
