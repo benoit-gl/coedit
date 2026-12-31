@@ -278,6 +278,40 @@ describe("Yjs command-byte publication", () => {
     expect(() => store.lastUpdate()).toThrow();
   });
 
+  it("stages a dependent append without rotating the writer or admitting a refused union", () => {
+    const sender = new YjsByteStore();
+    sender.append("base", value, adopt);
+    const receiver = YjsByteStore.load(sender.encode());
+    receiver.append("local", value, adopt);
+    const writer = receiver.writerId();
+    const accepted = receiver.encode();
+    const last = receiver.lastUpdate();
+    sender.append("next", value, adopt);
+    const update = sender.lastUpdate();
+    const defer = () => undefined;
+    expect(() =>
+      receiver.receive(update, defer, (preview) => {
+        expectClosed(receiver, /Pending/u);
+        expect(preview.hasUpdate(update)).toBe(true);
+        expect(preview.hasUpdate(last)).toBe(true);
+        throw new TypeError("Invalid staged command.");
+      }),
+    ).toThrow(/Invalid staged command/u);
+    expect(receiver.encode()).toEqual(accepted);
+    expect(receiver.writerId()).toBe(writer);
+    expect(receiver.hasUpdate(update)).toBe(false);
+    const install = vi.fn();
+    expect(receiver.receive(update, defer, () => install)).toBe(true);
+    expect(receiver.receive(update, defer, () => install)).toBe(false);
+    expect(install).toHaveBeenCalledTimes(1);
+    expect(receiver.writerId()).toBe(writer);
+    expect(receiver.lastUpdate()).toEqual(last);
+    receiver.append("continued", value, adopt);
+    const recovered = YjsByteStore.load(receiver.encode());
+    expect(recovered.hasUpdate(receiver.lastUpdate())).toBe(true);
+    expect(recovered.hasUpdate(update)).toBe(true);
+  });
+
   it("keeps preparation failures retryable and quarantines failed adoption on either path", () => {
     const store = new YjsByteStore();
     const peer = new YjsByteStore();

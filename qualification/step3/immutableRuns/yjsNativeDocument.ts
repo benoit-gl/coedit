@@ -359,26 +359,41 @@ export class YjsImmutableRunDocument {
     prepare: (
       step: NativeProjectionStep,
       join: CanonicalRecordEntry | undefined,
-    ) => (root: RecordRef) => void,
-  ): boolean {
-    return this.#guard(() =>
-      this.#store.receive(bytes, (key, value) => {
-        const { manifest, entries, parents, join } = unpackYjsCommand(
-          key,
-          value,
-        );
-        this.#check(entries, join);
-        const next = this.#state.history.prepare(manifest.ref, parents);
-        const install = prepare(
-          { manifest, entries, concurrent: next.concurrent },
-          join,
-        );
-        return () => {
-          this.#record(entries, join);
-          install(next.commit());
-        };
-      }),
+    ) => ((root: RecordRef) => void) | undefined,
+  ): "unchanged" | "project" | "reconcile" {
+    let reconciled = false;
+    const changed = this.#guard(() =>
+      this.#store.receive(
+        bytes,
+        (key, value) => {
+          const { manifest, entries, parents, join } = unpackYjsCommand(
+            key,
+            value,
+          );
+          this.#check(entries, join);
+          const next = this.#state.history.prepare(manifest.ref, parents);
+          const install = prepare(
+            { manifest, entries, concurrent: next.concurrent },
+            join,
+          );
+          if (!install) return undefined;
+          return () => {
+            this.#record(entries, join);
+            install(next.commit());
+          };
+        },
+        (preview) => {
+          const staged = buildState(preview);
+          return () => {
+            this.#state = staged;
+            this.#dirty = false;
+            reconciled = true;
+          };
+        },
+      ),
     );
+    if (!changed) return "unchanged";
+    return reconciled ? "reconcile" : "project";
   }
 
   /** Capture verified material as an observation, leaving the semantic root unchanged. */

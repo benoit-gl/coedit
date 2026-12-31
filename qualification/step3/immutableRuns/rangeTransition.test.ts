@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { commandByteOptions, isYjsReceiver } from "./commandByteFixture.js";
 import { AutomergeImmutableRunDocument } from "./nativeDocument.js";
+import { copyReference } from "./inferredCopy.js";
 import { YjsByteStore } from "./yjsByteStore.js";
 import { unpackYjsCommand } from "./yjsCommandHistory.js";
 import { decodeStoredPacksV1 } from "./changeMessageRecords.js";
@@ -270,6 +271,128 @@ describe.each([
       options,
     );
     if (options === commandByteOptions) {
+      if (factory.candidate === "yjs") {
+        const insert = (
+          inlineContentId: typeof left,
+          offset: number,
+          text: string,
+        ) =>
+          ({
+            kind: "insert-text",
+            inlineContentId,
+            offset,
+            text,
+            origin: human,
+          }) as const;
+        function checkReceipt(
+          author: IntegratedDocumentCarrier<string>,
+          peer: IntegratedDocumentCarrier<string>,
+          route: "project" | "reconcile",
+        ) {
+          const update = Y.diffUpdate(
+            author.encode(),
+            Y.encodeStateVectorFromUpdate(peer.encode()),
+          );
+          const stale = peer.readOrdinaryTextRange(left, 0, 0)!.revision;
+          author.mergeEncoded(peer.encode());
+          if (!isYjsReceiver(peer))
+            throw new Error("Missing Yjs update transport.");
+          expect(peer.receiveSyncMessage(undefined, update)).toMatchObject({
+            route,
+          });
+          const current = peer.readOrdinaryTextRange(left, 0, 0)!.revision;
+          expect(current).not.toBe(stale);
+          expect(peer.receiveSyncMessage(undefined, update)).toMatchObject({
+            route: "unchanged",
+          });
+          expect(peer.readOrdinaryTextRange(left, 0, 0)!.revision).toBe(
+            current,
+          );
+          for (const replica of [peer, factory.load(peer.encode())]) {
+            expect(replica.snapshot()).toEqual(author.snapshot());
+            expect(replica.effects()).toEqual(author.effects());
+          }
+        }
+        it("keeps outbound runs hidden when reconstructing an erase on the still-live source", () => {
+          const author = seed(factory);
+          splitParagraph(author, "text/plain");
+          const writer = factory.load(author.encode());
+          mergeParagraphs(author, "text/plain");
+          writer.applyChange({
+            context: { actorId: "a", effectId: "routed" },
+            payloads: [insert(right, 1, "!")],
+          });
+          writer.applyChange({
+            context: { actorId: "a", effectId: "independent" },
+            payloads: [insert(right, 0, "0")],
+          });
+          author.mergeEncoded(writer.encode());
+          const peer = factory.load(author.encode());
+          writer.applyChange({
+            context: { actorId: "a", effectId: "erase" },
+            payloads: [
+              { kind: "delete-text", inlineContentId: right, start: 2, end: 3 },
+            ],
+          });
+          peer.mergeEncoded(writer.encode());
+          author.applyChange({
+            context: { actorId: "b", effectId: "continue" },
+            payloads: [insert(right, 3, "?")],
+          });
+          checkReceipt(author, peer, "project");
+          expect(peer.snapshot().payloads.get(left)).toMatchObject({
+            text: "abCDef",
+          });
+          expect(peer.snapshot().payloads.get(right)).toMatchObject({
+            text: "0CD?ef",
+          });
+        });
+        it.each(["two targets", "retained copy"])(
+          "stages the complete ordinary Yjs command for %s",
+          (kind) => {
+            const author = seed(factory);
+            const copy = kind === "retained copy";
+            if (!copy) splitParagraph(author, "text/plain");
+            const reference = copy
+              ? copyReference(author.captureHistoricalState(), left, [0, 1])
+              : undefined;
+            const peer = factory.load(author.encode());
+            author.applyOrdinaryChange(
+              {
+                context: {
+                  actorId: "author",
+                  effectId: "both",
+                  ...(reference
+                    ? { source: { kind: "copy" as const, reference } }
+                    : {}),
+                },
+                payloads: copy
+                  ? [insert(left, 1, "a")]
+                  : [insert(left, 1, "!"), insert(right, 2, "?")],
+              },
+              author.readOrdinaryTextRange(left, 0, 0)!.revision,
+            );
+            checkReceipt(author, peer, "reconcile");
+            expect(peer.snapshot().payloads.get(left)).toMatchObject({
+              text: copy ? "aabCDef" : "a!b",
+            });
+            if (!copy)
+              expect(peer.snapshot().payloads.get(right)).toMatchObject({
+                text: "CD?ef",
+              });
+            peer.applyOrdinaryChange(
+              {
+                context: { actorId: "peer", effectId: "next" },
+                payloads: [insert(left, 0, "+")],
+              },
+              peer.readOrdinaryTextRange(left, 0, 0)!.revision,
+            );
+            expect(factory.load(peer.encode()).snapshot()).toEqual(
+              peer.snapshot(),
+            );
+          },
+        );
+      }
       for (const mediaType of ["text/plain", "text/markdown"]) {
         if (factory.candidate === "yjs")
           it.each([left, right])(
