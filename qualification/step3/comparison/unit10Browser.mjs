@@ -72,70 +72,107 @@ function unrelatedScope(i) {
   return { blockId: id(100 + 2 * i), inlineContentId: id(101 + 2 * i) };
 }
 
+// Attach the trusted authorship event before applying the same edit to
+// either byte store. Motions, selections and deletions create no material.
+function attributed(change, pair) {
+  if (!pair?.integrated || !change.payloads?.some((p) => "origin" in p))
+    return change;
+  const { actorId, effectId } = change.context;
+  const event = origin(actorId + "/" + effectId);
+  return {
+    ...change,
+    context: { ...change.context, newOrigin: { ...event, agentId: actorId } },
+    payloads: change.payloads.map((p) =>
+      "origin" in p ? { ...p, origin: event } : p,
+    ),
+  };
+}
+
 function makeBase(mode, growth, nativeRecordBytes, pair) {
+  const positions = pair?.positions(growth.blocks + 1);
   let seed = (pair ?? factory(undefined, nativeRecordBytes)).create(root);
-  seed.applyChange({
-    context: context("alice", "seed"),
-    inlineContents: [left],
-    placements: [
-      { blockId: left.blockId, placement: { depth: 1, position: "a" } },
-    ],
-    payloads: [
+  seed.applyChange(
+    attributed(
       {
-        kind: "replace-text",
-        inlineContentId: left.inlineContentId,
-        mediaType: "text/plain",
-        text: "blue green",
-        origin: origin("seed"),
+        context: context("alice", "seed"),
+        inlineContents: [left],
+        placements: [
+          {
+            blockId: left.blockId,
+            placement: { depth: 1, position: positions?.[0] ?? "a" },
+          },
+        ],
+        payloads: [
+          {
+            kind: "replace-text",
+            inlineContentId: left.inlineContentId,
+            mediaType: "text/plain",
+            text: "blue green",
+            origin: origin("seed"),
+          },
+        ],
       },
-    ],
-  });
+      pair,
+    ),
+  );
   if (mode === "join") restructure(seed, true);
   for (let i = 0; i < growth.blocks; i++) {
     const scope = unrelatedScope(i);
-    seed.applyChange({
-      context: context("background", String(i)),
-      inlineContents: [scope],
-      placements: [
+    seed.applyChange(
+      attributed(
         {
-          blockId: scope.blockId,
-          placement: { depth: 1, position: "u" + String(i).padStart(12, "0") },
+          context: context("background", String(i)),
+          inlineContents: [scope],
+          placements: [
+            {
+              blockId: scope.blockId,
+              placement: {
+                depth: 1,
+                position:
+                  positions?.[i + 1] ?? "u" + String(i).padStart(12, "0"),
+              },
+            },
+          ],
+          payloads: [
+            {
+              kind: "replace-text",
+              inlineContentId: scope.inlineContentId,
+              mediaType: "text/plain",
+              text: "u",
+              origin: origin("seed"),
+            },
+          ],
         },
-      ],
-      payloads: [
-        {
-          kind: "replace-text",
-          inlineContentId: scope.inlineContentId,
-          mediaType: "text/plain",
-          text: "u",
-          origin: origin("seed"),
-        },
-      ],
-    });
+        pair,
+      ),
+    );
   }
   const units = growth.precedingUnits ?? 1;
   for (let i = 0; i < growth.history; i++) {
     const inlineContentId = left.inlineContentId;
     seed.applyOrdinaryChange(
-      {
-        context: context("background", String(i)),
-        payloads: [
-          i % 2 === 0
-            ? {
-                kind: "insert-text",
-                inlineContentId,
-                offset: 1,
-                text: "h".repeat(units),
-                origin: origin("seed"),
-              }
-            : {
-                kind: "delete-text",
-                inlineContentId,
-                start: 1,
-                end: 1 + units,
-              },
-        ],
-      },
+      attributed(
+        {
+          context: context("background", String(i)),
+          payloads: [
+            i % 2 === 0
+              ? {
+                  kind: "insert-text",
+                  inlineContentId,
+                  offset: 1,
+                  text: "h".repeat(units),
+                  origin: origin("seed"),
+                }
+              : {
+                  kind: "delete-text",
+                  inlineContentId,
+                  start: 1,
+                  end: 1 + units,
+                },
+          ],
+        },
+        pair,
+      ),
       seed.readOrdinaryTextRange(inlineContentId, 0, 0).revision,
     );
     if (i + 1 < growth.clients) seed = pair.rotate(seed);
@@ -328,7 +365,7 @@ function deliver(s, peer, packet, visible, effects) {
   trace.route = delivery.route;
   check(
     s.pair?.yjs
-      ? peer.carrier.hasUpdate(packet.bytes)
+      ? s.pair.transport(peer.carrier).hasUpdate(packet.bytes)
       : A.hasHeads(peer.carrier.native.document, packet.heads),
     "incoming native heads absent at receipt",
   );
@@ -388,7 +425,9 @@ function automergeChange(peer) {
 }
 
 function persistKey(s, peer, row) {
-  const bytes = s.pair?.yjs ? peer.carrier.lastUpdate() : automergeChange(peer);
+  const bytes = s.pair?.yjs
+    ? s.pair.transport(peer.carrier).lastUpdate()
+    : automergeChange(peer);
   if (s.pair) row.updateBytes = bytes.byteLength;
   const due = now() + s.delay.persist;
   const job = (async () => {
@@ -432,7 +471,7 @@ async function openPeer(s, name, expectedTexts) {
       row && row.effect === change.context.effectId && !row.publishedAt,
       "key/command correlation failed",
     );
-    const result = apply(change, revision);
+    const result = apply(attributed(change, s.pair), revision);
     row.publishedAt = now();
     if (peer.latest && peer.latest !== row && peer.latest.frameAt === undefined)
       peer.latest.superseded = true;
@@ -811,6 +850,13 @@ async function finish() {
       if (count) payload.spans[3][0] = "!".repeat(count);
       else payload.spans.splice(2, 3, ["e green", "human", "seed"]);
     }
+    if (s.pair?.integrated) {
+      const spans = s.expected.payloads[0].spans;
+      for (const span of spans) if (span[2] === "seed") span[2] = "alice/seed";
+      spans[1][2] = edits.at(-1);
+      if (s.bobEffects.length)
+        spans.splice(3, 1, ...s.bobEffects.map((id) => ["!", "human", id]));
+    }
     // Include all unrelated paragraphs in both DOM and model oracles.
     for (let i = 0; i < s.growth.blocks; i++) {
       const scope = unrelatedScope(i);
@@ -818,7 +864,9 @@ async function finish() {
       s.expected.payloads.push({
         id: scope.inlineContentId,
         text: "u",
-        spans: [["u", "human", "seed"]],
+        spans: [
+          ["u", "human", s.pair?.integrated ? "background/" + i : "seed"],
+        ],
       });
     }
     const extra = Array(s.growth.blocks).fill("u");
@@ -876,15 +924,19 @@ async function finish() {
     const reopened = s.pair
       ? s.pair.reopen(peer)
       : factory().load(peer.carrier.encode());
+    s.pair?.checkOrigins(reopened);
     const { dom, ...actual } = readPeer({ ...peer, carrier: reopened });
     const { dom: expectedDom, ...expected } = s.expected;
     return equal(actual, expected) && equal(dom, expectedDom);
   });
-  if (s.pair)
+  if (s.pair) {
+    const recovered = s.pair.recover(s.base);
+    s.pair.checkOrigins(recovered);
     checks.journalRecovery = equal(
-      readPeer({ ...alice, carrier: s.pair.recover(s.base) }),
+      readPeer({ ...alice, carrier: recovered }),
       s.expected,
     );
+  }
   if (s.privateExpected)
     checks.privateBranches = equal(s.privateBranches, s.privateExpected);
   checks.writersRetained = names.every(

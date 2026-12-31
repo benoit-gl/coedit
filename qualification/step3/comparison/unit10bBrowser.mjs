@@ -1,3 +1,10 @@
+import { fuguePositionAllocator } from "../structure/fuguePosition.ts";
+import {
+  createYjsImmutableRunCarrierFactory,
+  createAutomergeImmutableRunCarrierFactory,
+} from "../immutableRuns/automergeCarrier.ts";
+import { commandByteOptions } from "../immutableRuns/commandByteFixture.ts";
+import { projectOrigins } from "../integrated/originCatalog.ts";
 import * as A from "@automerge/automerge";
 import {
   createYjsCommandCarrier,
@@ -16,22 +23,64 @@ function totalBytes(updates) {
  * across repetitions in this page. Open two fresh, independent writable views
  * every time and assign roles by native writer ID before mounting.
  */
-export function pairedTrial({ carrier, aliceFirst }, factory) {
+export function pairedTrial(
+  { carrier, aliceFirst, integrated = false },
+  factory,
+) {
   const yjs = carrier === "yjs";
-  const automerge = factory(undefined, "all");
-  const load = yjs ? loadYjsCommandCarrier : automerge.load;
-  const writer = (c) => (yjs ? c.writerId() : A.getActorId(c.native.document));
+  const source = integrated
+    ? (yjs
+        ? createYjsImmutableRunCarrierFactory
+        : createAutomergeImmutableRunCarrierFactory)(
+        fuguePositionAllocator,
+        fuguePositionAllocator,
+        commandByteOptions,
+      )
+    : yjs
+      ? { create: createYjsCommandCarrier, load: loadYjsCommandCarrier }
+      : factory(undefined, "all");
+  const { create, load } = source;
+  const transport = (c) => (integrated ? c.native : c);
+  const writer = (c) =>
+    yjs ? transport(c).writerId() : A.getActorId(c.native.document);
   const stats = (c) =>
-    yjs ? c.storageStats() : { clients: A.stats(c.native.document).numActors };
-  const report = { carrier, aliceFirst, reopened: {} };
+    yjs
+      ? transport(c).storageStats()
+      : { clients: A.stats(c.native.document).numActors };
+  const report = {
+    carrier,
+    aliceFirst,
+    reopened: {},
+    ...(integrated ? { integrated, allocator: "fugue" } : {}),
+  };
 
   return {
     yjs,
+    integrated,
+    transport,
     report,
     writer,
-    create: yjs ? createYjsCommandCarrier : automerge.create,
+    create,
+    positions(count) {
+      if (!integrated) return;
+      const allocation = fuguePositionAllocator.allocateRun({
+        count,
+        context: { runNonce: "ae000000-0000-4000-8000-000000000001" },
+      });
+      if (!allocation.ok) throw Error("Fugue fixture allocation failed");
+      return allocation.value;
+    },
+    checkOrigins(c) {
+      if (!integrated) return;
+      const { origins } = projectOrigins(c);
+      for (const record of origins.values()) {
+        const [agent, effect] = JSON.parse(record.createdBy);
+        if (record.agentId !== agent || record.id !== agent + "/" + effect)
+          throw Error("Origin catalog does not match the creating effect");
+      }
+    },
     rotate(c) {
-      if (!yjs) return load(c.encode());
+      if (!yjs || integrated) return load(c.encode());
       c.rotateWriter();
       return c;
     },
@@ -41,7 +90,7 @@ export function pairedTrial({ carrier, aliceFirst }, factory) {
         throw Error("Unexpected number of retained native writers");
     },
     open(build, growth) {
-      const key = JSON.stringify([carrier, growth]);
+      const key = JSON.stringify([carrier, integrated, growth]);
       const start = now();
       report.reused = bases.has(key);
       if (!report.reused)
