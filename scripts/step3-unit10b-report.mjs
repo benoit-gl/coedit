@@ -328,8 +328,8 @@ export function summarize(spec, trial) {
 }
 
 /** Group keydown-to-frame ranks within one cell, retaining missing keys in the denominator. */
-export function operationRanks(cell, trials) {
-  return ["automerge", "yjs"].flatMap((carrier) => {
+export function operationRanks(cell, trials, carriers = ["automerge", "yjs"]) {
+  return carriers.flatMap((carrier) => {
     const samples = new Map();
     let complete = true;
     for (const [i, spec] of cell.entries()) {
@@ -339,7 +339,8 @@ export function operationRanks(cell, trials) {
       // Unit 11b keeps verified local observations when the peer missed a
       // distinct frame. The assessment of the cell stays inconclusive.
       const observed =
-        recorded || (spec.integrated && t?.status === "incomplete");
+        recorded ||
+        ((spec.integrated || spec.control) && t?.status === "incomplete");
       complete &&= recorded;
       for (const [index, k] of sustainedTape(spec.cycles).entries()) {
         if (!samples.has(k.op)) samples.set(k.op, []);
