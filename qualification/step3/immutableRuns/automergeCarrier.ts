@@ -116,7 +116,7 @@ class ImmutableRunCarrier<
   private readonly view: WarmNativeView;
   private readonly sourceIndexes = new Map<string, ImmutableRunSourceIndex>();
   private readonly entries = new Map<string, CanonicalRecordEntry>();
-  private readonly replicaUuid: string;
+  private replicaUuid: string;
   private ordinaryRevision = Symbol("immutable-run-ordinary");
   private derivedStateValid = true;
 
@@ -924,6 +924,10 @@ class ImmutableRunCarrier<
   }
 
   private coldRefresh(): void {
+    // Explicit Yjs recovery starts a new authoring lifetime. A routine
+    // refresh or successful reconciliation keeps the current source clock.
+    const renewReplica =
+      !this.derivedStateValid && this.native instanceof YjsImmutableRunDocument;
     // Recovery remains unavailable if validation or any rebuild step fails.
     this.invalidateDerivedState();
     this.activation = this.native.activate();
@@ -935,6 +939,7 @@ class ImmutableRunCarrier<
     for (const entry of this.activation.entries)
       this.entries.set(encodeRefValue(entry.ref), entry);
     this.rebuildSelectedIndexes();
+    if (renewReplica) this.replicaUuid = this.native.freshReplicaUuid();
     this.derivedStateValid = true;
   }
 }

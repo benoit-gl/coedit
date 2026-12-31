@@ -14,6 +14,7 @@ import { applyAutomergeImmutableRunFixtureTransitionV1 } from "./automergeCarrie
 import { ImmutableRunNativePublicationError } from "./nativeDocument.js";
 import { WarmNativeView } from "./warmView.js";
 import { YjsByteStore } from "./yjsByteStore.js";
+import { YjsImmutableRunDocument } from "./yjsNativeDocument.js";
 
 const root = parseBlockId("ea000000-0000-4000-8000-000000000001");
 const inlineContentId = parseInlineContentId(
@@ -146,6 +147,18 @@ function send(carrier: Carrier, text: string, offset: number): Uint8Array {
   return Y.diffUpdate(carrier.encode(), vector);
 }
 
+// These fixtures insert each string once. Inspect the durable source clock,
+// which is independent of both Yjs client IDs and semantic actors.
+function runClock(encoded: Uint8Array, text: string) {
+  const { entries } = YjsImmutableRunDocument.load(encoded).activate();
+  const run = entries.find(
+    ({ record }) => record[3] === "run" && record[10][1] === text,
+  );
+  const clock = run?.record[5];
+  if (!clock) throw new Error("Missing authored run clock.");
+  return clock;
+}
+
 it("recovers the accepted Yjs baseline, captures, local and received edits after a torn map write", () => {
   const source = seed(yjsCommandByteFactory);
   const receiver = yjsCommandByteFactory.load(source.encode());
@@ -164,6 +177,7 @@ it("recovers the accepted Yjs baseline, captures, local and received edits after
     "before",
   );
   const accepted = receiver.encode();
+  const previousClock = runClock(accepted, "y");
   const expected = projectOrigins(receiver);
   const append = vi.spyOn(YjsByteStore.prototype, "append");
   append.mockImplementationOnce(function (this: YjsByteStore, ...args) {
@@ -194,6 +208,11 @@ it("recovers the accepted Yjs baseline, captures, local and received edits after
   const fresh = revision(receiver);
   expect(receive(receiver, update)).toMatchObject({ route: "unchanged" });
   receiver.applyOrdinaryChange(retry, fresh);
+  const continued = receiver.encode();
+  expect(runClock(continued, "y")).toEqual(previousClock);
+  const [counter, uuid] = runClock(continued, "z");
+  expect(uuid).not.toBe(previousClock[1]);
+  expect(BigInt(counter)).toBe(BigInt(previousClock[0]) + 1n);
   const reopened = yjsCommandByteFactory.load(receiver.encode());
   expect(reopened.projectEditorPayload(inlineContentId)).toMatchObject({
     text: "axyzb",
@@ -271,6 +290,7 @@ it("receives a retained Yjs capture between ordinary edits on already synchroniz
     text: "axby",
   });
   const continuation = send(receiver, "z", 4);
+  expect(runClock(receiver.encode(), "z")[1]).toBe(runClock(state, "y")[1]);
   expect(Y.decodeUpdate(continuation).structs[0]!.id.client).toBe(
     Y.decodeUpdate(previous).structs[0]!.id.client,
   );
