@@ -197,9 +197,17 @@ export class ImmutableRunSourceIndex {
         if (seen.has(key)) extra.set(key, (extra.get(key) ?? 0) + 1);
         else seen.add(key);
       }
-      for (const run of projection.runs)
-        count(clocks, this.#extraClocks, run.counter);
+      // Routed runs retain their original generation's clock. An erase
+      // only names runs in its own generation, so a single interval
+      // identifies the clock domain even for a partially routed erase.
+      let hasRoutes = false;
+      for (const run of projection.runs) {
+        if (run.routed) hasRoutes = true;
+        else count(clocks, this.#extraClocks, run.counter);
+      }
       for (const erase of projection.erasures) {
+        const first = erase.intervals[0];
+        if (hasRoutes && first && this.isRoutedRun(first.run)) continue;
         count(clocks, this.#extraClocks, erase.counter);
         this.eachErased(erase, (leaf) =>
           count(erased, this.#extraErases, leaf),

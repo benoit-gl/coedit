@@ -1,7 +1,8 @@
 import * as A from "@automerge/automerge";
+import * as Y from "yjs";
 import { describe, expect, it } from "vitest";
 
-import { commandByteOptions } from "./commandByteFixture.js";
+import { commandByteOptions, isYjsReceiver } from "./commandByteFixture.js";
 import { AutomergeImmutableRunDocument } from "./nativeDocument.js";
 import { YjsByteStore } from "./yjsByteStore.js";
 import { unpackYjsCommand } from "./yjsCommandHistory.js";
@@ -270,6 +271,86 @@ describe.each([
     );
     if (options === commandByteOptions) {
       for (const mediaType of ["text/plain", "text/markdown"]) {
+        if (factory.candidate === "yjs")
+          it.each([left, right])(
+            `receives the next ${mediaType} edit on %s after overlapping deletes and routed reopen`,
+            (inlineContentId) => {
+              const split = seed(factory, mediaType);
+              const other = factory.load(split.encode());
+              splitParagraph(split, mediaType);
+              other.applyChange({
+                context: { actorId: "writer", effectId: "concurrent" },
+                payloads: [
+                  {
+                    kind: "insert-text",
+                    inlineContentId: left,
+                    offset: 3,
+                    text: "!",
+                    origin: human,
+                  },
+                ],
+              });
+              split.mergeEncoded(other.encode());
+              const a = factory.load(split.encode());
+              let b = factory.load(split.encode());
+              function receive() {
+                if (!isYjsReceiver(b))
+                  throw new Error("Missing Yjs update transport.");
+                const update = Y.diffUpdate(
+                  a.encode(),
+                  Y.encodeStateVectorFromUpdate(b.encode()),
+                );
+                expect(b.receiveSyncMessage(undefined, update)).toMatchObject({
+                  route: "project",
+                  inlineContentIds: [inlineContentId],
+                });
+                expect(b.receiveSyncMessage(undefined, update)).toMatchObject({
+                  route: "unchanged",
+                });
+              }
+              const deletion = {
+                kind: "delete-text",
+                inlineContentId,
+                start: 0,
+                end: 1,
+              } as const;
+              a.applyChange({
+                context: { actorId: "a", effectId: "erase" },
+                payloads: [deletion],
+              });
+              b.applyChange({
+                context: { actorId: "b", effectId: "erase" },
+                payloads: [deletion],
+              });
+              receive();
+              b = factory.load(b.encode());
+              // Only A's deletion belongs to its authored base. Hiding B's
+              // concurrent deletion cannot reveal the already erased unit.
+              a.applyChange({
+                context: { actorId: "a", effectId: "continue" },
+                payloads: [
+                  {
+                    kind: "insert-text",
+                    inlineContentId,
+                    offset: 1,
+                    text: "?",
+                    origin: human,
+                  },
+                ],
+              });
+              receive();
+              a.mergeEncoded(b.encode());
+              const reopened = factory.load(b.encode());
+              expect(reopened.snapshot()).toEqual(a.snapshot());
+              expect(reopened.effects()).toEqual(a.effects());
+              expect(
+                reopened.snapshot().payloads.get(inlineContentId),
+              ).toMatchObject({
+                mediaType,
+                text: inlineContentId === left ? "b?" : "!?Def",
+              });
+            },
+          );
         it.each(["split", "merge"] as const)(
           `routes a concurrent ${mediaType} insertion through a %s and continues after reopen`,
           (kind) => {

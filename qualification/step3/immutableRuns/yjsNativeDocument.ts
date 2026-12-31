@@ -224,7 +224,9 @@ function buildState(store: YjsByteStore) {
     provider,
     protocol,
     root,
-    recoverOverlaps: !protocol.routesAt(root).length,
+    // The Yjs receiver projects ordinary updates even after a split or
+    // join. Each destination reconstructs its own overlap counts.
+    recoverOverlaps: true,
   };
   return {
     rootBlock,

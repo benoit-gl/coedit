@@ -1,3 +1,4 @@
+import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
 import { localDensePositionAllocator } from "../structure/localDensePosition.js";
 import {
   createYjsImmutableRunCarrierFactory,
@@ -27,3 +28,17 @@ export const yjsCommandByteFactory = createYjsImmutableRunCarrierFactory(
   localDensePositionAllocator,
   commandByteOptions,
 );
+
+/** Narrows to the private single-update transport exercised by the mounted Yjs fixture. */
+export function isYjsReceiver<Position>(
+  carrier: IntegratedDocumentCarrier<Position>,
+): carrier is IntegratedDocumentCarrier<Position> & {
+  /** Receive a single Yjs command update without bulk reconciliation. */
+  receiveSyncMessage(state: undefined, bytes: Uint8Array): unknown;
+} {
+  return (
+    carrier.candidate === "yjs" &&
+    "receiveSyncMessage" in carrier &&
+    typeof carrier.receiveSyncMessage === "function"
+  );
+}
