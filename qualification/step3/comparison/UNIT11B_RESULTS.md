@@ -13,24 +13,26 @@ No carrier, allocator, guard or permanent policy is selected.
 | Third campaign      |             37,800 |                  6 |                        0 |                   0 |
 | Paragraph routing   |             37,800 |                  4 |                        5 |                   0 |
 | Mounted attribution |             37,800 |                  5 |                        1 |                   0 |
+| Clipboard fallback  |             37,800 |                  6 |                        0 |                   0 |
+| Capture delivery    |             37,800 |                  1 |                        1 |                   0 |
+| Full dispatch       |             37,800 |                  3 |                        1 |                   0 |
 
 A missing frame means another key superseded the revision before a matching callback.
-**No input was lost.** All five campaigns passed their measured text, directed selection,
-carrier attribution, publication, convergence and recovery checks. Only the fifth also verified
-the attribution indexes inside the two mounted editors before catch-up. Use this [corrected
-run](#mounted-attribution-and-routing-rechecks) for the current implementation.
+**No input was lost.** All eight campaigns passed their measured text, directed selection,
+carrier attribution, publication, convergence and recovery checks. The last four also verified
+the attribution indexes inside both mounted editors before catch-up. The
+[final campaign](#full-dispatch-and-follow-up-runs) measured local processing through the view update.
 
-**Neither carrier met uninterrupted feedback in the corrected campaign.** All six
-superseded revisions came after 1,020 edits or after inserting and removing 100,000
-UTF-16 units. Each of the 2,800 incoming edits per carrier had a distinct frame. Yjs published
-sooner in 83 of 84 paired repetitions and refreshed sooner in all 56 delivery pairs,
-using the median of matched differences. The largest operation-level p99 upper bound
-was 16.8 ms on each carrier. The favorable processing and tail results do not explain
+**Both carriers interrupted feedback in the final campaign.** Yjs published sooner in 83 of 84
+matched repetitions and refreshed sooner in all 56 incoming pairs by median difference.
+That advantage narrowed for visible feedback. Of 80 complete frame pairs, Yjs was faster in 42,
+Automerge in 35 and three tied. Four pairs had a missing frame. The largest operation-level
+p99 upper bounds were 16.8 ms on Yjs and 16.9 ms on Automerge. Those percentiles alone miss
 the interruptions.
 
 ## Continuous typing
 
-Use the [workload, clocks and audit](README.md#paired-browser-input) for all five campaigns.
+Use the [workload, clocks and audit](README.md#paired-browser-input) for all eight campaigns.
 Each ran 42 cells, one 27-key warmup and two 450-key repetitions per carrier in each cell.
 That gives **37,800 measured local inputs per carrier per campaign**, including 29,400 edits,
 and 2,800 ordinary receipts from a second writer. The input includes directed selection,
@@ -39,13 +41,16 @@ The first key requires no separate preparation action. The two writers have oppo
 order on the second pass. Order and carrier alternation are coupled. The workload cannot isolate
 a causal effect of registration order. The tests observe Chromium callbacks before paint.
 
-| Campaign                                                                            | PR head                                    | Tested merge into `32ac391`                | Measured rows                           |
-| ----------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------ | --------------------------------------- |
-| [Initial](https://github.com/benoit-gl/coedit/actions/runs/52888923188)             | `ec494f3d47b3066b50274173049e707e252c0775` | `f7d5ab8c4a4e74d4c3d1e80e05868dae05c5dc7a` | [Initial](evidence/unit11b/initial.csv) |
-| [Replay reuse](https://github.com/benoit-gl/coedit/actions/runs/52892181445)        | `16f854c91f26508b80dba32ca3135000d6b3ea6a` | `2cd848b7ca017201ef7d4e1124e39994f06750c0` | [Replay](evidence/unit11b/replay.csv)   |
-| [Recheck](https://github.com/benoit-gl/coedit/actions/runs/52893661308)             | `92491eefd5fb7df9bd9ceb49df59e7744ec3a75b` | `77c3b4a47aec50c707e474116fcbe9d132d5add6` | [Third](evidence/unit11b/feedback.csv)  |
-| [Paragraph routing](https://github.com/benoit-gl/coedit/actions/runs/52900286735)   | `5dc9b02e52d5b3ff65d98418c289d303c81ada2e` | `183cf281b12d7fb544415ffcde21e9bcb5718d7e` | [Routing](evidence/unit11b/routing.csv) |
-| [Mounted attribution](https://github.com/benoit-gl/coedit/actions/runs/52901191540) | `d6094dd32da7de6f1f8db2a6011f61e13c923d80` | `4596c0de763d4f904d4df461a5218aec5e175886` | [Mounted](evidence/unit11b/mounted.csv) |
+| Campaign                                                                            | PR head                                    | Tested merge into `32ac391`                | Measured rows                             |
+| ----------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------ | ----------------------------------------- |
+| [Initial](https://github.com/benoit-gl/coedit/actions/runs/52888923188)             | `ec494f3d47b3066b50274173049e707e252c0775` | `f7d5ab8c4a4e74d4c3d1e80e05868dae05c5dc7a` | [Initial](evidence/unit11b/initial.csv)   |
+| [Replay reuse](https://github.com/benoit-gl/coedit/actions/runs/52892181445)        | `16f854c91f26508b80dba32ca3135000d6b3ea6a` | `2cd848b7ca017201ef7d4e1124e39994f06750c0` | [Replay](evidence/unit11b/replay.csv)     |
+| [Recheck](https://github.com/benoit-gl/coedit/actions/runs/52893661308)             | `92491eefd5fb7df9bd9ceb49df59e7744ec3a75b` | `77c3b4a47aec50c707e474116fcbe9d132d5add6` | [Third](evidence/unit11b/feedback.csv)    |
+| [Paragraph routing](https://github.com/benoit-gl/coedit/actions/runs/52900286735)   | `5dc9b02e52d5b3ff65d98418c289d303c81ada2e` | `183cf281b12d7fb544415ffcde21e9bcb5718d7e` | [Routing](evidence/unit11b/routing.csv)   |
+| [Mounted attribution](https://github.com/benoit-gl/coedit/actions/runs/52901191540) | `d6094dd32da7de6f1f8db2a6011f61e13c923d80` | `4596c0de763d4f904d4df461a5218aec5e175886` | [Mounted](evidence/unit11b/mounted.csv)   |
+| [Clipboard fallback](https://github.com/benoit-gl/coedit/actions/runs/52906213953)  | `7b4fb1a101068497b9d92b4459e1444ffe778165` | `2873682cb8b19f2c25c42917132cdde403c454a7` | [Fallback](evidence/unit11b/fallback.csv) |
+| [Capture delivery](https://github.com/benoit-gl/coedit/actions/runs/52906626462)    | `ed709d2050ea3a322b637ad03a92f6621ef70f75` | `6ffebafbbae9c0e25dfda5dd25ee605baada9f98` | [Capture](evidence/unit11b/capture.csv)   |
+| [Full dispatch](https://github.com/benoit-gl/coedit/actions/runs/52907347059)       | `621a733c4b17a2d174440079cdae7089fd6ce09d` | `9c5562347572f3cb17f4fd7da9840d6e33263094` | [Dispatch](evidence/unit11b/dispatch.csv) |
 
 The [host and artifact inventory](evidence/unit11b/hosts.csv) identifies each job including the
 SHA-256 of its Actions archive. All used Linux x64, four logical CPUs, Node 24.24.0, Chromium
@@ -56,6 +61,64 @@ before reconstructing the summary and pairs from every journal. Raw journals are
 Actions artifacts for 90 days. Keep comparisons within a matched repetition on a single host.
 A later run can land on another CPU. These observations cannot calibrate a desktop multiplier.
 
+### Full dispatch and follow-up runs
+
+The sixth campaign included the [private span fallback](UNIT11B_MECHANISMS.md#common-evidence).
+The seventh included delivery of a [retained Yjs observation](../immutableRuns/commandRecovery.test.ts)
+before an ordinary edit. These changes affect gestures outside the typing tape.
+The eighth added [six local intervals](README.md#paired-browser-input) for all 29,400 measured
+edits per carrier. The separate [mounted checks](UNIT11B_MECHANISMS.md#mounted-attribution-and-replay)
+exercise composition and cut under both media types.
+
+All four final interruptions occurred at a 60 ms cadence. Each overlapped a Chromium long animation
+frame. The [individual observations](evidence/unit11b/interruptions.csv) include driver issue,
+keydown, publication, DOM mutation and the next keydown. Below, times are in ms relative to
+the scheduled input. Dispatch end includes the synchronous update of the mounted view.
+
+| Carrier   | Starting condition | Delivery | Burst and key | Operation | Issue | Keydown | Publication | Dispatch end | Next keydown |
+| --------- | ------------------ | -------- | ------------- | --------- | ----: | ------: | ----------: | -----------: | -----------: |
+| Yjs       | 1,020 edits        | Delayed  | 16 / 103      | Delete    |  0.86 |   34.80 |       61.40 |        61.70 |        61.80 |
+| Yjs       | 1,020 edits        | Delayed  | 17 / 102      | Backspace |  0.51 |   53.42 |       63.52 |        63.92 |        63.92 |
+| Yjs       | 100,000 units      | Local    | 4 / 379       | Type      |  0.25 |   63.23 |       71.93 |        72.13 |        72.33 |
+| Automerge | One unit           | Local    | 6 / 129       | Backspace |  0.81 |   59.27 |       71.47 |        71.97 |        72.37 |
+
+On the first row the 26.9 ms from keydown through the view update included 25.8 ms inside
+editor publication. The view update took 0.3 ms. The next receipt began at 63.4 ms, after
+the next keydown. On the last row almost a full interval elapsed before the page received
+Backspace. Even a small prior edit and local-only typing can show this problem.
+The clocks locate the delays without identifying their cause. Equal timestamps can reflect
+the resolution of the page clock.
+
+The [processing scenarios](evidence/unit11b/processing.csv) leave the following minimum spare time
+in ms across the final repetitions. Negative values indicate an overrun at the given factor.
+Evaluate each stage against the cadence of its own repetition.
+
+| Interval                    | Yjs 2× | Yjs 3× | Automerge 2× | Automerge 3× |
+| --------------------------- | -----: | -----: | -----------: | -----------: |
+| Keydown to publication      |    6.8 |  -19.8 |         35.6 |         23.4 |
+| Keydown through view update |    6.2 |  -20.7 |         34.6 |         21.9 |
+| Receipt to refresh          |   39.8 |   23.9 |         11.2 |        -13.2 |
+
+At 2× every measured processing stage fit within one interval. At 3× the Yjs Delete above
+exceeded its interval on four overlapping measures of the same edit. Two Automerge receipts
+also exceeded a 60 ms interval at 3×, one with the baseline document and one with 64 unrelated
+Blocks. The observed feedback interruptions stand independently of either scenario.
+All 2,800 incoming edits per carrier had a distinct callback during the final measurement.
+The largest scheduled-delivery-to-frame times were 46.1 ms on Yjs and 32.3 ms on Automerge.
+
+The sixth run missed four Yjs revisions after long history and two after the large change.
+A separate local Backspace received a callback 0.39 ms after its next scheduled deadline,
+before the next keydown. For delayed Yjs forward Delete after long history, two of 100 callbacks
+were missing. That leaves the p99 upper bound open. The seventh run missed one revision on
+each carrier after the large change. At 3× the sixth run exhausted one local Yjs publication
+interval and three incoming Automerge refresh intervals. The seventh exhausted three Automerge
+refresh intervals at 3×. Neither run exhausted a processing interval at 2×.
+
+In the final campaign the fastest calibration round trip for Yjs history burst 24 was 5.327 ms.
+For 448 keys the estimated keydown lag was negative, down to −1.81 ms. Keep that signed error.
+No measured key in the sixth or seventh campaign had negative lag. In all four affected final
+bursts the fastest round trip was below 0.6 ms. The missing-frame counts use page time alone.
+
 ### Mounted attribution and routing rechecks
 
 The fourth run followed [paragraph delivery corrections](UNIT11B_MECHANISMS.md#reopening-after-a-concurrent-paragraph-edit).
@@ -63,7 +126,7 @@ The fifth also handled a still-live source paragraph, staged multi-target and re
 updates on Yjs and checked [mounted attribution and replay](UNIT11B_MECHANISMS.md#mounted-attribution-and-replay).
 The first four runs attributed inserts to the correct event on the carrier and to the writer
 in the editor's private index. Preserve their timings as observations of those revisions.
-The fifth supplies the event before local staging, checks it at publication and reads both
+From the fifth run the fixture supplies the event before local staging, checks it at publication and reads both
 editor indexes before refresh. The timed single-target input contains no routed run, multi-target
 batch or clipboard gesture. Those cases have separate regression coverage.
 
@@ -71,14 +134,29 @@ The table reports **Yjs minus Automerge** in ms. Take differences on correspondi
 before computing the median for each matched repetition. Negative favors Yjs. A missing sample
 excludes the pair from that interval's complete medians. A tie uses 0.1 ms precision.
 
-| Campaign | Interval             | Complete pairs | Faster Yjs | Tie | Faster Automerge | Median difference range |
-| -------- | -------------------- | -------------: | ---------: | --: | ---------------: | ----------------------: |
-| routing  | keydownToPublication |             84 |         82 |   0 |                2 |             -0.6 to 0.3 |
-| routing  | receiptToRefresh     |             56 |         56 |   0 |                0 |            -9.4 to -4.2 |
-| routing  | keydownToFrame       |             77 |         44 |   0 |               33 |             -6.9 to 6.5 |
-| mounted  | keydownToPublication |             84 |         83 |   0 |                1 |             -0.6 to 0.1 |
-| mounted  | receiptToRefresh     |             56 |         56 |   0 |                0 |            -9.1 to -4.1 |
-| mounted  | keydownToFrame       |             79 |         46 |   2 |               31 |             -7.1 to 5.6 |
+| Campaign | Interval                 | Complete pairs | Faster Yjs | Tie | Faster Automerge | Median difference range |
+| -------- | ------------------------ | -------------: | ---------: | --: | ---------------: | ----------------------: |
+| routing  | keydownToPublication     |             84 |         82 |   0 |                2 |             -0.6 to 0.3 |
+| routing  | receiptToRefresh         |             56 |         56 |   0 |                0 |            -9.4 to -4.2 |
+| routing  | keydownToFrame           |             77 |         44 |   0 |               33 |             -6.9 to 6.5 |
+| mounted  | keydownToPublication     |             84 |         83 |   0 |                1 |             -0.6 to 0.1 |
+| mounted  | receiptToRefresh         |             56 |         56 |   0 |                0 |            -9.1 to -4.1 |
+| mounted  | keydownToFrame           |             79 |         46 |   2 |               31 |             -7.1 to 5.6 |
+| fallback | keydownToPublication     |             84 |         83 |   1 |                0 |               -0.8 to 0 |
+| fallback | receiptToRefresh         |             56 |         56 |   0 |                0 |            -8.8 to -4.8 |
+| fallback | keydownToFrame           |             78 |         42 |   2 |               34 |             -7.6 to 5.8 |
+| capture  | keydownToPublication     |             84 |         84 |   0 |                0 |            -0.6 to -0.2 |
+| capture  | receiptToRefresh         |             56 |         56 |   0 |                0 |            -9.1 to -5.8 |
+| capture  | keydownToFrame           |             82 |         41 |   1 |               40 |               -7.2 to 6 |
+| dispatch | keydownToPublication     |             84 |         83 |   1 |                0 |             -0.7 to 0.0 |
+| dispatch | receiptToRefresh         |             56 |         56 |   0 |                0 |              -9 to -4.4 |
+| dispatch | keydownToFrame           |             80 |         42 |   3 |               35 |             -7.2 to 6.1 |
+| dispatch | localPrepare             |             84 |          0 |  84 |                0 |                  0 to 0 |
+| dispatch | editorPublication        |             84 |         84 |   0 |                0 |            -0.6 to -0.2 |
+| dispatch | viewUpdate               |             84 |          0 |  84 |                0 |                  0 to 0 |
+| dispatch | editorDispatch           |             84 |         84 |   0 |                0 |            -0.6 to -0.2 |
+| dispatch | publicationToDispatchEnd |             84 |         78 |   6 |                0 |               -0.1 to 0 |
+| dispatch | keydownToDispatchEnd     |             84 |         83 |   1 |                0 |               -0.8 to 0 |
 
 Values below are milliseconds. The first two columns after the carrier give the largest
 [operation-level upper bounds](evidence/unit11b/operations.csv) for keydown to frame.
@@ -90,6 +168,12 @@ The remaining columns give observed maxima. An observed frame maximum excludes m
 | routing  | automerge | 16.2 | 16.9 |               116.87 |                   13.2 |             22.7 |               24.1 |             28.6 |                  143.8 |
 | mounted  | yjs       | 16.2 | 16.8 |               118.66 |                     12 |             20.2 |               15.4 |             57.8 |                  232.4 |
 | mounted  | automerge | 16.3 | 16.8 |                89.01 |                   12.4 |             18.9 |                 23 |             34.9 |                  168.9 |
+| fallback | yjs       | 16.1 | open |                91.32 |                   24.6 |             19.7 |                9.7 |             22.6 |                  210.9 |
+| fallback | automerge | 16.3 | 16.9 |                59.98 |                   12.2 |             21.4 |               24.6 |             46.1 |                    143 |
+| capture  | yjs       | 16.2 | 17.6 |                58.42 |                   10.7 |             21.3 |                9.2 |             21.8 |                  188.5 |
+| capture  | automerge | 16.3 |   17 |                75.37 |                   11.2 |             18.5 |                 26 |             51.4 |                  145.4 |
+| dispatch | yjs       | 16.2 | 16.8 |                73.23 |                   26.6 |             19.4 |               18.7 |               46 |                    196 |
+| dispatch | automerge | 16.1 | 16.9 |                59.27 |                   12.2 |             17.2 |               26.2 |             28.6 |                  147.2 |
 
 Queue peaks count pending issue, dispatch, publication and storage in that order at scheduled
 arrival times. All drained. Drain starts at the last scheduled key. Catch-up and recovery
@@ -101,10 +185,16 @@ happen after typing. These are maxima in ms across jobs for each carrier.
 | routing  | automerge |     1/2/2/3 | 64.64 |        142.3 |        18624.4 |          26933.7 |
 | mounted  | yjs       |     1/2/2/3 | 63.57 |        144.1 |          488.4 |           1269.1 |
 | mounted  | automerge |     1/2/1/3 | 63.86 |         98.7 |        28266.0 |          38823.5 |
+| fallback | yjs       |     1/2/2/3 | 64.06 |        142.9 |          499.3 |           1431.8 |
+| fallback | automerge |     1/1/1/3 | 64.72 |         91.8 |        32828.6 |          46856.1 |
+| capture  | yjs       |     1/1/1/3 | 64.07 |         98.3 |          455.7 |           1011.1 |
+| capture  | automerge |     1/2/2/3 |  75.8 |           93 |        24814.4 |          35940.7 |
+| dispatch | yjs       |     1/2/2/4 | 68.14 |        100.6 |          473.1 |           1395.6 |
+| dispatch | automerge |     1/1/2/3 | 64.48 |        110.9 |        28530.6 |          39098.5 |
 
 The [processing scenarios](evidence/unit11b/processing.csv) record observed maxima, minimum
 spare time in the input interval and counts at or above that interval for both factors across
-all five campaigns. Synchronous stage boundaries overlap. Never add their costs or scale time
+all eight campaigns. Synchronous stage boundaries overlap. Never add their costs or scale time
 spent waiting on browser dispatch, frames, transport or storage.
 
 In the mounted run, neither carrier exhausted an interval at 2× or 3× on any recorded
@@ -128,6 +218,12 @@ in each journal's `remote` array. The maxima can occur on different edits.
 | Routing  | Automerge |                          21.7 |             28.6 |                        38.0 |
 | Mounted  | Yjs       |                          73.5 |             57.8 |                        81.2 |
 | Mounted  | Automerge |                          57.5 |             34.9 |                        71.9 |
+| Fallback | Yjs       |                          37.5 |             22.6 |                        41.2 |
+| Fallback | Automerge |                          16.6 |             46.1 |                        47.5 |
+| Capture  | Yjs       |                          62.3 |             21.8 |                        68.0 |
+| Capture  | Automerge |                          16.9 |             51.4 |                        57.6 |
+| Dispatch | Yjs       |                          21.0 |             46.0 |                        46.1 |
+| Dispatch | Automerge |                          17.0 |             28.6 |                        32.3 |
 
 For example, after the large prior change on mounted Yjs, one packet reached the
 receiver 72.6 ms after its scheduled delivery. Refresh and the following callback
@@ -142,7 +238,7 @@ The peer intervals above use the page clock. Scheduled keyboard input uses a
 campaign the fastest calibration round trip in Yjs history burst 24 took 5.386 ms.
 For 420 of its 450 actions the estimated keydown preceded the scheduled time by
 up to 1.60 ms. Retain these signed estimates as alignment error. No other measured
-burst in the last two campaigns had negative keydown lag. The fifth campaign's
+burst in the fourth or fifth campaign had negative keydown lag. The fifth campaign's
 fastest round trips ranged from 0.204 to 0.707 ms across bursts. Keydown to
 publication, frame callbacks and the count of superseded revisions use page times
 directly.
@@ -239,8 +335,9 @@ Use the [operation bounds](evidence/unit11b/operations.csv) for incomplete serie
 | small    |  16.6 / 16.6 |       2.5 / 2.6 |  8.6 / 18.7 |         -6.0 to 1.7 |           -0.4 to -0.2 |       -8.8 to -7.5 |
 | large    |  16.8 / 16.9 |       3.1 / 7.6 |  6.8 / 20.4 |         -6.7 to 4.3 |           -0.5 to -0.3 |         -9 to -7.5 |
 
-The [individual interruptions](evidence/unit11b/interruptions.csv) include the warmup miss and
-all measured misses across campaigns. Times from issue through next keydown are relative to
+The [individual interruptions](evidence/unit11b/interruptions.csv) include warmup and
+measured misses and observed callbacks after the next scheduled input.
+Times from issue through next keydown are relative to
 each key's own schedule. A blank frame stays missing. A motion has no publication.
 The third run's [operation ranks](evidence/unit11b/operations.csv) use 100 or 200 inputs per
 operation, cadence, delivery mode, axis and carrier across two repetitions. The largest
@@ -375,7 +472,8 @@ The current data do not support a claim that one storage library caused all of t
   compactly. It still shares the semantic machinery. No demonstrated simplification offsets
   its integration risk under that rule. A lower miss count alone cannot settle selection.
 - **Return to planning.** A useful next control would interleave the same scheduled keys on
-  a minimal editor and on the mounted adapters in the same job for the two affected histories.
+  a minimal editor and on the mounted adapters in the same job. Include long history and both sizes
+  of prior change.
   Correlate renderer scheduling, garbage collection, dispatch and publication on the affected
   machine. Distinguish delays shared with the control from work attributable to the document
   path before proposing a scheduling change. Preserve the no-preparation first edit and the

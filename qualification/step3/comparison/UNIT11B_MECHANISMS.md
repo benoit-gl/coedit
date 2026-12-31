@@ -28,8 +28,8 @@ encoding and ordering there. The local dense fixtures cannot establish Fugue beh
   counts as ordinary delivery. Its full replay cost is outside the single-target timing cases.
   A [capture between edits](../immutableRuns/commandRecovery.test.ts) occupies the same native
   writer clock. The receiver validates that observation through the staged union, then projects
-  the next edit incrementally. Invalid material leaves the prior state usable. This correction
-  follows the mounted campaign. Its typing workload contains no captures. A separate bulk import
+  the next edit incrementally. Invalid material leaves the prior state usable. The seventh and
+  eighth campaigns include this correction. The typing workload contains no captures. A separate bulk import
   validates the incoming document and union before adopting a new writer.
 - **Automerge** carries each authored partition in native bytes together with replicated structural
   and descriptor metadata. Native heads, historical dependency reads, actor ordering and native
@@ -78,8 +78,8 @@ the author's causal base. Unknown Origins, malformed or oversized data and forei
 ordinary imported/unknown fallback. For example, two spans that split a surrogate pair are
 individually invalid, even if combining them produces the supplied emoji. The mounted selection
 test pastes that emoji with imported attribution and verifies that an intact private span keeps
-its known Origin. This decoder check follows the measured revision and is outside the keyboard
-workload. These checks validate consistency under the trusted fixture
+its known Origin. The sixth and subsequent campaigns include this decoder check.
+Clipboard gestures remain outside the keyboard workload. These checks validate consistency under the trusted fixture
 boundary. They cannot authenticate authors or attest the OS clipboard.
 
 ### Mounted attribution and replay
@@ -92,6 +92,14 @@ and preserves the original paste's source claim. Deletion alone creates no mater
 After undo and redo the DOM, canonical text, Origins and reopened effects agree for both
 labels on both carriers. This exercises single-slice replay. General History and replay of
 arbitrary compound gestures remain outside this qualification.
+
+The [full mounted binding](../editor/prosemirrorView.browser.test.ts) exercises keyboard input,
+composition and cut with both `text/plain` and `text/markdown` on each command-byte layout.
+One completed composition produces one semantic edit, including when a final mutation arrives
+after composition ends. A pending composition prevents copy and cut. Failure to write plain text
+leaves the document unchanged. A successful cut writes the selection and removes it from the document.
+The tests encode and reopen the edited document and compare the media type, attributed text and effects.
+These simulated events exercise the browser binding separately from the timed incremental path.
 
 The [incremental editor test](../editor/incrementalProsemirror.browser.test.ts) separately
 checks per-key attribution before refresh. The first four timing campaigns assigned a
@@ -137,14 +145,14 @@ from these cases.
 
 ## Implementation cost
 
-At [d6094dd](https://github.com/benoit-gl/coedit/commit/d6094dd32da7de6f1f8db2a6011f61e13c923d80),
+At [621a733](https://github.com/benoit-gl/coedit/commit/621a733c4b17a2d174440079cdae7089fd6ce09d),
 count physical lines with `wc -l` in [immutableRuns](../immutableRuns/). These are file groups,
 including comments, legacy variants and qualification helpers. They include work that would survive either library choice.
 
 - 10,467 lines in `automergeCarrier.ts` (now a common facade), `commands.ts`, `inferredCopy.ts`,
   `originIndex.ts`, `record.ts`, `warmView.ts`, `liveProjection.ts`, `sourceIndex.ts`,
   `protocol.ts` and `commandRegisters.ts`. Both also use the partition and change-message codecs.
-- 1,081 lines in `yjsByteStore.ts`, `yjsCommandHistory.ts` and `yjsNativeDocument.ts`.
+- 1,085 lines in `yjsByteStore.ts`, `yjsCommandHistory.ts` and `yjsNativeDocument.ts`.
   Coedit supplies command ordering, join derivation, observation verification, the journal and
   clock checks. The 586-line original Yjs probe remains separately for historical reproduction
   and supplies the bootstrap. The retained-client sweep remains a known native cost.

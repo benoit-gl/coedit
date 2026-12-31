@@ -27,3 +27,16 @@ mounted,large,yjs,burst-12.json,False,60,peer,283,forward-delete,0.588,0.75,118.
 mounted,large,yjs,burst-12.json,False,60,peer,284,select,0.588,0.711,66.156,,,,True,66.456,144.1,138.5
 mounted,large,yjs,burst-17.json,False,60,delayed,276,replace-selection,0.549,0.353,57.297,64.997,65.097,,True,65.297,111.2,110.8
 mounted,large,yjs,burst-28.json,False,80,peer,207,move,0.519,0.618,104.535,,,,True,104.935,120.8,120.8
+fallback,history,yjs,burst-5.json,False,60,local,246,backspace,0.345,0.771,53.794,59.894,59.994,60.394,False,60.994,78.7,78.6
+fallback,history,yjs,burst-12.json,False,60,peer,111,backspace,0.402,0.17,79.393,103.993,104.393,,True,104.593,126.5,126.4
+fallback,history,yjs,burst-16.json,False,60,delayed,121,forward-delete,0.461,2.646,72.435,74.235,74.735,,True,74.835,98.2,97.9
+fallback,history,yjs,burst-17.json,False,60,delayed,112,forward-delete,0.38,1.342,70.732,73.032,73.432,,True,73.832,107.3,107.1
+fallback,history,yjs,burst-36.json,False,80,delayed,83,type,0.339,0.35,91.324,108.424,108.824,,True,109.024,142.9,128.2
+fallback,large,yjs,burst-12.json,False,60,peer,326,type,0.544,3.034,67.522,74.222,74.422,,True,74.422,87.2,87.2
+fallback,large,yjs,burst-28.json,False,80,peer,222,replace-selection,0.52,0.775,86.434,93.534,93.834,,True,93.934,121.6,115.4
+capture,large,automerge,burst-3.json,False,60,local,367,backspace,0.65,1.058,75.37,80.97,81.27,,True,81.27,83.4,83.4
+capture,large,yjs,burst-16.json,False,60,delayed,278,retype,0.637,2.317,58.415,64.515,64.815,,True,64.915,73.7,73.8
+dispatch,history,yjs,burst-16.json,False,60,delayed,103,forward-delete,0.555,0.862,34.798,61.398,61.698,,True,61.798,92.6,92.4
+dispatch,history,yjs,burst-17.json,False,60,delayed,102,backspace,0.55,0.513,53.42,63.52,63.92,,True,63.92,85.9,86
+dispatch,small,automerge,burst-6.json,False,60,local,129,backspace,0.325,0.806,59.274,71.474,72.074,,True,72.374,88.2,85.2
+dispatch,large,yjs,burst-4.json,False,60,local,379,type,0.522,0.254,63.234,71.934,72.234,,True,72.334,79.2,79.1
