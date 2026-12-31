@@ -349,6 +349,46 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
         });
         expect(inserted.effects()).toEqual(recovered.effects());
 
+        // Combining invalid pieces can produce valid plain text. Each
+        // piece must still be a legal independent attributed insertion.
+        const face = "😀";
+        for (const split of [true, false]) {
+          const fragment = new DataTransfer();
+          fragment.setData("text/plain", face);
+          fragment.setData(
+            STEP3_PRIVATE_CLIPBOARD_TYPE,
+            JSON.stringify({
+              documentId,
+              formatVersion: 1,
+              sourceReference: "missing",
+              spans: split
+                ? [
+                    { text: face.charAt(0), origin: author },
+                    { text: face.charAt(1), origin: assistant },
+                  ]
+                : [{ text: face, origin: assistant }],
+            }),
+          );
+          const replica = factory.load(before);
+          dispatch(replica, paste, "paste", 3, 5, fragment);
+          const reloaded = factory.load(replica.encode());
+          expect(readEditorText(reloaded, inlineContentId)).toEqual({
+            text: "LR[" + face + "]",
+            spans: [
+              { text: "LR[", origin: author },
+              { text: face, origin: split ? imported : assistant },
+              { text: "]", origin: author },
+            ],
+          });
+          expect(
+            reloaded.effects().get(qualificationEffectIdentity(paste)),
+          ).toEqual(
+            split
+              ? { ...paste, newOrigin: { ...imported, agentId: "external" } }
+              : { ...paste, catalogPaste: true },
+          );
+        }
+
         for (const invalid of ["{", privateText.padEnd(4097)]) {
           const fallback = factory.load(before);
           data.setData(STEP3_PRIVATE_CLIPBOARD_TYPE, invalid);

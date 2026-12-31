@@ -71,7 +71,11 @@ coordinates must have a unique match when the adapter infers the source. A recei
 already have all Origin records before receiving the sender's capture. In that case a validated
 same-document paste retains those Origins without claiming derivation. Replay checks them against
 the author's causal base. Unknown Origins, malformed or oversized data and foreign documents use the
-ordinary imported/unknown fallback. These checks validate consistency under the trusted fixture
+ordinary imported/unknown fallback. For example, two spans that split a surrogate pair are
+individually invalid, even if combining them produces the supplied emoji. The mounted selection
+test pastes that emoji with imported attribution and verifies that an intact private span keeps
+its known Origin. This decoder check follows the measured revision and is outside the keyboard
+workload. These checks validate consistency under the trusted fixture
 boundary. They cannot authenticate authors or attest the OS clipboard.
 
 ### Mounted attribution and replay
