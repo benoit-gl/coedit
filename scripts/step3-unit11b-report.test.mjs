@@ -74,6 +74,29 @@ it("compares only synchronous processing with the local input interval", () => {
     atOrAboveInterval: 2,
   });
   expect(headroom(samples, 80)[0].minimumSpareMs).toBe(18);
+  const extended = headroom(
+    {
+      ...samples,
+      localPrepare: [1, 2, 3],
+      editorPublication: [14, 18, 29],
+      viewUpdate: [1, 1, 1],
+      editorDispatch: [16, 21, 33],
+      publicationToDispatchEnd: [1, 1, 2],
+      keydownToDispatchEnd: [16, 21, 33],
+    },
+    60,
+  );
+  expect(extended.slice(0, rows.length)).toEqual(rows);
+  expect(extended.slice(rows.length)).toHaveLength(12);
+  expect(extended.at(-1)).toMatchObject({
+    stage: "keydownToDispatchEnd",
+    factor: 3,
+    atOrAboveInterval: 2,
+    maximumMs: 99,
+  });
+  expect(
+    extended.find((r) => r.stage === "viewUpdate" && r.factor === 2),
+  ).toMatchObject({ maximumMs: 2, atOrAboveInterval: 0 });
 });
 
 it("differences paired inputs before ranking and exposes interruptions in either order", () => {

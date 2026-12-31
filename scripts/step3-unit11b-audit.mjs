@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { operationRanks, summarize } from "./step3-unit10b-report.mjs";
 import {
+  dispatchStages,
   headroom,
   integratedCells,
   pairedRows,
@@ -134,6 +135,7 @@ function row(pair, kind, data) {
     "receiptToRefresh",
     "receiptToFrame",
     "publicationToStorage",
+    ...(timings.editorDispatch ? dispatchStages : []),
   ]) {
     for (const field of ["n", "missing", "median", "p99", "observedMax"])
       result[interval + "_" + field] = timings[interval][field];

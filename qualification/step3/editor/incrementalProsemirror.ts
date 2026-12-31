@@ -31,6 +31,11 @@ export interface IncrementalProseMirrorOptions<Position> {
   readonly nextContext: () => QualificationEffectContext;
   /** Re-activate an inactive binding on focus after another target advanced the receipt. */
   readonly refreshOnFocus?: boolean;
+  /** Private measurement sink for completed edit dispatches, before any later selection change. */
+  readonly observeEdit?: (
+    timing: Readonly<IncrementalDispatchTiming>,
+    completedAt: number,
+  ) => void;
   /** Optional passive counts of editor-index work. */
   readonly work?: IncrementalEditorWork;
 }
@@ -115,7 +120,9 @@ export function mountIncrementalProseMirrorEditor<Position>(
       const updating = performance.now();
       view.updateState(state);
       timing.viewUpdateMs = performance.now() - updating;
-      timing.dispatchMs = performance.now() - start;
+      const completedAt = performance.now();
+      timing.dispatchMs = completedAt - start;
+      if (operations.length) options.observeEdit?.({ ...timing }, completedAt);
     },
   });
   function refresh() {
