@@ -99,6 +99,60 @@ or incoming receipt-to-refresh intervals that would use at least one cadence und
 Keep the detailed stage, first-use, storage, separate peer, recovery and per-operation rows in
 the summaries. A matching animation callback precedes paint. No desktop delay is inferred.
 
+### Four-editor comparison
+
+Run the [control workflow](../../../.github/workflows/step3-four-way.yml) on one runner.
+From a clean, bootstrapped checkout, use two new directories for the journals and tables.
+
+```sh
+node scripts/step3-unit10b.mjs --four-way --out step3-evidence/four-way
+node scripts/step3-four-way-audit.mjs step3-evidence/four-way step3-evidence/tables
+```
+
+For a short diagnostic, add `--smoke` to **both** commands. That uses the baseline at 60 ms
+in all three delivery modes with nine warmup and two 18-key measured bursts per editor.
+Use the unshortened commands for the comparison. The audit also accepts an extracted
+`step3-four-way` Actions artifact as its first directory. Confirm its SHA-256 and compare
+`sources.json`, the Git revision and installed dependencies with the measured checkout.
+Review the host, exact package versions and browser in `summary.json` before comparing.
+
+The [schedule](../../../scripts/step3-four-way-report.mjs) interleaves `history`, `small`
+and `large` for each combination of 60 and 80 ms cadence and local, peer and delayed delivery.
+These histories cover all earlier interrupted conditions. Each cell uses the same Chromium
+process and four separate browser contexts. It keeps one page per editor across warmup and
+both repetitions, brings the active page to the front and checks visibility and focus before
+issuing the first key. The driver finishes one burst before starting another. The first
+measured order rotates across cells, covering all twelve ordered adjacencies every four cells.
+Warmup and the second repetition use its reverse. The two native writers swap ID order on
+the second measured repetition. Each integrated page reuses only the serialized starting
+document across bursts and checks it by digest. New editors mount for each burst.
+
+The [controls](fourWayBrowser.mjs) begin with the same visible text, `blue green`, and the
+same caret as the integrated paths. The earlier edits cancel out in the visible document.
+The history name on a control identifies its matched group. It carries no hidden history,
+Origin, replica or persistence work. Native textarea editing uses the browser's normal key
+handling. Bare ProseMirror uses the same flat schema, default keyboard handling, state
+transactions and view updates as the incremental editor. The control page loads ProseMirror
+only when needed. Both check the final text fits the visible editing area.
+
+Each editor receives the [same trusted keyboard sequence](unit10Tape.mjs). Before the next key,
+check text and both directed selection endpoints, including superseded revisions. Keep the
+first matching animation callback for each key. The controls timestamp application at the
+native input event or after the ProseMirror state update. These endpoints differ from a
+carrier publication. Peer runs insert one exclamation point before the final `een` every nine
+scheduled inputs, starting at the first applied local edit or carrier publication. Delayed runs
+add 220 ms. A control uses a range replacement or a ProseMirror insertion transaction and
+restores the live directed selection. Integrated runs use the actual peer and retain the
+[paired checks](#paired-browser-input), including the 120 ms storage delay in delayed runs.
+
+The [audit](../../../scripts/step3-four-way-audit.mjs) checks the complete schedule, each
+journal digest and reconstructed summary, and operation ranks. It retains incomplete peer
+observations. A missing journal or a mismatch prevents a complete report. Each pair shares
+a condition, repetition and tape index. Differences are **left minus right** in milliseconds.
+Rank the differences after subtraction. If either frame is absent the pair lacks that sample
+and its median stays blank. Unsupported metrics are blank. Keep these comparisons within
+one job. A later rerun may use a different CPU.
+
 ### Admission and retained material
 
 Use the following commands in separate processes. The first three opt into command bytes for the
