@@ -50,6 +50,8 @@ alternate across repetitions on the same saved base for a carrier. The local edi
 prefix of one InlineContent. A second writer prepares the suffix changes before the burst.
 The [mounted fixture](unit10Browser.mjs) delivers the saved packets one by one while typing.
 It checks the actual text, Origins, directed selection and revisions against the independent tape.
+The mounted recheck also supplies each event ID to the editor before staging. It compares the
+mounted attribution indexes with both carriers after the burst and before catch-up.
 After the burst, [catch-up and recovery](unit10bBrowser.mjs) exercise stored incremental Yjs
 updates and a complete Automerge catch-up followed by recovery from saved native changes. These
 whole-document and journal costs have different endpoints. They run outside the typing interval.
@@ -60,7 +62,7 @@ differences. A missing burst stops the audit. Missing observations within comple
 The runner uses exit 3 for incomplete receipt overlap or visibility and retains the journals. A
 recorded run can still have a local interruption. Inspect the actual frame and queue columns.
 
-In the final revision `longAnimationFrames` adds already buffered Chromium entries for the input
+From the third campaign onward `longAnimationFrames` adds already buffered Chromium entries for the input
 interval to each journal. Their times are on the same page clock as keydown. Read them after
 completion. The buffer can omit events and no script entry proves the cause of a pause.
 The signal is supplementary and does not alter the frame counts.
