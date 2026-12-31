@@ -131,6 +131,41 @@ async function burst(page, cdp, spec, errors, journal) {
     write(journal, trial);
     Object.assign(trial, await invokeFixture(page, "finish"));
     trial.stage = "verify";
+    if (integrated) {
+      // Read Chromium's existing buffer after input and recovery. No observer,
+      // trace or callback in the measured interval. A gap can have no entry.
+      trial.longAnimationFrames = await page.evaluate(
+        ([start, end]) => {
+          const type = "long-animation-frame";
+          if (
+            !globalThis.PerformanceObserver?.supportedEntryTypes.includes(type)
+          )
+            return null;
+          return globalThis.performance
+            .getEntriesByType(type)
+            .filter(
+              (f) => f.startTime <= end && f.startTime + f.duration >= start,
+            )
+            .map((f) => ({
+              startTime: f.startTime,
+              duration: f.duration,
+              blockingDuration: f.blockingDuration,
+              firstUIEventTimestamp: f.firstUIEventTimestamp,
+              renderStart: f.renderStart,
+              scripts: f.scripts.map((s) => ({
+                invokerType: s.invokerType,
+                startTime: s.startTime,
+                duration: s.duration,
+                forcedStyleAndLayoutDuration: s.forcedStyleAndLayoutDuration,
+              })),
+            }));
+        },
+        [
+          trial.driver[0].scheduledAt,
+          trial.keys.alice.at(-1).frameAt ?? trial.keys.alice.at(-1).keydownAt,
+        ],
+      );
+    }
     assert.equal(trial.status, "pass");
     assert.deepEqual([...errors, ...trial.errors], []);
     result = {
