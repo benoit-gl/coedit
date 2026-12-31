@@ -364,6 +364,7 @@ A pass from a different layout cannot substitute for evidence. Do not install a 
 
 ### Follow-up on local interruptions
 
+The [four-editor results](FOUR_WAY_RESULTS.md) record this comparison and the remaining blocker.
 Compare a native textarea, a bare ProseMirror view using the same flat schema, and both integrated
 command-byte paths in a single serial cloud job. Use the three starting conditions that produced
 interruptions, covering long history and both sizes of preceding edit. Repeat 60 and 80 ms typing
