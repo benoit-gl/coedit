@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { applyAutomergeImmutableRunFixtureTransitionV1 } from "../immutableRuns/automergeCarrier.js";
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -48,6 +50,7 @@ const actor = { id: "actor", kind: "human" as const };
 const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[] =
   [
     commandByteFactory,
+    yjsCommandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -60,8 +63,8 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
 
 for (const factory of factories) {
   const label =
-    factory === commandByteFactory
-      ? "automerge command-bytes"
+    factory === commandByteFactory || factory === yjsCommandByteFactory
+      ? `${factory.candidate} command-bytes`
       : factory.candidate;
   function copySource(
     carrier: IntegratedDocumentCarrier<LocalDensePosition>,
@@ -78,39 +81,20 @@ for (const factory of factories) {
       blockId === root
         ? {}
         : { placements: [{ blockId, placement: position(2) }] };
-    if (factory === commandByteFactory) {
-      // A new copied InlineContent on this layout requires an explicit transition.
-      applyAutomergeImmutableRunFixtureTransitionV1(carrier, {
-        ...structure,
-        kind: "copy",
-        sourceReference: reference,
-        context,
-        sources: [{ blockId: block, inlineContentId: content }],
-        destinations: [
-          {
-            blockId,
-            inlineContentId: copiedContent,
-            mediaType: "text/plain",
-            spans: [{ text: "source", origin: actor }],
-          },
-        ],
-      });
-    } else {
-      carrier.applyChange({
-        ...structure,
-        context,
-        inlineContents: [{ inlineContentId: copiedContent, blockId }],
-        payloads: [
-          {
-            kind: "replace-text",
-            inlineContentId: copiedContent,
-            mediaType: "text/plain",
-            text: "source",
-            origin: actor,
-          },
-        ],
-      });
-    }
+    carrier.applyChange({
+      ...structure,
+      context,
+      inlineContents: [{ inlineContentId: copiedContent, blockId }],
+      payloads: [
+        {
+          kind: "replace-text",
+          inlineContentId: copiedContent,
+          mediaType: "text/plain",
+          text: "source",
+          origin: actor,
+        },
+      ],
+    });
     expect(carrier.snapshot().payloads.get(copiedContent)).toMatchObject({
       text: "source",
       spans: [{ text: "source", origin: actor }],
@@ -1514,12 +1498,16 @@ for (const factory of factories) {
         ],
       });
       const collisionError =
-        factory === commandByteFactory
+        factory === commandByteFactory || factory === yjsCommandByteFactory
           ? /Actor\/effect identity names conflicting manifests/u
           : /Conflicting qualification effect identity/u;
       // The run layout assigns its own context when a fixture omits one.
       const initialEffects = base.effects();
-      expect(initialEffects.size).toBe(factory === commandByteFactory ? 1 : 0);
+      expect(initialEffects.size).toBe(
+        factory === commandByteFactory || factory === yjsCommandByteFactory
+          ? 1
+          : 0,
+      );
       const alice = factory.load(base.encode());
       const bob = factory.load(base.encode());
       alice.applyChange({

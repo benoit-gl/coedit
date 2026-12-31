@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   parseInlineContentId,
@@ -31,6 +34,7 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
   [
     immutableFactory,
     commandByteFactory,
+    yjsCommandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -43,10 +47,12 @@ const factories: readonly IntegratedDocumentCarrierFactory<LocalDensePosition>[]
 
 for (const factory of factories) {
   describe(
-    `${factory.candidate}${factory === immutableFactory ? " immutable-runs" : factory === commandByteFactory ? " command-bytes" : ""} replacement fan-in`,
+    `${factory.candidate}${factory === immutableFactory ? " immutable-runs" : factory === commandByteFactory || factory === yjsCommandByteFactory ? " command-bytes" : ""} replacement fan-in`,
     {
       timeout:
-        factory === immutableFactory || factory === commandByteFactory
+        factory === immutableFactory ||
+        factory === commandByteFactory ||
+        factory === yjsCommandByteFactory
           ? 120_000
           : 5_000,
     },

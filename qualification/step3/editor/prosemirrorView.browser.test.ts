@@ -3,7 +3,10 @@ import { userEvent } from "@vitest/browser/context";
 import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model";
 import { TextSelection } from "prosemirror-state";
 
-import { commandByteFactory } from "../immutableRuns/commandByteFixture.js";
+import {
+  commandByteFactory,
+  yjsCommandByteFactory,
+} from "../immutableRuns/commandByteFixture.js";
 import {
   parseBlockId,
   type DocumentId,
@@ -49,6 +52,7 @@ const carrierFactories: readonly IntegratedDocumentCarrierFactory<LocalDensePosi
   [
     immutableFactory,
     commandByteFactory,
+    yjsCommandByteFactory,
     createYjsIntegratedDocumentCarrierFactory(
       localDensePositionAllocator,
       localDensePositionAllocator,
@@ -304,7 +308,9 @@ function mountCarrierEditor(
           return containsAttributedFragment(
             payload,
             spans,
-            factory === immutableFactory || factory === commandByteFactory,
+            factory === immutableFactory ||
+              factory === commandByteFactory ||
+              factory === yjsCommandByteFactory,
           );
         } catch {
           return false;
@@ -328,8 +334,8 @@ describe("direct ProseMirror browser qualification", () => {
     const layoutName =
       factory === immutableFactory
         ? "automerge immutable-runs"
-        : factory === commandByteFactory
-          ? "automerge command-bytes"
+        : factory === commandByteFactory || factory === yjsCommandByteFactory
+          ? `${factory.candidate} command-bytes`
           : factory.candidate;
     it(`rejects stale text and Origin before ${layoutName} editor publication`, () => {
       for (const text of ["changed", "alpha"]) {
@@ -845,7 +851,11 @@ describe("direct ProseMirror browser qualification", () => {
           origin: original,
         },
       ]);
-      if (factory === immutableFactory || factory === commandByteFactory)
+      if (
+        factory === immutableFactory ||
+        factory === commandByteFactory ||
+        factory === yjsCommandByteFactory
+      )
         expect(fixture.published[0]?.context?.source).toBeUndefined();
       expect(readEditorText(fixture.carrier, contentId).text).toBe("aalpha");
       fixture.editor.undo();

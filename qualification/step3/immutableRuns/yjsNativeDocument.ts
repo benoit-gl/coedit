@@ -38,9 +38,13 @@ import {
 
 const positionCodec = { encode: (s: string) => s, decode: (s: string) => s };
 const capturePrefix = "capture:";
-interface Observation {
+/** Immutable Yjs capture verified against its causal frontier. */
+export interface Observation {
+  /** Single command or synthetic join naming this observed state. */
   readonly root: RecordRef;
+  /** Concurrent maximal commands, without the synthetic join. */
   readonly tips: readonly RecordRef[];
+  /** Original serialized snapshot at that frontier. */
   readonly material: string;
 }
 function commandBody(entry: CanonicalRecordEntry): CommandBody {
@@ -223,6 +227,7 @@ function buildState(store: YjsByteStore) {
     recoverOverlaps: !protocol.routesAt(root).length,
   };
   return {
+    rootBlock,
     history,
     records,
     captures,
@@ -395,11 +400,13 @@ export class YjsImmutableRunDocument {
   /** Validate the other replica and its complete union before replacing the current store. */
   public mergeEncoded(bytes: Uint8Array): void {
     const other = YjsImmutableRunDocument.load(bytes);
+    if (other.#state.rootBlock !== this.#state.rootBlock)
+      throw new TypeError("Native documents have different root identity.");
     if (
       encodeRefValue(other.#state.activation.protocol.genesisRoot) !==
       encodeRefValue(this.#state.activation.protocol.genesisRoot)
     )
-      throw new TypeError("Different Yjs lineage.");
+      throw new TypeError("Native documents have different replica lineage.");
     const store = this.#store.merged(bytes);
     const next = buildState(store);
     this.#store = store;
