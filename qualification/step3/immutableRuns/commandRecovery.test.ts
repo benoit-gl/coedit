@@ -239,3 +239,44 @@ it("rolls back a failed Yjs receive and retries native updates exactly once afte
   expect(projectOrigins(reopened)).toEqual(projectOrigins(source));
   expect(reopened.effects()).toEqual(source.effects());
 });
+
+it("receives a retained Yjs capture between ordinary edits on already synchronized writers", () => {
+  const author = seed(yjsCommandByteFactory);
+  const receiver = yjsCommandByteFactory.load(author.encode());
+  const initial = author.snapshot();
+  const vector = Y.encodeStateVectorFromUpdate(author.encode());
+  const token = author.captureHistoricalState();
+  const capture = Y.diffUpdate(author.encode(), vector);
+  const edit = send(author, "x", 1);
+  const previous = send(receiver, "y", 2);
+  const state = receiver.encode();
+  const current = revision(receiver);
+
+  // A later append depends on the author's native capture clock, even
+  // though the observation has no semantic edit or effect of its own.
+  expect(() => receive(receiver, edit)).toThrow(/Missing earlier/u);
+  const invalid = YjsByteStore.load(state);
+  invalid.append("capture:" + token, new TextEncoder().encode("[]"), () => {});
+  expect(() => receive(receiver, invalid.lastUpdate())).toThrow();
+  expect(receiver.encode()).toEqual(state);
+  expect(revision(receiver)).toBe(current);
+  const effects = receiver.effects();
+  expect(receive(receiver, capture)).toMatchObject({ route: "reconcile" });
+  expect(receiver.effects()).toEqual(effects);
+  expect(receiver.materializeHistoricalState(token)).toEqual(initial);
+  expect(receive(receiver, capture)).toMatchObject({ route: "unchanged" });
+  expect(receive(receiver, edit)).toMatchObject({ route: "project" });
+  expect(receive(receiver, edit)).toMatchObject({ route: "unchanged" });
+  expect(receiver.projectEditorPayload(inlineContentId)).toMatchObject({
+    text: "axby",
+  });
+  const continuation = send(receiver, "z", 4);
+  expect(Y.decodeUpdate(continuation).structs[0]!.id.client).toBe(
+    Y.decodeUpdate(previous).structs[0]!.id.client,
+  );
+  author.mergeEncoded(receiver.encode());
+  const reopened = yjsCommandByteFactory.load(receiver.encode());
+  expect(reopened.materializeHistoricalState(token)).toEqual(initial);
+  expect(projectOrigins(reopened)).toEqual(projectOrigins(author));
+  expect(reopened.effects()).toEqual(author.effects());
+});

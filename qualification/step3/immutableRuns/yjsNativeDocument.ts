@@ -366,6 +366,10 @@ export class YjsImmutableRunDocument {
       this.#store.receive(
         bytes,
         (key, value) => {
+          // Observations share the native writer clock with commands.
+          // Reconcile the capture and validate its exact retained material
+          // before accepting the clock needed by the next ordinary append.
+          if (key.startsWith(capturePrefix)) return undefined;
           const { manifest, entries, parents, join } = unpackYjsCommand(
             key,
             value,
