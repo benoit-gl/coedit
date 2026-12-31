@@ -31,6 +31,13 @@ encoding and ordering there. The local dense fixtures cannot establish Fugue beh
   the next edit incrementally. Invalid material leaves the prior state usable. The seventh and
   eighth campaigns include this correction. The typing workload contains no captures. A separate bulk import
   validates the incoming document and union before adopting a new writer.
+  After a torn write the adapter quarantines the writer. Explicit recovery replays accepted
+  updates and rebuilds the indexes before reopening the editor. The
+  [recovery fixture](../immutableRuns/commandRecovery.test.ts) verifies that subsequent runs
+  use a fresh private replica UUID, advance the accepted counter and preserve earlier clocks.
+  Delivery of a valid capture preserves the current UUID. This recovery correction follows
+  the eight reported campaigns. Their journal replay starts from a clean load and never
+  injects a failed native write.
 - **Automerge** carries each authored partition in native bytes together with replicated structural
   and descriptor metadata. Native heads, historical dependency reads, actor ordering and native
   sync remain in the [adapter](../immutableRuns/nativeDocument.ts). Ordinary delivery can defer
