@@ -6,6 +6,11 @@ still blocks the preferred incremental Yjs path. Automerge also showed interrupt
 campaigns and has yet to demonstrate the required reduction in custom machinery.
 No carrier, allocator, guard or permanent policy is selected.
 
+The subsequent [four-editor comparison](FOUR_WAY_RESULTS.md) recorded a local Automerge
+interruption and long animation frames on both integrated paths. Neither the native textarea
+nor the bare ProseMirror control showed these symptoms in that job. The eight campaigns below
+retain their original evidence and scope.
+
 | Hosted campaign     | Inputs per carrier | Yjs missing frames | Automerge missing frames | Missing peer frames |
 | ------------------- | -----------------: | -----------------: | -----------------------: | ------------------: |
 | Initial             |             37,800 |                  1 |                        2 |                   0 |
@@ -471,9 +476,8 @@ The current data do not support a claim that one storage library caused all of t
   favors incremental Yjs once qualified. Automerge stores the measured long histories more
   compactly. It still shares the semantic machinery. No demonstrated simplification offsets
   its integration risk under that rule. A lower miss count alone cannot settle selection.
-- **Return to planning.** A useful next control would interleave the same scheduled keys on
-  a minimal editor and on the mounted adapters in the same job. Include long history and both sizes
-  of prior change.
+- **Return to planning.** The [matched controls](FOUR_WAY_RESULTS.md) narrow the next investigation
+  to integrated pages after long history or a large change.
   Correlate renderer scheduling, garbage collection, dispatch and publication on the affected
   machine. Distinguish delays shared with the control from work attributable to the document
   path before proposing a scheduling change. Preserve the no-preparation first edit and the

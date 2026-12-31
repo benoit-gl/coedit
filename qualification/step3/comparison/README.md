@@ -101,6 +101,7 @@ the summaries. A matching animation callback precedes paint. No desktop delay is
 
 ### Four-editor comparison
 
+See the [recorded observations](FOUR_WAY_RESULTS.md).
 Run the [control workflow](../../../.github/workflows/step3-four-way.yml) on one runner.
 From a clean, bootstrapped checkout, use two new directories for the journals and tables.
 

@@ -423,7 +423,8 @@ The maintainer's planned fast-forward into `main` requires an exception to the
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.
 The [unit 11b record](qualification/step3/comparison/UNIT11B_RESULTS.md) revisits the original gaps
 on both command-byte paths. Functional cases passed. The paired campaigns found interruptions in
-continuous typing. Keep unit 12 blocked until planning addresses the performance evidence and a
+continuous typing. The [four-editor control](qualification/step3/comparison/FOUR_WAY_RESULTS.md)
+also observed long pauses on the integrated paths. Keep unit 12 blocked until planning addresses the evidence and a
 candidate meets the mandatory prerequisites. Further redesign requires prior planning.
 Do not create a deep stack merely to keep candidate files adjacent.
 
