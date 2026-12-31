@@ -36,6 +36,7 @@ import {
   verifyOpaqueCopy,
   type ImmutableRunCopySourceV1,
 } from "./inferredCopy.js";
+import { originClaim, type OriginClaim } from "./originIndex.js";
 import {
   ImmutableRunProtocolV1,
   type ImmutableRunGenerationProjectionV1,
@@ -133,6 +134,8 @@ export interface ImmutableRunNativeViewV1 {
   ): readonly RecordRef[];
   /** Existing authored root for an actor/effect identity, if any. */
   effectRoot(actorId: string, effectId: string): RecordRef | undefined;
+  /** Check against all published events. Required for catalog authoring. */
+  checkOrigin?(claim: OriginClaim): void;
 }
 
 /** Warm, validated command-preparation state owned by one carrier instance. */
@@ -173,6 +176,8 @@ export interface ImmutableRunCacheReplayV1 {
 export interface PreparedImmutableRunCommandV1 {
   /** Fresh batch UUID, equal to the envelope nonce and manifest UUID. */
   readonly batchUuid: string;
+  /** Reservation to adopt only after the native publication succeeds. */
+  readonly originClaim?: OriginClaim;
   /** Canonical command root. */
   readonly manifest: CanonicalRecordEntry;
   /** Members followed by the manifest, all ready for one native append. */
@@ -293,10 +298,8 @@ export function prepareImmutableRunApplyCommandV1<Position>(
 ): PreparedImmutableRunCommandV1 {
   const { state, change, positionCodec, copySource } = input;
   assertWarmState(state);
-  const context =
-    copySource || input.transition?.kind === "copy"
-      ? decodeEffectContext(encodeEffectContext(input.context))
-      : input.context;
+  const encodedContext = encodeEffectContext(input.context);
+  const context = decodeEffectContext(encodedContext);
   let transition = input.transition;
   if (copySource !== undefined) {
     if (
@@ -448,6 +451,10 @@ export function prepareImmutableRunApplyCommandV1<Position>(
     else
       transition = inferTextCopy(copySource, state.view, structural, payloads);
   }
+  const claim = originClaim(context, payloads, transition !== undefined);
+  if (context.newOrigin && !state.view.checkOrigin)
+    throw new TypeError("Origin catalog index is unavailable.");
+  state.view.checkOrigin?.(claim);
   const replacementBases = Array.from(
     { length: payloads.length },
     (): string | undefined => undefined,
@@ -624,7 +631,6 @@ export function prepareImmutableRunApplyCommandV1<Position>(
       Object.freeze(plan.members.map((member) => member.ref)),
     ]),
   );
-  const encodedContext = encodeEffectContext(context);
   const contextEntry = memberRecord(
     nextUuid(uuids, "Context record UUID"),
     "context",
@@ -721,6 +727,7 @@ export function prepareImmutableRunApplyCommandV1<Position>(
   });
   return Object.freeze({
     batchUuid: batch,
+    originClaim: claim,
     manifest,
     entries,
     nativeDelta,

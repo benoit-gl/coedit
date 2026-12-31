@@ -10,6 +10,7 @@ import {
   type ImmutableRunNativeViewV1,
   type PreparedImmutableRunCommandV1,
 } from "./commands.js";
+import { OriginIndex } from "./originIndex.js";
 import {
   decodeImmutableRunPayloadOperationsV1,
   type CanonicalRecordEntry,
@@ -87,6 +88,7 @@ function targets(
     isInlineLive: (id) => view.isInlineLive(id),
     isBlockLive: (id) => view.isBlockLive(id),
     effectRoot: (actor, effect) => view.effectRoot(actor, effect),
+    ...(view.checkOrigin && { checkOrigin: view.checkOrigin.bind(view) }),
     hasInlineIdentity: (id) => view.hasInlineIdentity(id),
     hasBlockIdentity: (id) => view.hasBlockIdentity(id),
     liveTokens: () => {
@@ -269,6 +271,12 @@ export function prepareLiveProjection(
     });
     if (!patch.value) return;
     patches.push(patch);
+  }
+  // Each target was previewed against the same committed index. Two edits
+  // in the packet must not reserve one ID even across different targets.
+  if (commands.length > 1) {
+    const pending = new OriginIndex();
+    for (const command of commands) pending.add(command.originClaim);
   }
   return { commands, ids: [...ids], patches };
 }
