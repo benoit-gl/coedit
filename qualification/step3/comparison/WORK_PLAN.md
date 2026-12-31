@@ -361,3 +361,16 @@ A pass from a different layout cannot substitute for evidence. Do not install a 
 - [x] **Disposition.** Refresh the evidence and complexity comparison for each exact representation.
       Identify verified choices and any remaining mandatory failures before the unit 12 decision.
       New product semantics, final policy selection and production promotion remain outside this unit.
+
+### Follow-up on local interruptions
+
+Compare a native textarea, a bare ProseMirror view using the same flat schema, and both integrated
+command-byte paths in a single serial cloud job. Use the three starting conditions that produced
+interruptions, covering long history and both sizes of preceding edit. Repeat 60 and 80 ms typing
+with local, synchronized and delayed input. Rotate and reverse order within matched groups.
+
+Keep the controls free of persistence and carrier processing. Replay the corresponding suffix edits,
+preserve both selection endpoints and check each key before the next one. Compare time before keydown
+and time to a matching callback separately. Keep the existing integrated correctness checks, processing
+scenarios and raw journals. Treat shared pauses and differences as evidence for investigation.
+A control cannot excuse an interruption or decide Gate B.
