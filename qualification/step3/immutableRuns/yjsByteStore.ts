@@ -223,10 +223,13 @@ export class YjsByteStore {
    * Integrates one native append after private semantic preparation. Returns
    * false only for an exact duplicate. Missing predecessors must be retried.
    * Preparation can reject without changing state or invalidating the writer.
+   * If projection declines, the optional reconciler checks an isolated union
+   * before the same append is published on the original writer.
    */
   public receive(
     bytes: Uint8Array,
-    prepare: (key: string, value: Uint8Array) => () => void,
+    prepare: (key: string, value: Uint8Array) => (() => void) | undefined,
+    reconcile?: (preview: YjsByteStore) => () => void,
   ): boolean {
     const native = this.#ready();
     const update = owned(bytes);
@@ -235,9 +238,15 @@ export class YjsByteStore {
     checkNext(native, entry);
     if (entry.id.client === native.doc.clientID)
       throw new TypeError("Incoming update uses the active Yjs writer.");
-    this.#publish(native, entry, update, () =>
-      prepare(entry.key, entry.value.slice()),
-    );
+    this.#publish(native, entry, update, () => {
+      const install = prepare(entry.key, entry.value.slice());
+      if (install) return install;
+      if (!reconcile) throw new TypeError("Unsupported Yjs update.");
+      // The single append already passed native key, writer and clock
+      // checks. Decode against its dependencies, never as a standalone file.
+      const union = Y.mergeUpdates([Y.encodeStateAsUpdate(native.doc), update]);
+      return reconcile(YjsByteStore.load(union));
+    });
     return true;
   }
 

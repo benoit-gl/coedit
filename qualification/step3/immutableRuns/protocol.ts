@@ -124,6 +124,8 @@ export interface ImmutableRunObservedIntervalV1 {
 export interface ImmutableRunReachedRunV1 {
   /** True only for an original run routed into this destination at the chosen root. */
   readonly routed?: true;
+  /** True in the original generation when the run is displayed elsewhere. */
+  readonly outbound?: true;
   /** Exact committed run Ref. */
   readonly run: RecordRef;
   /** Start sentinel or exact preceding source-unit boundary. */
@@ -1189,6 +1191,9 @@ export class ImmutableRunProtocolV1 {
             Object.freeze({
               run: run.entry.ref,
               ...(run.routed ? { routed: true as const } : {}),
+              ...(outbound.size && outbound.has(refKey(run.entry.ref))
+                ? { outbound: true as const }
+                : {}),
               anchor:
                 run.anchor === null
                   ? null

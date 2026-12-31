@@ -676,7 +676,7 @@ class ImmutableRunCarrier<
     let nativeReceivedAt = 0;
     let inlineContentIds: readonly InlineContentId[] = [];
     try {
-      const changed = native.receive(message, (step, join) => {
+      const route = native.receive(message, (step, join) => {
         const prepared = prepareLiveProjection(
           {
             view: this.view,
@@ -687,7 +687,35 @@ class ImmutableRunCarrier<
           this.entries,
           { commands: [step], joins: join ? [join] : [] },
         );
-        if (!prepared) throw new TypeError("Expected an ordinary Yjs command.");
+        if (!prepared) {
+          // A single fine-text command may edit several targets or carry
+          // retained copy evidence. Validate the complete staged union
+          // when the one-target projection cannot represent its base.
+          const body = step.manifest.record[10];
+          if (
+            body.length !== 8 ||
+            body[0] !== "apply" ||
+            body[6].length ||
+            body[7].length ||
+            !body[4]
+          )
+            throw new TypeError("Expected an ordinary Yjs command.");
+          const evidence = step.entries.find(
+            (entry) => entry.ref[0] === body[4]?.[0],
+          );
+          const encoded = evidence?.record[10][2];
+          if (
+            evidence?.record[3] !== "payload-effect-v2" ||
+            typeof encoded !== "string" ||
+            !isOrdinaryTextChange({
+              payloads: decodeImmutableRunPayloadOperationsV1(encoded).map(
+                (row) => row.operation,
+              ),
+            })
+          )
+            throw new TypeError("Expected an ordinary Yjs command.");
+          return undefined;
+        }
         for (const patch of prepared.patches) patch.assertCurrent();
         return (root) => {
           nativeReceivedAt = performance.now();
@@ -699,11 +727,9 @@ class ImmutableRunCarrier<
           inlineContentIds = prepared.ids;
         };
       });
-      return {
-        nativeReceivedAt: changed ? nativeReceivedAt : performance.now(),
-        route: changed ? "project" : "unchanged",
-        inlineContentIds,
-      };
+      if (route !== "project") nativeReceivedAt = performance.now();
+      if (route === "reconcile") this.coldRefresh();
+      return { nativeReceivedAt, route, inlineContentIds };
     } catch (error) {
       if (error instanceof ImmutableRunNativePublicationError)
         this.invalidateDerivedState();

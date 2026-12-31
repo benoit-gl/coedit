@@ -397,8 +397,13 @@ export class ImmutableRunSourceIndex {
           );
       }
       // An erase shared with the author's branch must remain in force.
+      // A source run routed away from a still-live paragraph is hidden
+      // independently of any erasures applied in that paragraph.
       for (const [leaf, count] of erasures)
-        if (count === 1 + (this.#extraErases.get(leaf) ?? 0))
+        if (
+          !leaf.run.fact.outbound &&
+          count === 1 + (this.#extraErases.get(leaf) ?? 0)
+        )
           this.visibleTo(leaf, 1);
       for (const fact of missing)
         if ("run" in fact)
