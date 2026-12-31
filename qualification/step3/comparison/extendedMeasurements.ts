@@ -68,6 +68,8 @@ export function runExtendedMeasurements(
     };
     bench(factory.candidate, "atomic-structure-multiple-payloads", 2, () => {
       const carrier = seed();
+      // The byte layouts assign an effect identity to the seed too.
+      const initialEffects = carrier.effects().size;
       return () => {
         carrier.applyChange({
           placements: [{ blockId: block, placement: { position, depth: 1 } }],
@@ -100,7 +102,7 @@ export function runExtendedMeasurements(
           text.text.length !== sourceLength + 1 ||
           opaque?.kind !== "opaque" ||
           opaque.bytes.length !== 3 ||
-          carrier.effects().size !== 1
+          carrier.effects().size !== initialEffects + 1
         )
           throw new Error("Atomic projection differs.");
         return { payloads: 2, effects: carrier.effects().size };

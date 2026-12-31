@@ -7,6 +7,7 @@ import { createServer } from "vite";
 // Run from repository root; each completed row is logged even if a later case fails.
 const rows = [];
 const warmups = 1;
+const commandBytes = process.argv[2] === "--command-bytes";
 const samples = 3;
 const git = (...args) => {
   const result = spawnSync("git", args, { encoding: "utf8" });
@@ -40,6 +41,7 @@ for (const name of [
   }
 }
 const metadata = {
+  ...(commandBytes ? { layout: "command-bytes" } : {}),
   revision: {
     githubSha: process.env.GITHUB_SHA ?? null,
     githubHeadSha: process.env.GITHUB_HEAD_SHA ?? null,
@@ -81,13 +83,18 @@ try {
     ),
   ]);
   const allocator = position.localDensePositionAllocator;
-  const factories = [
-    yjs.createYjsIntegratedDocumentCarrierFactory(allocator, allocator),
-    automerge.createAutomergeIntegratedDocumentCarrierFactory(
-      allocator,
-      allocator,
-    ),
-  ];
+  const { commandByteFactory, yjsCommandByteFactory } = commandBytes
+    ? await load("qualification/step3/immutableRuns/commandByteFixture.ts")
+    : {};
+  const factories = commandBytes
+    ? [yjsCommandByteFactory, commandByteFactory]
+    : [
+        yjs.createYjsIntegratedDocumentCarrierFactory(allocator, allocator),
+        automerge.createAutomergeIntegratedDocumentCarrierFactory(
+          allocator,
+          allocator,
+        ),
+      ];
   for (const shape of range.rangeQualificationShapes) {
     for (let iteration = -warmups; iteration < samples; iteration++) {
       const order =

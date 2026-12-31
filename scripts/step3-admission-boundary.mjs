@@ -6,10 +6,11 @@ import { arch, cpus, platform, release, totalmem } from "node:os";
 import { isDeepStrictEqual, TextDecoder, TextEncoder } from "node:util";
 import { createServer } from "vite";
 
+const commandBytes = process.argv[3] === "--command-bytes";
 const output = process.argv[2];
-if (!output || process.argv.length !== 3)
+if (!output || process.argv.length !== (commandBytes ? 4 : 3))
   throw new Error(
-    "Usage: node scripts/step3-admission-boundary.mjs OUTPUT.json",
+    "Usage: node scripts/step3-admission-boundary.mjs OUTPUT.json [--command-bytes]",
   );
 const git = (...args) => {
   const r = spawnSync("git", args, { encoding: "utf8" });
@@ -18,6 +19,7 @@ const git = (...args) => {
 const smoke = process.env.STEP3_ADMISSION_SMOKE === "1";
 const result = {
   metadata: {
+    ...(commandBytes ? { layout: "command-bytes" } : {}),
     revision: git("rev-parse", "HEAD"),
     githubSha: process.env.GITHUB_SHA ?? null,
     githubHeadSha: process.env.GITHUB_HEAD_SHA ?? null,
@@ -92,16 +94,21 @@ try {
     load("qualification/step3/payload/yjsPayloadCarrier.ts"),
     load("qualification/step3/payload/automergePayloadCarrier.ts"),
   ]);
+  const { commandByteFactory, yjsCommandByteFactory } = commandBytes
+    ? await load("qualification/step3/immutableRuns/commandByteFixture.ts")
+    : {};
   await server.close();
   const allocator = pos.localDensePositionAllocator;
-  const factories = [
-    y.createYjsIntegratedDocumentCarrierFactory(allocator, allocator),
-    a.createAutomergeIntegratedDocumentCarrierFactory(allocator, allocator),
-  ];
-  const payloadFactories = [
-    py.yjsPayloadCarrierFactory,
-    pa.automergePayloadCarrierFactory,
-  ];
+  const factories = commandBytes
+    ? [yjsCommandByteFactory, commandByteFactory]
+    : [
+        y.createYjsIntegratedDocumentCarrierFactory(allocator, allocator),
+        a.createAutomergeIntegratedDocumentCarrierFactory(allocator, allocator),
+      ];
+  // The raw codec checks belong to the separate payload adapters.
+  const payloadFactories = commandBytes
+    ? []
+    : [py.yjsPayloadCarrierFactory, pa.automergePayloadCarrierFactory];
   const root = domain.parseBlockId("92000000-0000-4000-8000-000000000001");
   const id = domain.parseInlineContentId(
     "92000000-0000-4000-8000-000000000002",
