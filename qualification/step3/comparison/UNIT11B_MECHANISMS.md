@@ -21,8 +21,12 @@ encoding and ordering there. The local dense fixtures cannot establish Fugue beh
   A [retained observation](../immutableRuns/yjsNativeDocument.ts) stores tips and exact material
   independently of the command frontier. The reader verifies each against its own closure.
   The next edit folds a deterministic join when several tips remain. The ordinary path accepts one
-  append, ignores an exact duplicate and requires retry for a gap. Whole-state reconciliation
-  validates the incoming document and a staged union before adoption on a new writer.
+  append, ignores an exact duplicate and requires retry for a gap. On this path, a text edit
+  across two targets or one with retained copy evidence can need a [staged union](../immutableRuns/yjsByteStore.ts).
+  The receiver validates the union before applying the original update to the same writer.
+  Rejection leaves its previous revision, bytes and native writer usable. This fallback still
+  counts as ordinary delivery. Its full replay cost is outside the single-target timing cases.
+  A separate bulk import validates the incoming document and union before adopting a new writer.
 - **Automerge** carries each authored partition in native bytes together with replicated structural
   and descriptor metadata. Native heads, historical dependency reads, actor ordering and native
   sync remain in the [adapter](../immutableRuns/nativeDocument.ts). Ordinary delivery can defer
@@ -54,7 +58,7 @@ This is an exercised option for Gate B. Step 5 still owns permanent losing Contr
 | Requirement                  | Result on both byte layouts                                                                                                                                                                          | Scope                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | §§6.1–2 media and strings    | Pass on the [exact-string fixtures](../immutableRuns/commandMedia.test.ts) and [integrated suite](../integrated/integratedDocument.test.ts)                                                          | Case and parameters survive, including Markdown syntax, CR/LF, variation selectors and combining and supplementary characters. Malformed labels, a mismatched payload capability, isolated surrogate units and a splice inside a pair refuse atomically. Opaque values preserve exact bytes. The detached [raw codec](../payload/rawMediaBoundary.ts) remains separate.                                                                                                                                                 |
-| §6.3 attribution             | Pass on [event fixtures](../integrated/originCatalog.test.ts) and the timed path                                                                                                                     | The event fixtures opt into event records at the first creation of material. The trusted qualification boundary supplies a distinct ID, kind and agent for each creating command. The replicated effect binds these to its actor and effect. The [projection](../integrated/originCatalog.ts) returns detached material and just its referenced immutable records for the same tip or retained Version. Reusing an event ID across branches fails. Historical ID-only fixtures cannot mix with catalog-backed material. |
+| §6.3 attribution             | Pass on [event fixtures](../integrated/originCatalog.test.ts) and the corrected mounted path                                                                                                         | The event fixtures opt into event records at the first creation of material. The trusted qualification boundary supplies a distinct ID, kind and agent for each creating command. The replicated effect binds these to its actor and effect. The [projection](../integrated/originCatalog.ts) returns detached material and just its referenced immutable records for the same tip or retained Version. Reusing an event ID across branches fails. Historical ID-only fixtures cannot mix with catalog-backed material. |
 | §§6.1, 6.4 copy and restore  | Pass on [entity and replay checks](../immutableRuns/commandCopy.test.ts) and [mounted pastes](../editor/commandCopy.browser.test.ts)                                                                 | Both labels support a contiguous fragment with several Origins at a caret or over a selection, including paste across labels. Empty text entities retain their source as well. Opaque entity copy preserves the source bytes and Origin. Fresh identities, actor and resolvable derivation survive reload. Copy, restore and split/join cannot introduce unrelated material.                                                                                                                                            |
 | §§6.4–5 editing and delivery | Pass on [mounted editors](../editor/prosemirrorView.browser.test.ts), [cursors](../editor/integratedCursor.test.ts) and [concurrent generations](../integrated/sharedGeneration.test.ts)             | Keyboard editing, directed selections, IME, line breaks, cut, undo/redo and lifecycle use the qualification adapters. Same and adjacent boundary edits under both labels cover all six three-way branch orders. Clipboard and composition events include simulation. The performance fixture exercises a subset.                                                                                                                                                                                                        |
 | §6.5 retained evidence       | Pass for tested [Range lifecycles](commandLifecycle.test.ts), [paragraph transitions](../immutableRuns/rangeTransition.test.ts) and [publication recovery](../immutableRuns/commandRecovery.test.ts) | Both media labels cover split, join, concurrent edits and continued editing after reload. The fixture checks quarantine, stale edits, native duplicates, replay and retries. After publication failure, reads and edits requiring the invalidated view stay closed until explicit recovery. A rejected copy keeps the prior editing revision usable. In-memory fault injection and IndexedDB journal replay test different failure boundaries. Neither establishes a production durability contract.                    |
@@ -69,6 +73,25 @@ same-document paste retains those Origins without claiming derivation. Replay ch
 the author's causal base. Unknown Origins, malformed or oversized data and foreign documents use the
 ordinary imported/unknown fallback. These checks validate consistency under the trusted fixture
 boundary. They cannot authenticate authors or attest the OS clipboard.
+
+### Mounted attribution and replay
+
+A private paste used to pass the initial publication and fail on redo. A replacement
+could fail on undo for the same reason. Both operations insert a slice whose Origins already
+exist. The [mounted replay fixture](../editor/commandCopy.browser.test.ts) now submits a
+fresh actor/effect identity for each action, validates reinserted text against the catalog
+and preserves the original paste's source claim. Deletion alone creates no material.
+After undo and redo the DOM, canonical text, Origins and reopened effects agree for both
+labels on both carriers. This exercises single-slice replay. General History and replay of
+arbitrary compound gestures remain outside this qualification.
+
+The [incremental editor test](../editor/incrementalProsemirror.browser.test.ts) separately
+checks per-key attribution before refresh. The first four timing campaigns assigned a
+writer-level ID to the editor's local index and a per-event ID to the carrier. Those trials
+checked carrier attribution and visible text. They cannot establish editor-index agreement.
+The corrected [typing fixture](unit10Browser.mjs) supplies the per-key ID before staging
+the edit, checks the outgoing insertion and compares both mounted indexes with their carriers
+after the burst, before catch-up can rebuild them.
 
 ### Reopening after a concurrent paragraph edit
 
@@ -94,21 +117,26 @@ routed runs and accounts for overlapping source deletions without importing thei
 At a shared gap the later destination insertion precedes the routed run. The tests compare
 live delivery before and after reopen with a full merge for both splits and joins.
 
-Direct deletion of a routed source
-unit by a destination-generation erase remains unsupported. The [routing experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writable-insertion-after-a-paragraph-split)
+A join can also leave the source paragraph live through an independent insertion. If a
+second writer erases a run that moved out of that paragraph, temporarily undoing the erase
+to check a concurrent edit must keep the outbound run hidden. The receiver now keeps the
+source clock and the visibility decision separate. The original paragraph and the joined
+one agree with a full merge after live delivery, duplicates and reopen.
+
+Direct deletion of a routed source unit by a destination-generation erase remains unsupported. The [routing experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writable-insertion-after-a-paragraph-split)
 also leaves general split-boundary affinity open. Do not infer general paragraph rewriting
 from these cases.
 
 ## Implementation cost
 
-At [92491ee](https://github.com/benoit-gl/coedit/commit/92491eefd5fb7df9bd9ceb49df59e7744ec3a75b),
+At [d6094dd](https://github.com/benoit-gl/coedit/commit/d6094dd32da7de6f1f8db2a6011f61e13c923d80),
 count physical lines with `wc -l` in [immutableRuns](../immutableRuns/). These are file groups,
 including comments, legacy variants and qualification helpers. They include work that would survive either library choice.
 
-- 10,376 lines in `automergeCarrier.ts` (now a common facade), `commands.ts`, `inferredCopy.ts`,
+- 10,467 lines in `automergeCarrier.ts` (now a common facade), `commands.ts`, `inferredCopy.ts`,
   `originIndex.ts`, `record.ts`, `warmView.ts`, `liveProjection.ts`, `sourceIndex.ts`,
   `protocol.ts` and `commandRegisters.ts`. Both also use the partition and change-message codecs.
-- 1,055 lines in `yjsByteStore.ts`, `yjsCommandHistory.ts` and `yjsNativeDocument.ts`.
+- 1,081 lines in `yjsByteStore.ts`, `yjsCommandHistory.ts` and `yjsNativeDocument.ts`.
   Coedit supplies command ordering, join derivation, observation verification, the journal and
   clock checks. The 586-line original Yjs probe remains separately for historical reproduction
   and supplies the bootstrap. The retained-client sweep remains a known native cost.
@@ -174,7 +202,7 @@ The [earlier observations](evidence/unit11b/earlier-history.csv) retain tree and
   and the workflow-only change at `16f854c`. The Yjs 5,000-edit sample reported an uncommitted
   workflow edit. Run 3 repeated all shapes on clean `16f854c`. All finished verification.
 - The improvement on the Automerge runs is consistent with eliminating repeated projection.
-  The samples cannot establish a stable speedup. At 5,000 edits, even the final build spends
+  The samples cannot establish a stable speedup. At 5,000 edits, even the last lifecycle trial spends
   tens of seconds reopening after restore on **both** paths. After restore the Yjs encoding is
   about four times the size of Automerge's. These operations are synchronous. Treat running
   them during local typing as an unverified scheduling risk.
