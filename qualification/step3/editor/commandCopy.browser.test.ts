@@ -44,6 +44,7 @@ function dispatch(
   from: number,
   to: number,
   clipboardData: DataTransfer,
+  replay = false,
 ): void {
   const element = document.createElement("div");
   document.body.append(element);
@@ -56,12 +57,19 @@ function dispatch(
     readCurrentBuffer: read,
     origin: author,
     pasteOrigin: imported,
-    nextContext: (intent) =>
-      intent === "catalog"
-        ? { ...context, catalogPaste: true }
-        : intent === "external"
-          ? { ...context, newOrigin: { ...imported, agentId: "external" } }
-          : context,
+    nextContext: (intent) => {
+      const current =
+        publications === 0
+          ? context
+          : {
+              actorId: "reviewer",
+              effectId: publications === 1 ? "undo" : "redo",
+            };
+      if (intent === "catalog") return { ...current, catalogPaste: true };
+      if (intent === "external")
+        return { ...current, newOrigin: { ...imported, agentId: "external" } };
+      return current;
+    },
     publish: (change) => {
       carrier.applyChange(change);
       publications++;
@@ -110,6 +118,7 @@ function dispatch(
   });
   try {
     const { view } = editor;
+    const before = read();
     view.dispatch(
       view.state.tr.setSelection(
         TextSelection.create(view.state.doc, from, to),
@@ -124,6 +133,18 @@ function dispatch(
     expect(event.defaultPrevented).toBe(true);
     expect(publications).toBe(type === "copy" ? 0 : 1);
     expect(view.state.doc.textContent).toBe(read().text);
+    if (replay) {
+      const pasted = read();
+      const origins = readOriginCatalog(carrier);
+      editor.undo();
+      expect(read()).toEqual(before);
+      expect(view.state.doc.textContent).toBe(before.text);
+      editor.redo();
+      expect(read()).toEqual(pasted);
+      expect(view.state.doc.textContent).toBe(pasted.text);
+      expect(readOriginCatalog(carrier)).toEqual(origins);
+      expect(publications).toBe(3);
+    }
   } finally {
     editor.unmount();
     element.remove();
@@ -196,6 +217,27 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
         const { sourceReference } = JSON.parse(privateText) as {
           sourceReference: string;
         };
+        // Replay uses fresh effects while retaining the known source
+        // events, at a caret and over an attributed selection.
+        for (const end of [5, 7]) {
+          const replica = factory.load(source.encode());
+          dispatch(replica, paste, "paste", 5, end, data, true);
+          const reloaded = factory.load(replica.encode());
+          expect(projectOrigins(reloaded)).toEqual(projectOrigins(replica));
+          expect(
+            reloaded.effects().get(qualificationEffectIdentity(paste))?.source
+              ?.reference,
+          ).toBe(sourceReference);
+          for (const effectId of ["undo", "redo"]) {
+            const identity = { actorId: "reviewer", effectId };
+            const preservesText = effectId === "redo" || end !== 5;
+            expect(
+              reloaded.effects().get(qualificationEffectIdentity(identity)),
+            ).toEqual(
+              preservesText ? { ...identity, catalogPaste: true } : identity,
+            );
+          }
+        }
         // A second instance can have both events without the new capture.
         const portable = factory.load(beforeCapture);
         dispatch(portable, paste, "paste", 5, 7, data);

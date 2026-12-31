@@ -229,7 +229,10 @@ export interface ProseMirrorEditorMountOptions<Position> {
   readonly origin: QualificationOrigin;
   /** Explicit imported/unknown Origin for ordinary clipboard paste. */
   readonly pasteOrigin: QualificationOrigin;
-  /** Produces one fresh qualification context for each published action. */
+  /**
+   * Produces a fresh effect per publication. A catalog intent also covers
+   * re-inserting known attributed slices during semantic undo and redo.
+   */
   readonly nextContext: (
     paste?: "external" | "catalog" | "copy",
   ) => QualificationEffectContext;
@@ -469,8 +472,12 @@ export function mountProseMirrorEditor<Position>(
       throw new TypeError(
         "Editor publication has a stale canonical text base.",
       );
+    // Replaying an attributed insertion preserves its existing events.
+    // The publisher validates the Origins against the current authored base.
+    const replayMaterial =
+      !record && operations?.some((op) => op.insertion.length > 0);
     const context = {
-      ...options.nextContext(paste),
+      ...options.nextContext(replayMaterial ? "catalog" : paste),
       ...(source === undefined ? {} : { source }),
     };
     const change =
