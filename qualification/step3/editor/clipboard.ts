@@ -132,6 +132,9 @@ export function decodePrivateClipboard(
       if (
         combined.length + part.text.length > limits.maxTextLength ||
         part.text.length === 0 ||
+        // Each span becomes its own insertion. In Unicode mode this
+        // matches only unpaired surrogates, including a pair split across spans.
+        /[\uD800-\uDFFF]/u.test(part.text) ||
         !isObject(part.origin) ||
         typeof part.origin.id !== "string" ||
         typeof part.origin.kind !== "string"
