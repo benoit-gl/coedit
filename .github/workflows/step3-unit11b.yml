@@ -20,11 +20,37 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Keep in-flight observations when a different implementation is pushed.
+  group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    outputs:
+      measure: ${{ steps.inputs.outputs.measure }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: inputs
+        name: Avoid replaying the campaign for an evidence-only update
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          measure=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" &&
+             git diff --quiet "$BEFORE" HEAD -- . ':(exclude)*.md' ':(exclude)qualification/step3/comparison/evidence/**'
+          then
+            measure=false
+          fi
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+
   paired-feedback:
+    needs: inputs
+    if: needs.inputs.outputs.measure == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 165
     strategy:
