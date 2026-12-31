@@ -1,6 +1,13 @@
 // From the repository root after command-path verification:
 // node scripts/step3-unit10b.mjs [--smoke|--quick|--sample|--retained] [--out NEW_DIRECTORY]
 // node scripts/step3-unit10b.mjs --unit11b AXIS [--smoke|--quick|--sample] [--out NEW_DIRECTORY]
+// node scripts/step3-unit10b.mjs --four-way [--smoke] [--out NEW_DIRECTORY]
+import {
+  fourWayCells,
+  controlSummary,
+  verifyFourWay,
+  editors,
+} from "./step3-four-way-report.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -14,6 +21,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { URL } from "node:url";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
 import { createServer } from "vite";
@@ -40,6 +48,7 @@ const { values } = parseArgs({
     quick: { type: "boolean" },
     sample: { type: "boolean" },
     retained: { type: "boolean" },
+    "four-way": { type: "boolean" },
     unit11b: { type: "string" },
     out: { type: "string" },
   },
@@ -49,10 +58,15 @@ const selected = ["smoke", "quick", "sample", "retained"].filter(
 );
 if (selected.length > 1) throw Error("Choose one campaign size");
 const profile = selected[0] ?? "full";
-const integrated = values.unit11b !== undefined;
-const cells = integrated
-  ? integratedCells(profile, values.unit11b)
-  : schedule(profile);
+const fourWay = values["four-way"] ?? false;
+if (fourWay && values.unit11b !== undefined)
+  throw Error("Choose one comparison");
+const integrated = fourWay || values.unit11b !== undefined;
+const cells = fourWay
+  ? fourWayCells(profile)
+  : integrated
+    ? integratedCells(profile, values.unit11b)
+    : schedule(profile);
 const collected = integrated ? cells.map(() => []) : [];
 const path = resolve(
   values.out ??
@@ -62,12 +76,14 @@ mkdirSync(dirname(path), { recursive: true });
 if (values.out) mkdirSync(path);
 const directory = values.out ? path : mkdtempSync(path);
 const viewport = { width: 1000, height: 640 };
+const controls = "qualification/step3/comparison/fourWay.html";
 const app = "qualification/step3/comparison/unit10Browser.html";
 
 const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const report = {
   profile,
+  ...(fourWay ? { fourWay: true } : {}),
   scope:
     "Completion describes collection and semantic checks. Evaluate interruptions, backlog and sparse ranks separately.",
   status: "incomplete",
@@ -85,9 +101,10 @@ function write(name, value) {
 }
 function checkpoint() {
   if (integrated) {
-    report.pairs = cells.flatMap((cell, i) => pairedRows(cell, collected[i]));
+    if (!fourWay)
+      report.pairs = cells.flatMap((cell, i) => pairedRows(cell, collected[i]));
     report.ranks = cells.flatMap((cell, i) =>
-      operationRanks(cell, collected[i]),
+      operationRanks(cell, collected[i], fourWay ? editors : undefined),
     );
   }
   write("summary.json", report);
@@ -124,6 +141,12 @@ async function burst(page, cdp, spec, errors, journal) {
     if (integrated) write(journal, trial);
     for (const key of remote) await page.keyboard.press(key);
     const keys = await invokeFixture(page, "prepare");
+    if (fourWay)
+      trial.visible = await page.evaluate(
+        () =>
+          globalThis.document.visibilityState === "visible" &&
+          globalThis.document.hasFocus(),
+      );
     trial.stage = "input";
     if (integrated) write(journal, trial);
     await drive(page, cdp, keys, cadence, trial);
@@ -168,15 +191,18 @@ async function burst(page, cdp, spec, errors, journal) {
     }
     assert.equal(trial.status, "pass");
     assert.deepEqual([...errors, ...trial.errors], []);
+    if (fourWay) verifyFourWay(spec, trial);
     result = {
-      ...summarize(spec, trial),
+      ...(spec.control ? controlSummary(trial) : summarize(spec, trial)),
       status: trial.incomplete ? "incomplete" : "recorded",
       expectedSha256: sha(JSON.stringify(trial.expected)),
       feedback: trial.keys.alice.map((k) => k.feedbackMs),
     };
     if (integrated) {
-      result.baseSha256 = trial.baseSha256;
-      result.headroom = headroom(result.samples, cadence);
+      if (!spec.control) {
+        result.baseSha256 = trial.baseSha256;
+        result.headroom = headroom(result.samples, cadence);
+      }
       const interval = result.ms.callbackGap.median;
       result.observedHz = interval > 0 ? 1000 / interval : null;
     }
@@ -204,18 +230,27 @@ async function burst(page, cdp, spec, errors, journal) {
 }
 
 async function runCell(browser, url, cell, trials = []) {
-  const page = await browser.newPage({ viewport });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(String(error)));
-  page.on("crash", () => errors.push("Renderer crashed"));
-  page.on("console", (msg) => {
-    if (msg.type() === "error") log(msg.text());
-  });
+  // Give each editor its own context in the control experiment. Keep its
+  // warmed page and saved base for both repetitions of this cell.
+  const pages = new Map();
   try {
-    await page.goto(url);
-    await page.waitForFunction(() => globalThis.unit10 !== undefined);
-    const cdp = await page.context().newCDPSession(page);
+    if (fourWay) {
+      for (const name of editors) {
+        const control = cell.find((s) => s.carrier === name).control;
+        pages.set(
+          name,
+          await openPage(
+            browser,
+            control ? new URL("/" + controls, url).href : url,
+          ),
+        );
+      }
+    } else pages.set("shared", await openPage(browser, url));
     for (const spec of cell) {
+      const { page, cdp, errors } = pages.get(
+        fourWay ? spec.carrier : "shared",
+      );
+      if (fourWay) await page.bringToFront();
       const id = report.runs.length + 1;
       const { carrier, axis, cadence, delivery, iteration } = spec;
       log(
@@ -246,10 +281,12 @@ async function runCell(browser, url, cell, trials = []) {
       }
       assert.equal(
         trial.expectedSha256,
-        trials.find((t) => t.cycles === trial.cycles).expectedSha256,
+        trials.find(
+          (t) => t.cycles === trial.cycles && t.control === trial.control,
+        ).expectedSha256,
         "Mismatched fixture expectations",
       );
-      if (integrated)
+      if (integrated && !spec.control)
         assert.equal(
           trial.baseSha256,
           trials.find((t) => t.carrier === carrier).baseSha256,
@@ -260,8 +297,22 @@ async function runCell(browser, url, cell, trials = []) {
     }
   } finally {
     if (!integrated) report.ranks.push(...operationRanks(cell, trials));
-    await page.close();
+    for (const { page } of pages.values()) await page.close();
   }
+}
+
+async function openPage(browser, url) {
+  const page = await browser.newPage({ viewport });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  page.on("crash", () => errors.push("Renderer crashed"));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") log(msg.text());
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => globalThis.unit10 !== undefined);
+  const cdp = await page.context().newCDPSession(page);
+  return { page, cdp, errors };
 }
 
 let server, browser;
@@ -270,7 +321,12 @@ checkpoint();
 try {
   const sources = sourceIdentity();
   if (integrated)
-    for (const path of [app, ".github/workflows/step3-unit11b.yml"])
+    for (const path of [
+      app,
+      ...(fourWay
+        ? [controls, ".github/workflows/step3-four-way.yml"]
+        : [".github/workflows/step3-unit11b.yml"]),
+    ])
       sources.sources.push({ path, sha256: sha(readFileSync(path)) });
   write("sources.json", sources);
   const packages = [
@@ -326,7 +382,7 @@ try {
         },
       ],
     },
-    optimizeDeps: { entries: [app] },
+    optimizeDeps: { entries: fourWay ? [app, controls] : [app] },
     server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   await server.listen();
