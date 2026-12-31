@@ -1,5 +1,6 @@
 // From the repository root after command-path verification:
 // node scripts/step3-unit10b.mjs [--smoke|--quick|--sample|--retained] [--out NEW_DIRECTORY]
+// node scripts/step3-unit10b.mjs --unit11b AXIS [--smoke|--quick|--sample] [--out NEW_DIRECTORY]
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -27,6 +28,11 @@ import {
   summarize,
   operationRanks,
 } from "./step3-unit10b-report.mjs";
+import {
+  headroom,
+  integratedCells,
+  pairedRows,
+} from "./step3-unit11b-report.mjs";
 
 const { values } = parseArgs({
   options: {
@@ -34,6 +40,7 @@ const { values } = parseArgs({
     quick: { type: "boolean" },
     sample: { type: "boolean" },
     retained: { type: "boolean" },
+    unit11b: { type: "string" },
     out: { type: "string" },
   },
 });
@@ -42,8 +49,15 @@ const selected = ["smoke", "quick", "sample", "retained"].filter(
 );
 if (selected.length > 1) throw Error("Choose one campaign size");
 const profile = selected[0] ?? "full";
-const cells = schedule(profile);
-const path = resolve(values.out ?? "step3-evidence/unit10b-");
+const integrated = values.unit11b !== undefined;
+const cells = integrated
+  ? integratedCells(profile, values.unit11b)
+  : schedule(profile);
+const collected = integrated ? cells.map(() => []) : [];
+const path = resolve(
+  values.out ??
+    (integrated ? "step3-evidence/unit11b-" : "step3-evidence/unit10b-"),
+);
 mkdirSync(dirname(path), { recursive: true });
 if (values.out) mkdirSync(path);
 const directory = values.out ? path : mkdtempSync(path);
@@ -69,6 +83,15 @@ function write(name, value) {
   renameSync(target + ".tmp", target);
   return sha(data);
 }
+function checkpoint() {
+  if (integrated) {
+    report.pairs = cells.flatMap((cell, i) => pairedRows(cell, collected[i]));
+    report.ranks = cells.flatMap((cell, i) =>
+      operationRanks(cell, collected[i]),
+    );
+  }
+  write("summary.json", report);
+}
 function log(message) {
   console.log(message);
   appendFileSync(
@@ -85,7 +108,11 @@ async function burst(page, cdp, spec, errors, journal) {
   try {
     const remote = await invokeFixture(page, "start", {
       mode: "pace",
-      comparison: { carrier, aliceFirst },
+      comparison: {
+        carrier,
+        aliceFirst,
+        ...(integrated ? { integrated } : {}),
+      },
       sustain: cycles,
       cadence,
       growth,
@@ -94,9 +121,11 @@ async function burst(page, cdp, spec, errors, journal) {
       nativeRecordBytes: "all",
     });
     trial.stage = "peer";
+    if (integrated) write(journal, trial);
     for (const key of remote) await page.keyboard.press(key);
     const keys = await invokeFixture(page, "prepare");
     trial.stage = "input";
+    if (integrated) write(journal, trial);
     await drive(page, cdp, keys, cadence, trial);
     trial.stage = "finish";
     write(journal, trial);
@@ -110,6 +139,12 @@ async function burst(page, cdp, spec, errors, journal) {
       expectedSha256: sha(JSON.stringify(trial.expected)),
       feedback: trial.keys.alice.map((k) => k.feedbackMs),
     };
+    if (integrated) {
+      result.baseSha256 = trial.baseSha256;
+      result.headroom = headroom(result.samples, cadence);
+      const interval = result.ms.callbackGap.median;
+      result.observedHz = interval > 0 ? 1000 / interval : null;
+    }
     trial.stage = "done";
   } catch (error) {
     if (!trial.status && !page.isClosed()) {
@@ -133,9 +168,8 @@ async function burst(page, cdp, spec, errors, journal) {
   return { ...spec, ...result, journal, sha256: write(journal, trial) };
 }
 
-async function runCell(browser, url, cell) {
+async function runCell(browser, url, cell, trials = []) {
   const page = await browser.newPage({ viewport });
-  const trials = [];
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   page.on("crash", () => errors.push("Renderer crashed"));
@@ -168,8 +202,9 @@ async function runCell(browser, url, cell) {
       );
       trials.push(trial);
       const { feedback, ...summary } = trial;
+      delete summary.samples;
       report.runs.push(summary);
-      write("summary.json", report);
+      checkpoint();
       if (!feedback) {
         report.status = summary.status;
         throw Error(summary.detail);
@@ -179,20 +214,30 @@ async function runCell(browser, url, cell) {
         trials.find((t) => t.cycles === trial.cycles).expectedSha256,
         "Mismatched fixture expectations",
       );
+      if (integrated)
+        assert.equal(
+          trial.baseSha256,
+          trials.find((t) => t.carrier === carrier).baseSha256,
+          "Starting state changed within a cell",
+        );
       if (summary.status === "incomplete")
         log("Incomplete peer overlap or distinct frames");
     }
   } finally {
-    report.ranks.push(...operationRanks(cell, trials));
+    if (!integrated) report.ranks.push(...operationRanks(cell, trials));
     await page.close();
   }
 }
 
 let server, browser;
 log("Writing " + profile + " journals to " + directory);
-write("summary.json", report);
+checkpoint();
 try {
-  write("sources.json", sourceIdentity());
+  const sources = sourceIdentity();
+  if (integrated)
+    for (const path of [app, ".github/workflows/step3-unit11b.yml"])
+      sources.sources.push({ path, sha256: sha(readFileSync(path)) });
+  write("sources.json", sources);
   const packages = [
     "@automerge/automerge",
     "yjs",
@@ -202,9 +247,18 @@ try {
     "prosemirror-model",
     "prosemirror-state",
     "prosemirror-view",
+    ...(integrated ? ["fugue"] : []),
   ];
   report.environment = {
     revision: git("rev-parse", "HEAD"),
+    ...(integrated
+      ? {
+          githubHead: process.env.GITHUB_HEAD_SHA,
+          githubBase: process.env.GITHUB_BASE_SHA,
+          githubRun: process.env.GITHUB_RUN_ID,
+          githubAttempt: process.env.GITHUB_RUN_ATTEMPT,
+        }
+      : {}),
     workingTree: git("status", "--porcelain"),
     platform: os.platform(),
     release: os.release(),
@@ -243,9 +297,11 @@ try {
   await server.listen();
   browser = await chromium.launch();
   report.environment.browser = browser.version();
+  if (integrated) checkpoint();
   const url =
     "http://127.0.0.1:" + server.httpServer.address().port + "/" + app;
-  for (const cell of cells) await runCell(browser, url, cell);
+  for (const [i, cell] of cells.entries())
+    await runCell(browser, url, cell, collected[i]);
   if (report.runs.every((r) => r.status === "recorded")) {
     report.complete = true;
     report.status = "recorded";
@@ -255,7 +311,7 @@ try {
   log(report.error);
   process.exitCode = report.status === "failed" ? 2 : 1;
 } finally {
-  write("summary.json", report);
+  checkpoint();
   log(
     report.status +
       " (" +

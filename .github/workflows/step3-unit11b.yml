@@ -1,0 +1,59 @@
+name: Step 3 paired command-byte feedback
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/step3-unit11b.yml"
+      - "scripts/step3-unit10*.mjs"
+      - "scripts/step3-unit11b*.mjs"
+      - "qualification/step3/comparison/unit10*"
+      - "qualification/step3/immutableRuns/**"
+      - "qualification/step3/integrated/**"
+      - "qualification/step3/editor/**"
+      - "qualification/step3/structure/**"
+      - "src/carrier/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paired-feedback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 165
+    strategy:
+      fail-fast: false
+      matrix:
+        axis: [baseline, history, blocks, single, many, small, large]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run bootstrap
+      - name: Install Chromium dependencies
+        run: npm exec --yes --package=pnpm@11.24.0 -- pnpm exec playwright install --with-deps chromium
+      - name: Check schedule and reporting
+        run: npm run test -- scripts/step3-unit10b-report.test.mjs scripts/step3-unit11b-report.test.mjs
+      - name: Alternate both carriers at 60 and 80 ms in all three delivery modes
+        timeout-minutes: 150
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/step3-unit10b.mjs --unit11b ${{ matrix.axis }} --out step3-evidence/${{ matrix.axis }}
+      - name: Preserve journals and summaries including incomplete runs
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: step3-unit11b-${{ matrix.axis }}
+          path: step3-evidence/
+          if-no-files-found: warn
+          retention-days: 90

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
-import { sustainedTape } from "../qualification/step3/comparison/unit10Tape.mjs";
+import {
+  receiptObservations,
+  sustainedTape,
+} from "../qualification/step3/comparison/unit10Tape.mjs";
 import { expectedLayout } from "../qualification/step3/comparison/unit10Storage.mjs";
 import { frameSummary } from "./step3-unit10-browser-grading.mjs";
 import { queuePeaks } from "./step3-unit10-feedback.mjs";
@@ -73,7 +76,8 @@ export function schedule(profile) {
   return cells;
 }
 
-function times(values) {
+/** Nearest ranks for complete samples only. Keep counts and the observed maximum. */
+export function times(values) {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   const n = sorted.length;
   const missing = values.length - n;
@@ -103,6 +107,16 @@ function verify(spec, trial) {
   );
   assert.equal(comparison.carrier, spec.carrier);
   assert.equal(comparison.base.clients, spec.growth.clients);
+  if (spec.integrated) {
+    assert.equal(comparison.integrated, true);
+    assert.equal(comparison.allocator, "fugue");
+    assert.equal(comparison.aliceFirst, spec.aliceFirst);
+    assert.match(trial.baseSha256, /^[a-f0-9]{64}$/);
+    assert(Object.values(trial.checks).every(Boolean));
+    const observed = receiptObservations(remote, alice);
+    assert.deepEqual(trial.receiptFrames, observed.receiptFrames);
+    assert.equal(trial.incomplete, observed.incomplete);
+  }
   const [a, b] = trial.nativeActors.map((id) => (yjs ? Number(id) : id));
   assert.notEqual(a, b);
   assert.equal(a < b, spec.aliceFirst);
@@ -166,6 +180,14 @@ function verify(spec, trial) {
     assert.equal(bob[i].effect, "insert-" + i);
     assert.deepEqual(r.effects, ["bob/insert-" + i]);
     assert.deepEqual(r.selection.restoredDom, r.selection.dom);
+    if (spec.integrated) {
+      assert.equal(r.receiver, "alice");
+      assert.equal(r.route, "project");
+      assert.equal(
+        r.visibilityMs,
+        r.frameAt === undefined ? undefined : r.frameAt - r.receiptAt,
+      );
+    }
     assert(
       r.receiptAt <= r.nativeReceivedAt &&
         r.nativeReceivedAt <= r.admittedAt &&
@@ -189,13 +211,37 @@ export function summarize(spec, trial) {
   const editDue = driver.filter((d) => d.effect).map((d) => d.scheduledAt);
   const edits = alice.filter((k) => k.editing);
   const scheduled = (rows, field, due = deadlines) =>
-    times(rows.map((r, i) => r[field] - due[i]));
+    rows.map((r, i) => r[field] - due[i]);
   const peaks = (rows, field, due = deadlines) =>
     queuePeaks(
       due,
       rows.map((r) => r[field]),
     );
-  const peer = (field) => times(remote.map((r) => r[field] - r.receiptAt));
+  const peer = (field) => remote.map((r) => r[field] - r.receiptAt);
+  // Only sequences with an exact counterpart on the other carrier can be
+  // differenced by index. Frame callbacks run on each page's own clock.
+  const samples = {
+    scheduledToIssue: scheduled(driver, "issuedAt"),
+    scheduledToKeydown: scheduled(alice, "keydownAt"),
+    scheduledToPublication: scheduled(edits, "publishedAt", editDue),
+    scheduledToStorage: scheduled(edits, "storedAt", editDue),
+    scheduledToDom: scheduled(alice, "domAt"),
+    scheduledToFrame: scheduled(alice, "frameAt"),
+    keydownToPublication: edits.map((k) => k.publishedAt - k.keydownAt),
+    keydownToFrame: alice.map((k) => k.feedbackMs),
+    peerDueToReceipt: remote.map((r) => r.receiptAt - r.due),
+    receiptToNative: peer("nativeReceivedAt"),
+    receiptToAdmission: peer("admittedAt"),
+    receiptToRefresh: peer("refreshAt"),
+    receiptToFrame: peer("frameAt"),
+  };
+  if (spec.integrated)
+    Object.assign(samples, {
+      peerKeydownToPublication: bob.map((k) => k.publishedAt - k.keydownAt),
+      nativeToAdmission: remote.map((r) => r.admittedAt - r.nativeReceivedAt),
+      admissionToRefresh: remote.map((r) => r.refreshAt - r.admittedAt),
+      publicationToStorage: edits.map((k) => k.storedAt - k.publishedAt),
+    });
   const last = deadlines.at(-1);
   const end = alice.at(-1).frameAt ?? alice.at(-1).keydownAt;
   const gaps = frameTimes
@@ -246,24 +292,13 @@ export function summarize(spec, trial) {
       drain(remote, "refreshAt"),
       drain(remote, "frameAt"),
     ),
-    ms: {
-      scheduledToIssue: scheduled(driver, "issuedAt"),
-      scheduledToKeydown: scheduled(alice, "keydownAt"),
-      scheduledToPublication: scheduled(edits, "publishedAt", editDue),
-      scheduledToStorage: scheduled(edits, "storedAt", editDue),
-      scheduledToDom: scheduled(alice, "domAt"),
-      scheduledToFrame: scheduled(alice, "frameAt"),
-      keydownToPublication: times(
-        edits.map((k) => k.publishedAt - k.keydownAt),
-      ),
-      keydownToFrame: times(alice.map((k) => k.feedbackMs)),
-      callbackGap: times(gaps),
-      peerDueToReceipt: times(remote.map((r) => r.receiptAt - r.due)),
-      receiptToNative: peer("nativeReceivedAt"),
-      receiptToAdmission: peer("admittedAt"),
-      receiptToRefresh: peer("refreshAt"),
-      receiptToFrame: peer("frameAt"),
-    },
+    ...(spec.integrated ? { samples } : {}),
+    ms: Object.fromEntries(
+      Object.entries({ ...samples, callbackGap: gaps }).map(([key, values]) => [
+        key,
+        times(values),
+      ]),
+    ),
   };
 }
 
@@ -276,10 +311,14 @@ export function operationRanks(cell, trials) {
       if (spec.warmup || spec.carrier !== carrier) continue;
       const t = trials[i];
       const recorded = t?.status === "recorded";
+      // Unit 11b keeps verified local observations when the peer missed a
+      // distinct frame. The assessment of the cell stays inconclusive.
+      const observed =
+        recorded || (spec.integrated && t?.status === "incomplete");
       complete &&= recorded;
       for (const [index, k] of sustainedTape(spec.cycles).entries()) {
         if (!samples.has(k.op)) samples.set(k.op, []);
-        samples.get(k.op).push(recorded ? t.feedback[index] : undefined);
+        samples.get(k.op).push(observed ? t.feedback[index] : undefined);
       }
     }
     const { axis, cadence, delivery } = cell[0];
