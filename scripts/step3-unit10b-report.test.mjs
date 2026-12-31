@@ -141,6 +141,25 @@ it("reports a blocked dispatch and delayed drain even when every observed frame 
   });
 });
 
+it("requires evidence of the integrated Fugue path and preserves unobserved samples", () => {
+  const { spec, trial } = local();
+  spec.integrated = true;
+  expect(() => summarize(spec, trial)).toThrow();
+  Object.assign(trial.comparison, {
+    integrated: true,
+    allocator: "fugue",
+    aliceFirst: false,
+  });
+  trial.baseSha256 = "0".repeat(64);
+  trial.receiptFrames = { late: 0, missing: 0, superseded: 0 };
+  const { samples } = summarize(spec, trial);
+  expect(samples.keydownToFrame).toEqual([undefined, ...Array(8).fill(10)]);
+  expect(samples.keydownToPublication).toEqual(Array(7).fill(3));
+  expect(samples.publicationToStorage).toEqual(Array(7).fill(197));
+  trial.comparison.allocator = "other";
+  expect(() => summarize(spec, trial)).toThrow();
+});
+
 it("rejects writer-order mismatches, bad recovery, reordered commits and reversed selections", () => {
   for (const change of [
     (t) => t.nativeActors.reverse(),
