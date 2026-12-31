@@ -394,6 +394,7 @@ export class YjsImmutableRunDocument {
   }
   /** Look up an observation in this lineage. */
   public readCapture(token: string): Observation | undefined {
+    this.#store.assertReady();
     return this.#state.captures.get(token);
   }
 
