@@ -10,6 +10,7 @@ import {
   commandByteFactory,
   yjsCommandByteFactory,
 } from "./commandByteFixture.js";
+import { copyReference } from "./inferredCopy.js";
 import { prepareImmutableRunApplyCommandV1 } from "./commands.js";
 import { AutomergeImmutableRunDocument } from "./nativeDocument.js";
 import { YjsImmutableRunDocument } from "./yjsNativeDocument.js";
@@ -214,7 +215,28 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
         }),
       ).toThrow(/ambiguous/u);
       expect(reopened.encode()).toEqual(state);
-      const restored = factory.load(state);
+      const specific = copy(copyReference(ambiguous, other), "specific");
+      const duplicate = {
+        ...entity(ambiguousTarget),
+        payloads: [{ ...opaque, inlineContentId: ambiguousTarget }],
+      };
+      // The original now contains different bytes, despite the identical historical value.
+      for (const wrong of [
+        copyReference(ambiguous, original),
+        copyReference(ambiguous, other, [0, 1]),
+      ])
+        expect(() =>
+          reopened.applyChange({ ...duplicate, context: copy(wrong) }),
+        ).toThrow();
+      expect(reopened.encode()).toEqual(state);
+      reopened.applyChange({ ...duplicate, context: specific });
+      const restored = factory.load(reopened.encode());
+      expect(
+        restored.effects().get(qualificationEffectIdentity(specific)),
+      ).toEqual(specific);
+      expect(restored.snapshot().payloads.get(ambiguousTarget)).toEqual(
+        snapshot.payloads.get(destination),
+      );
       expect(restored.snapshot().payloads.get(other)).toEqual(
         snapshot.payloads.get(destination),
       );

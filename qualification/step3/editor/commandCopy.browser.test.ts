@@ -9,6 +9,10 @@ import {
   commandByteFactory,
   yjsCommandByteFactory,
 } from "../immutableRuns/commandByteFixture.js";
+import {
+  copyReference,
+  readCopyReference,
+} from "../immutableRuns/inferredCopy.js";
 import type { IntegratedDocumentCarrier } from "../integrated/carrier.js";
 import {
   qualificationEffectIdentity,
@@ -71,16 +75,27 @@ function dispatch(
       documentId,
       originCatalog: readOriginCatalog(carrier),
       limits: { maxEncodedLength: 4096, maxTextLength: 64, maxSpans: 2 },
-      nextCopyReference: () => carrier.captureHistoricalState(),
+      nextCopyReference: (start, end) =>
+        copyReference(carrier.captureHistoricalState(), inlineContentId, [
+          start,
+          end,
+        ]),
       isStableSourceFragment: (reference, spans) => {
+        const location = readCopyReference(reference);
+        if (
+          !location ||
+          location.id !== inlineContentId ||
+          location.start === undefined
+        )
+          return false;
         const source = carrier
-          .materializeHistoricalState(reference)
+          .materializeHistoricalState(location.capture)
           .payloads.get(inlineContentId);
         const text = spans.map((span) => span.text).join("");
         if (source?.kind !== "text" || !text) return false;
-        const index = source.text.indexOf(text);
+        const index = location.start;
         return (
-          index >= 0 &&
+          location.end === index + text.length &&
           sameAttributedRange(
             source,
             index,
@@ -153,6 +168,26 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
             newOrigin: { ...assistant, agentId: "assistant" },
           },
         });
+        const repeated = new DataTransfer();
+        dispatch(source, paste, "copy", 6, 7, repeated);
+        const third = factory.load(source.encode());
+        dispatch(third, paste, "paste", 0, 0, repeated);
+        const repeatRef = JSON.parse(
+          repeated.getData(STEP3_PRIVATE_CLIPBOARD_TYPE),
+        ) as { sourceReference: string };
+        expect(readCopyReference(repeatRef.sourceReference)).toMatchObject({
+          id: inlineContentId,
+          start: 6,
+          end: 7,
+        });
+        const continued = factory.load(third.encode());
+        expect(readEditorText(continued, inlineContentId).text).toBe(
+          "xL▲猫R[xx]",
+        );
+        expect(
+          continued.effects().get(qualificationEffectIdentity(paste))?.source
+            ?.reference,
+        ).toBe(repeatRef.sourceReference);
         const beforeCapture = source.encode();
         const data = new DataTransfer();
         dispatch(source, paste, "copy", 1, 3, data);
@@ -204,7 +239,8 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
           ],
         });
         expect(result.origins).toEqual(
-          projectOrigins(recovered, sourceReference).origins,
+          projectOrigins(recovered, readCopyReference(sourceReference)!.capture)
+            .origins,
         );
         expect(
           recovered.effects().get(qualificationEffectIdentity(paste)),

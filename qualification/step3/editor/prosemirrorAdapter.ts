@@ -265,7 +265,7 @@ export interface ProseMirrorClipboardOptions {
   /** Experimental admission limits; Gate B selects any final values. */
   readonly limits: PrivateClipboardLimits;
   /** Creates a stable source effect or retained historical-state token. */
-  readonly nextCopyReference: () => string;
+  readonly nextCopyReference: (start: number, end: number) => string;
   /** Resolves copy/paste source references against durable document state. */
   readonly isStableSourceFragment: (
     reference: string,
@@ -718,7 +718,10 @@ export function mountProseMirrorEditor<Position>(
     // when its source capture fails. Production Copy in Step 11 must instead
     // reference existing durable data without a new state capture.
     try {
-      const sourceReference = clipboard.nextCopyReference();
+      const sourceReference = clipboard.nextCopyReference(
+        nativeOffset(from),
+        nativeOffset(to),
+      );
       if (
         !clipboard.isStableSourceFragment(
           sourceReference,
