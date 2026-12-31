@@ -1,0 +1,66 @@
+name: Step 3 four-editor typing control
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/step3-four-way.yml"
+      - "scripts/step3-four-way*.mjs"
+      - "scripts/step3-unit10b*.mjs"
+      - "qualification/step3/comparison/fourWay*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: inputs
+        name: Keep the original run when only evidence changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          measure=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" &&
+             git diff --quiet "$BEFORE" HEAD -- . ':(exclude)*.md' ':(exclude)qualification/step3/comparison/evidence/**'
+          then
+            measure=false
+          fi
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: steps.inputs.outputs.measure == 'true'
+        with:
+          node-version: 24
+      - if: steps.inputs.outputs.measure == 'true'
+        run: npm run bootstrap
+      - name: Install Chromium dependencies
+        if: steps.inputs.outputs.measure == 'true'
+        run: npm exec --yes --package=pnpm@11.24.0 -- pnpm exec playwright install --with-deps chromium
+      - name: Check scheduling and grading
+        if: steps.inputs.outputs.measure == 'true'
+        run: npm run test -- scripts/step3-four-way-report.test.mjs scripts/step3-unit10b-report.test.mjs scripts/step3-unit11b-report.test.mjs
+      - name: Alternate four editors serially on this runner
+        if: steps.inputs.outputs.measure == 'true'
+        timeout-minutes: 275
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/step3-unit10b.mjs --four-way --out step3-evidence/four-way
+      - name: Audit the full schedule and every journal
+        if: steps.inputs.outputs.measure == 'true'
+        run: node scripts/step3-four-way-audit.mjs step3-evidence/four-way step3-evidence/audited
+      - name: Retain all observations including interrupted bursts
+        if: always() && steps.inputs.outputs.measure == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: step3-four-way
+          path: step3-evidence/four-way
+          if-no-files-found: warn
+          retention-days: 90
