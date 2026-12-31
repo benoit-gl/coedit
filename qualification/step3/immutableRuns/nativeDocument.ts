@@ -265,7 +265,7 @@ interface NativeState
 
 /** Detached cold state returned after validating a native document. */
 export interface ImmutableRunNativeActivationV1 {
-  /** An unrouted pair can rebuild the full overlap counts at open. */
+  /** Whether ordinary delivery needs generation-local overlap counts at open. */
   readonly recoverOverlaps: boolean;
   /** Current single semantic readiness root. */
   readonly root: RecordRef;

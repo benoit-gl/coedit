@@ -54,6 +54,12 @@ before reconstructing the summary and pairs from every journal. Raw journals are
 Actions artifacts for 90 days. Keep comparisons within a matched repetition on a single host.
 A later run can land on another CPU. These observations cannot calibrate a desktop multiplier.
 
+The comparison ends at `92491ee`. A [subsequent correction](UNIT11B_MECHANISMS.md#reopening-after-a-concurrent-paragraph-edit)
+reconstructs shared erasures when reopening Yjs documents with routed paragraph history.
+The measured fixtures contain no routed run. The correction affects cold index construction.
+The recorded timings and source hashes apply to their named revisions. The separate regression
+checks the affected continuation and does not establish timing for routed paragraphs.
+
 ### Interruptions and earlier evidence
 
 - **The initial campaign failed uninterrupted feedback on both carriers.** After a 100,000-unit
@@ -90,7 +96,7 @@ A later run can land on another CPU. These observations cannot calibrate a deskt
 
 ### Final paired observations
 
-The final revision also guards cold access during recovery and keeps the editable revision
+The final measured revision also guards cold access during recovery and keeps the editable revision
 through copy refusal. It reads the existing Chromium long-animation-frame buffer after each
 completed burst. Entries can overlap several operations or be absent. They cannot attribute
 a pause to a library, the host scheduler or garbage collection by themselves.
@@ -214,7 +220,7 @@ In each case a subsequent input arrived before a callback could show the earlier
 
 ### Separate development diagnostics
 
-A local trace used the final source, Chromium 156.0.8078.4 and the shared Linux host from the
+A local trace used the final measured source, Chromium 156.0.8078.4 and the shared Linux host from the
 [lifecycle record](UNIT11B_MECHANISMS.md#lifecycle-and-admission). A diagnostic copy of the driver
 kept two cells at 60 ms, with the same warmup and two 450-key repetitions. Chromium tracing was
 active only for the measured sequences. The [trace counts](evidence/unit11b/trace.csv) give

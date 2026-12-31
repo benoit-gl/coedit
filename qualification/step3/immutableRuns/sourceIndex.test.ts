@@ -149,6 +149,48 @@ describe("immutable source-unit weighted AVL index", () => {
     expect(index.maximumCounter).toBe(4n);
   });
 
+  it("excludes routed source clocks when rebuilding overlap counts", () => {
+    const base = initial("ab", 1);
+    const foreign = {
+      ...base.runs[0]!,
+      run: ref(3),
+      source: "!",
+      counter: 1n,
+      routed: true as const,
+    };
+    const hidden = {
+      run: foreign.run,
+      offset: 0,
+      text: "!",
+      origin,
+      visible: false,
+    };
+    const erase = {
+      ...base.erasures[0]!,
+      erase: ref(4),
+      intervals: [{ run: foreign.run, start: 0, end: 1 }],
+    };
+    const index = new ImmutableRunSourceIndex(
+      {
+        ...base,
+        runs: [...base.runs, foreign],
+        sourceUnits: [...base.sourceUnits, hidden],
+        erasures: [...base.erasures, erase],
+      },
+      undefined,
+      true,
+    );
+    index.atDependency([base.erasures[0]!], () => {
+      expect(text(index)).toBe("ab");
+      expect(index.maximumCounter).toBe(1n);
+    });
+    index.atDependency([base.runs[0]!, base.erasures[0]!], () => {
+      expect(index.maximumCounter).toBe(0n);
+    });
+    expect(text(index)).toBe("b");
+    expect(index.maximumCounter).toBe(2n);
+  });
+
   it("anchors to a routed unit while keeping erasures and counters generation-local", () => {
     const base = initial("ab");
     const routed = {

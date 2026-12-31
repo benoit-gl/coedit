@@ -7,6 +7,7 @@ import {
 import { projectOrigins } from "../integrated/originCatalog.js";
 import {
   commandByteFactory,
+  isYjsReceiver,
   yjsCommandByteFactory,
 } from "./commandByteFixture.js";
 import { applyAutomergeImmutableRunFixtureTransitionV1 } from "./automergeCarrier.js";
@@ -132,18 +133,6 @@ for (const factory of [commandByteFactory, yjsCommandByteFactory]) {
       factory.load(carrier.encode()).projectEditorPayload(inlineContentId),
     ).toMatchObject({ text: "axyb" });
   });
-}
-
-// The single-update transport is deliberately outside the common carrier API.
-// Exercise the same method used by the integrated Yjs typing fixture.
-function isYjsReceiver(carrier: Carrier): carrier is Carrier & {
-  receiveSyncMessage(state: undefined, bytes: Uint8Array): unknown;
-} {
-  return (
-    carrier.candidate === "yjs" &&
-    "receiveSyncMessage" in carrier &&
-    typeof carrier.receiveSyncMessage === "function"
-  );
 }
 
 function receive(carrier: Carrier, update: Uint8Array): unknown {

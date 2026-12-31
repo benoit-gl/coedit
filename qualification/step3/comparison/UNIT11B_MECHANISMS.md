@@ -70,6 +70,25 @@ the author's causal base. Unknown Origins, malformed or oversized data and forei
 ordinary imported/unknown fallback. These checks validate consistency under the trusted fixture
 boundary. They cannot authenticate authors or attest the OS clipboard.
 
+### Reopening after a concurrent paragraph edit
+
+The [routed delivery regression](../immutableRuns/rangeTransition.test.ts) exercises a state
+outside the typing tape. Split `abCDef` after `ab` while a second writer inserts `!` after
+`C`. Merge to obtain `ab` and `C!Def`. Two writers now independently delete the first
+character of the same paragraph. After delivery of both deletions, reopen the receiver
+before the next edit arrives from the other writer. The Yjs receiver used to reject that
+valid edit because a routed run anywhere in the document disabled reconstruction of
+overlapping erasures.
+
+Yjs now rebuilds the counts even in this case. Only clocks from the destination generation
+count toward its maximum. The [source-index fixture](../immutableRuns/sourceIndex.test.ts)
+checks clock collisions with a foreign run and erase. The continued edit, duplicate
+delivery, bulk convergence and a second reopen agree for both paragraphs under both labels.
+The right-hand insertion can anchor to the routed `!`. Direct deletion of a routed source
+unit by a destination-generation erase remains unsupported. The [routing experiment](ORDINARY_EDIT_REPRESENTATION_DESIGN.md#writable-insertion-after-a-paragraph-split)
+also leaves general split-boundary affinity open. Do not infer general paragraph rewriting
+from these cases.
+
 ## Implementation cost
 
 At [92491ee](https://github.com/benoit-gl/coedit/commit/92491eefd5fb7df9bd9ceb49df59e7744ec3a75b),
