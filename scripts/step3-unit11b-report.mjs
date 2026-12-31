@@ -23,9 +23,22 @@ const processing = [
   "receiptToRefresh",
 ];
 
+/** Additional nested intervals captured in the mounted dispatch recheck. */
+export const dispatchStages = [
+  "localPrepare",
+  "editorPublication",
+  "viewUpdate",
+  "editorDispatch",
+  "publicationToDispatchEnd",
+  "keydownToDispatchEnd",
+];
+
 /** Compare experimental processing costs with one local input interval. */
 export function headroom(samples, cadence) {
-  return processing.flatMap((stage) => {
+  const stages = samples.editorDispatch
+    ? [...processing, ...dispatchStages]
+    : processing;
+  return stages.flatMap((stage) => {
     const observed = samples[stage];
     if (!observed.length) return [];
     assert(observed.every((ms) => Number.isFinite(ms) && ms >= 0));

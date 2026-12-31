@@ -242,6 +242,31 @@ export function summarize(spec, trial) {
       admissionToRefresh: remote.map((r) => r.refreshAt - r.admittedAt),
       publicationToStorage: edits.map((k) => k.storedAt - k.publishedAt),
     });
+  // Older integrated journals end local processing at publication.
+  // Never estimate synchronous work from the asynchronous DOM observer.
+  if (spec.integrated && edits.some((key) => key.dispatch)) {
+    for (const edit of edits) {
+      const d = edit.dispatch;
+      assert(d && d.completedAt >= edit.publishedAt);
+      assert(
+        d.dispatchMs >= 0 && d.completedAt - edit.publishedAt <= d.dispatchMs,
+      );
+      for (const field of ["localPrepareMs", "publicationMs", "viewUpdateMs"])
+        assert(d[field] >= 0 && d[field] <= d.dispatchMs);
+    }
+    Object.assign(samples, {
+      localPrepare: edits.map((k) => k.dispatch.localPrepareMs),
+      editorPublication: edits.map((k) => k.dispatch.publicationMs),
+      viewUpdate: edits.map((k) => k.dispatch.viewUpdateMs),
+      editorDispatch: edits.map((k) => k.dispatch.dispatchMs),
+      publicationToDispatchEnd: edits.map(
+        (k) => k.dispatch.completedAt - k.publishedAt,
+      ),
+      keydownToDispatchEnd: edits.map(
+        (k) => k.dispatch.completedAt - k.keydownAt,
+      ),
+    });
+  }
   const last = deadlines.at(-1);
   const end = alice.at(-1).frameAt ?? alice.at(-1).keydownAt;
   const gaps = frameTimes

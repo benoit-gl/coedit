@@ -287,6 +287,19 @@ function render(peer) {
       editor = mountIncrementalProseMirrorEditor({
         element,
         refreshOnFocus: true,
+        observeEdit:
+          peer.integrated && peer.name === "alice"
+            ? (timing, completedAt) => {
+                const row = peer.active;
+                check(
+                  row?.editing &&
+                    row.publishedAt !== undefined &&
+                    !row.dispatch,
+                  "missing or duplicate dispatch",
+                );
+                row.dispatch = { ...timing, completedAt };
+              }
+            : undefined,
         carrier: peer.carrier,
         inlineContentId: id,
         // Stage the same event in the editor's forward and inverse slices
@@ -931,6 +944,10 @@ async function finish() {
   // Check before catch-up remounts or refreshes the editor. A successful
   // carrier replay alone cannot verify the local attribution index.
   if (s.pair?.integrated) {
+    check(
+      alice.keys.every((row) => row.editing === Boolean(row.dispatch)),
+      "incomplete edit dispatch timings",
+    );
     const id = left.inlineContentId;
     const spans = (xs) =>
       xs.map(({ text, origin }) => [text, origin.kind, origin.id]);
