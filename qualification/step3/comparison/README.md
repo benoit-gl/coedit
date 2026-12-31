@@ -50,7 +50,7 @@ alternate across repetitions on the same saved base for a carrier. The local edi
 prefix of one InlineContent. A second writer prepares the suffix changes before the burst.
 The [mounted fixture](unit10Browser.mjs) delivers the saved packets one by one while typing.
 It checks the actual text, Origins, directed selection and revisions against the independent tape.
-The mounted recheck also supplies each event ID to the editor before staging. It compares the
+From the fifth campaign the fixture supplies each event ID to the editor before staging. It compares the
 mounted attribution indexes with both carriers after the burst and before catch-up.
 After the burst, [catch-up and recovery](unit10bBrowser.mjs) exercise stored incremental Yjs
 updates and a complete Automerge catch-up followed by recovery from saved native changes. These
@@ -66,6 +66,24 @@ From the third campaign onward `longAnimationFrames` adds already buffered Chrom
 interval to each journal. Their times are on the same page clock as keydown. Read them after
 completion. The buffer can omit events and no script entry proves the cause of a pause.
 The signal is supplementary and does not alter the frame counts.
+
+The eighth campaign records each successful local editing transaction in the
+[incremental binding](../editor/incrementalProsemirror.ts) before another selection can change its timing.
+The `dispatch` field belongs to Alice's editing keys. Caret motion and selection still have separate
+feedback observations. Bob's precomputed edits retain their own keydown-to-publication interval.
+Earlier journals lack this breakdown. DOM observations and animation callbacks cannot reconstruct it.
+
+| [Interval](../../../scripts/step3-unit11b-report.mjs) | What the clock covers                                                             |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `localPrepare`                                        | Apply the transaction to editor state and extract the replacements.               |
+| `editorPublication`                                   | Update the index and carrier, including synchronous work to schedule persistence. |
+| `viewUpdate`                                          | Update the mounted ProseMirror view with the new state.                           |
+| `editorDispatch`                                      | Run the binding's dispatch callback from entry through the view update.           |
+| `publicationToDispatchEnd`                            | Finish work after carrier acceptance through the view update.                     |
+| `keydownToDispatchEnd`                                | Process the key from its page event through the view update.                      |
+
+These intervals overlap. Compare each separately with the cadence at 2× and 3×.
+Keep the time before keydown, the wait for a frame and asynchronous storage completion unscaled.
 
 The feedback CSV uses milliseconds and rounds to three decimals. Read the two absolute rows and the Yjs minus
 Automerge row together. For timed sequences, subtract matching observations **before** ranking.
