@@ -1129,11 +1129,14 @@ export class AutomergeImmutableRunDocument {
     );
     // Semantic outputs must be checked before a staged load/merge can become
     // the accepted native document, including writes hidden by later winners.
-    if (prefix)
+    // Like Yjs, start the ordinary replay cursor at genesis on a normal
+    // command-byte open. An empty verified set skips no command. Keep
+    // the instrumented full-recovery control independent of this path.
+    if (prefix || (!recovery && this.layout === COMMAND_BYTES_LAYOUT_V1))
       validateImmutableRunSuffixV1(
         protocol,
         provider,
-        new Set(prefix.provenance.keys()),
+        new Set(prefix?.provenance.keys()),
       );
     else validateImmutableRunCommandsV1(protocol, provider);
     provider.finishRecovery();
@@ -1536,9 +1539,9 @@ class NativeProvider implements ImmutableRunColdViewProviderV1 {
       if (deps) this.recovery.trace.reconstructed.push([...deps]);
       return view;
     };
-    // Full replay times the complete authoredBase call. Only the suffix
-    // cursor can avoid constructing a view on exact ordinary continuations.
-    if (!this.recovery?.checkpoint)
+    // The full-recovery timing control includes every historical view.
+    // The replay cursor only needs a view when its exact continuation ends.
+    if (!this.recovery?.checkpoint && (this.recovery || !this.#registers))
       return Object.freeze({ semanticRoot, view: construct() });
     let view: ImmutableRunNativeViewV1 | undefined;
     return Object.freeze({
