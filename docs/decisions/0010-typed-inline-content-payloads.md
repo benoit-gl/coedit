@@ -1,7 +1,7 @@
 # ADR-0010: Media-Type-labelled InlineContent payloads and universal replacement
 
-**Status:** Accepted direction; carrier and mixed replacement/edit semantics deferred to Gate B; parser implementation
-and raw-media processor profiles deferred to Step 4
+**Status:** Accepted, extended by [ADR 0012](0012-collaborative-carrier.md) at Gate B.
+Parser implementation and raw-media processor profiles remain Step 4 decisions.
 
 **Decision date:** 2026-09-15
 

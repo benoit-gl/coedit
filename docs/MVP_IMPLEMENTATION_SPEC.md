@@ -1,7 +1,6 @@
 # MVP implementation specification
 
-**Status:** Accepted private MVP implementation contract; carrier selection is subject to Gate B and Range
-representation is subject to Gate C.
+**Status:** Gate B selected the private collaborative carrier. Gate C owns Range representation.
 
 **Applies to:** `SCAFFOLDING_PLAN.md`, Steps 1-14.
 
@@ -47,7 +46,7 @@ Use:
 - Vite;
 - Vitest;
 - Tiptap/ProseMirror as an application-level text/Markdown editor adapter;
-- pinned stable Yjs v13 as the provisional collaborative carrier;
+- Yjs 13.6.32 with immutable command bytes and Fugue 3.0.0 for Block positions;
 - the Markdown parser stack specified in `MARKDOWN_INTERCHANGE.md`; and
 - IndexedDB for the browser-local engine repository.
 
@@ -64,11 +63,10 @@ and `.gitattributes` policy so the required operating systems do not generate li
 The repository CI runs `npm run bootstrap`, `npm run check`, `npm run build`, and `npm run check` again after the build
 on Linux for pull requests and pushes to `main`. These commands cannot contain logic that works only in CI.
 
-Step 3 qualifies pinned Yjs v13 against pinned Automerge using the common suites in `INLINE_CONTENT_PAYLOADS.md`,
-`FINE_GRAINED_TEXT_AND_ORIGIN.md`, `RANGE_MODEL.md`, and `STRUCTURAL_CARRIER_MODEL.md`. Track Yjs v14 only after a
-stable release. Use Loro as a cursor/movable-tree benchmark, not a current production dependency. Gate B records the
-winner. Step 4 then implements the selected collaborative core. Do not expose either candidate through a public API or
-freeze carrier-specific `.coedit` bytes before Gate B.
+Gate B selected the versions above from the Step 3 comparison. [ADR 0012](decisions/0012-collaborative-carrier.md) records
+the evidence. Requalify before changing these pins. Track Yjs v14 after stable release. Keep Loro as a
+reference only. Step 4 implements the selected core. Keep carrier objects private and portable bytes subject
+to the separate freeze rules in `PORTABLE_DOCUMENT_FORMAT.md`.
 
 ProseMirror/Tiptap is an application adapter. Its schema, Markdown parsing, formatting model, and rendered hierarchy are
 not canonical engine state. It translates user intent into Block operations and native-string text operations. The
@@ -344,11 +342,9 @@ initially use generic opaque handling. Payload-specific fine-grained operations 
 explicitly. Do not add dynamic capability dispatch or a generic replicated object model until a concrete additional
 fine-grained payload contract requires one.
 
-Under replicated qualification, whole-payload replacement follows the register invariants in
-`INLINE_CONTENT_PAYLOADS.md`. Gate B records its tie-break mechanism and separately selects the mixed
-replacement/text-edit behavior deferred in section 10.1 of that authority. Production implementation in Step 4 must not
-treat a candidate's mixed-operation behavior as an accepted policy before that decision. Step 5 implements permanent
-losing-Contribution and Version materialization.
+Use the causal register and generation policy in
+[the payload contract](INLINE_CONTENT_PAYLOADS.md#10-convergence-of-whole-payload-replacement).
+Step 5 implements permanent losing-Contribution and Version materialization.
 
 Use one logical collaborative document per Coedit document so one engine transaction can span Block structure, several
 InlineContents of either capability class, Origin records, and Contribution metadata. Within that document, each
@@ -384,13 +380,31 @@ whole-payload replacement. Same-document internal copy and restore preserve exis
 contract under fresh carrier item identities where applicable. Ordinary editor or opaque-replacement clients cannot
 forge another Contributor's Origin.
 
-Step 3 runs the same carrier-neutral payload, headless text, structural, and ProseMirror-integrated suites against Yjs
-v13 and Automerge. Functional invariants are mandatory. Range work in this step proves only the allowlisted fine-grained
-text feasibility subset in `RANGE_MODEL.md`; it does not select the Range-tracking representation. Select Yjs when its
-Media-Type-labelled payload, attributed text/Origin, and structural carrier passes without fragile full-state repair.
-Select Automerge only if its richer native model materially reduces custom code and its editor/storage integrations pass
-the same suites. Record the selected versions, dependency/license review, replacement tie-break mechanism, fixtures,
-measurements, and rejected-candidate rationale.
+### Gate B implementation choice
+
+Use one private GC-enabled Yjs document with a [binary command map](../qualification/step3/immutableRuns/yjsByteStore.ts)
+(`Y.Map<Uint8Array>` named `commands`).
+Each authored command appends one immutable entry. The key is the hexadecimal SHA-256 digest of the value.
+The [value](../qualification/step3/immutableRuns/yjsCommandHistory.ts) is the UTF-8 encoding of the canonical
+packed record message, including the manifest and any required join. Its records describe structure, text runs,
+observed erasures, payload descriptors, Origins and effects. An opaque replacement supplies its complete
+bytes and Origin. Text replacements start a generation, with fine edits referencing that generation.
+Keep the replicated actor/effect identity independent of Yjs client IDs. Reject conflicting identity reuse.
+
+Use the pinned Yjs update encoding (`encodeStateAsUpdate` for a full native checkpoint, the native transaction
+update for an incremental append). Validate keys, clocks, command dependencies and material before adoption.
+Exact duplicates are idempotent. Retry an ordinary update with missing predecessors. For multiple tips, derive
+the deterministic join from the ordered references and store it with the next dependent command.
+Verified [observations](../qualification/step3/immutableRuns/yjsNativeDocument.ts) can occupy their own entries
+without advancing the semantic frontier. Rebuild projections and indexes from accepted records. A torn write
+quarantines its writer until [recovery](../qualification/step3/immutableRuns/commandRecovery.test.ts)
+from the accepted checkpoint and updates with a fresh replica identity.
+
+Yjs may collect native garbage. Retain immutable commands and observations needed for materialization,
+losing branches and Range lineage. No destructive history compaction is qualified. These private encodings
+identify the Step 4 baseline. The portable container, durable History codec and network protocol have separate gates.
+
+### Production transition
 
 During Step 3, candidate implementations can coexist on `main` as qualification code. `CODING_STYLE.md` owns the
 qualification source placement and production dependency boundary. Shared qualification contracts remain private unless
@@ -401,8 +415,8 @@ Step 4 converts the selected candidate into the production collaborative core, s
 implementation, selects the raw-media processor and supported representation profiles, and retains the common suite as
 regression evidence. Remove rejected candidate implementation code after Gate B unless a continuing benchmark or future
 requalification purpose is explicitly documented. Do not retain rejected-candidate types in public or domain APIs. Do
-not finalize the carrier codec, portable bytes, History effect encoding, editor transaction bridge, or compaction
-behavior before Gate B passes.
+not treat the decision as approval to freeze portable bytes, History effect encoding, the editor transaction bridge
+or compaction behavior before their implementation gates.
 
 ## 7. Private MVP History
 

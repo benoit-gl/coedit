@@ -252,9 +252,8 @@ Range work is distributed across these steps:
 4. **Step 6 — durable Range service.** The engine closes the remaining API and wire decisions, selects and records the
    lineage representation, and implements creation, resolution, rationalization, parsing, and serialization.
 
-Gate B selects Yjs or Automerge. Gate C selects the Range-tracking representation. A carrier can win Gate B while the
-Range service later uses carrier-native identity, persistent content lineage, a piece-oriented or derivation structure,
-or a qualified hybrid.
+Gate B selected Yjs. Gate C still selects the Range-tracking representation. The Range service can use
+carrier-native identity, persistent content lineage, a piece-oriented or derivation structure, or a qualified hybrid.
 
 Gate C must pass before `.coedit` version 1 freezes the portable Range behavior and lineage encoding. It does not block
 merging this representation-neutral behavioral contract.

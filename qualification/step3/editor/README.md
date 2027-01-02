@@ -2,8 +2,8 @@
 
 This directory holds qualification-only application-intent and clipboard fixtures.
 No code here is a production editor adapter, History API, or selected private
-clipboard format. Gate B retains the choice of private fragment guards and
-carrier-specific editor-position behavior.
+clipboard format. [Gate B](../../../docs/decisions/0012-collaborative-carrier.md) selected the
+private fragment checks. Fixture allowances remain examples.
 
 `semanticText.ts` translates one native-string editor action into the existing
 integrated structural/payload transaction seam. It preserves fine-grained Origin
@@ -81,8 +81,7 @@ synthetic DOM composition and clipboard events; it does not claim OS-level
 IME or clipboard automation. It intentionally keeps detailed carrier and
 transaction assertions in the lower-cost Node suite.
 
-Merge 7 landed on main. The remaining evidence, ordinary-edit eligibility, final comparison and Gate B selection
-are separate Step 3 merge units 8 through 12.
+Units 8 through 12 cover measurement, ordinary edits, the final comparison and carrier selection.
 
 ### Ordinary-edit traversal observations
 

@@ -53,8 +53,14 @@ If JSON remains the container, Step 8 must select a representation that preserve
 exactly without Unicode normalization or silent repair. This requirement does not select the physical representation
 here.
 
-Do not freeze `formatVersion: 1`, publish a version-1 fixture, or implement the Step 8 encoder until Gate B has
-recorded:
+[Gate B](decisions/0012-collaborative-carrier.md) selected the [private command representation](MVP_IMPLEMENTATION_SPEC.md#gate-b-implementation-choice).
+The [retained samples](../qualification/step3/comparison/UNIT11B_MECHANISMS.md#retained-material)
+measure native save size and reload as a portable-open surrogate. The selected path keeps immutable
+records through native GC. No portable container or destructive compaction has been qualified.
+
+Keep the following prerequisites for freezing `formatVersion: 1`, publishing a version-1 fixture or implementing
+the Step 8 encoder. Verify the Gate B baseline below against production History and Range behavior and
+complete the container measurements before proceeding.
 
 - the selected carrier and exact supported version range;
 - its canonical checkpoint and incremental-effect encodings;

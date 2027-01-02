@@ -487,8 +487,8 @@ payload-aware client intent
 
 This workflow is available for every Media Type under the payload contract. It preserves InlineContent identity and can
 keep or change the Media Type atomically with the content and Origin effect. If validation or raw-media processing
-fails, canonical state is unchanged. Fine-grained opaque-payload mutation is not an MVP operation. Mixed
-replacement/text-edit concurrency remains a Gate B decision under `INLINE_CONTENT_PAYLOADS.md`.
+fails, canonical state is unchanged. Fine-grained opaque-payload mutation is not an MVP operation. Concurrent edits
+remain on the generation they targeted under `INLINE_CONTENT_PAYLOADS.md` §10.1.
 
 ### Semantic Checkpoint
 

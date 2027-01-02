@@ -1,20 +1,17 @@
 # Coedit
 
-Coedit is a browser-first collaborative document engine. Steps 1 and 2 are complete. Step 3 carrier qualification is in
-progress: the payload, structural/allocator, integrated collaborative-document foundation, integrated
-structural/payload semantics, historical lifecycle, retained-state/Range lifecycle, and
-application/editor qualification merge units are complete. Units 8–11 record the evidence foundation,
-representative browser workloads, ordinary-edit eligibility and
-[unit 11 comparison](qualification/step3/comparison/UNIT11_RESULTS.md).
-The [unit 10b investigation](qualification/step3/comparison/evidence/unit10b/README.md)
-compares typing with Yjs and Automerge command bytes. [Unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md)
-closes the comparison. Unit 12 records the Gate B decision. Typing interruptions remain
-a mandatory fix before Step 4 can close.
-Step 3 qualifies
-Media-Type-labelled InlineContent payloads
+Coedit is a browser-first collaborative document engine. Steps 1–3 are complete.
+[Gate B](docs/decisions/0012-collaborative-carrier.md) selected Yjs with immutable command bytes
+and Fugue for structural positions. Step 4 will implement the collaborative core.
+[Continuous typing](SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance) must pass
+before production acceptance. The [unit 11 comparison](qualification/step3/comparison/UNIT11_RESULTS.md),
+[Yjs investigation](qualification/step3/comparison/evidence/unit10b/README.md) and
+[integrated results](qualification/step3/comparison/UNIT11B_RESULTS.md) retain the measured tradeoffs.
+
+Step 3 compared Media-Type-labelled InlineContent payloads
 (`text/markdown`, `text/plain`, and representative opaque Media Types), universal whole-payload replacement,
-native-string fine-grained text, structure, and text Range feasibility against Yjs and Automerge. Step 4 implements the
-selected collaborative core, Step 5 establishes permanent exact History and Version materialization, and Step 6
+native-string fine-grained text, structure, and text Range feasibility on Yjs and Automerge.
+Step 5 establishes permanent exact History and Version materialization, and Step 6
 implements the durable fine-grained text Range service.
 
 The authoritative documentation index is [`docs/README.md`](docs/README.md). The ordered implementation plan is

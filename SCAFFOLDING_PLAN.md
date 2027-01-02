@@ -1,10 +1,9 @@
 # Coedit document-engine MVP scaffolding plan
 
-**Status:** Steps 0–2 and Step 3 through [unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md)
-are complete. Unit 12 records the architectural choice. The observed typing interruptions
-block [Step 4 acceptance](#step-4--implement-the-selected-collaborative-core).
-The [Yjs command-byte results](qualification/step3/comparison/evidence/unit10b/README.md)
-extend the ordinary-edit comparison.
+**Status:** Steps 0–3 are complete. [Gate B](docs/decisions/0012-collaborative-carrier.md) selected
+Yjs with immutable command bytes and Fugue for structural placement. Step 4 is next.
+[Typing interruptions](qualification/step3/comparison/UNIT11B_RESULTS.md) block
+[production acceptance](#continuous-typing-optimization-and-acceptance).
 
 **Target branch:** `main`
 
@@ -156,11 +155,8 @@ rich text. The accepted rationale is recorded in `docs/decisions/0001-collaborat
 
 This documentation set establishes and revalidates the Step 0 authority baseline with Media-Type-labelled InlineContent
 payloads, the durable text Range authority, and the revised Step 3-and-later sequence. Steps 1 and 2 subsequently
-established the browser scaffold and pure Block domain. Step 3 carrier qualification is in progress: the payload,
-structural/allocator, integrated collaborative-document foundation, integrated structural/payload semantics,
-historical lifecycle, retained-state/Range lifecycle and application/editor qualification merge units are complete.
-Units 8–11 record the evidence foundation, representative workloads, ordinary-edit eligibility and comparison.
-Gate B selects the carrier, the observable deterministic
+established the browser scaffold and pure Block domain. Step 3 compared payloads, attributed editing,
+placement, lifecycle and Range feasibility. Gate B records the carrier, the observable deterministic
 concurrent-replacement winner rule, the carrier-private implementation of that rule, mixed replacement/text-edit
 semantics, and payload/carrier resource-admission behavior. Step 4 selects and qualifies the production Media Type
 parser implementation and implements the first raw-media processor capability. Gate C later selects the text Range
@@ -483,9 +479,8 @@ Range-feasibility, atomicity, portable-format-surrogate, garbage-collection, col
 representative-growth suite passes. The raw/coarse media boundary proves exact conversion and explicit
 unsupported-profile behavior through representative fixtures without making a production processor/profile choice.
 Carrier and private-text-clipboard hostile-input guards are selected from profiling evidence and tested atomically.
-Payload/carrier resource admission is recorded from qualification evidence; it can use an adaptive
-host/runtime-dependent mechanism or conclude that no additional explicit finite guard is needed when normal runtime
-behavior already provides a safe atomic failure seam. Gate B does not require a fixed payload-size maximum. Experimental
+Payload admission checks incoming material against an implementation-supplied allowance.
+Gate B sets no fixed payload-size maximum. Experimental
 performance candidates are recorded as evidence rather than correctness thresholds unless deliberately promoted.
 Functional invariants are mandatory. Select Yjs when its protected carrier works incrementally without fragile repair.
 Select Automerge only if it passes and materially removes custom machinery despite its integration maturity. Record the
@@ -732,6 +727,14 @@ implementation work is repeated.
 
 ### Gate B — Collaborative carrier selection
 
+**Decision recorded in [ADR 0012](docs/decisions/0012-collaborative-carrier.md).** Use the
+[Yjs command-byte path](docs/MVP_IMPLEMENTATION_SPEC.md#gate-b-implementation-choice) and
+[Fugue](docs/STRUCTURAL_POSITION_ALLOCATOR.md#8-selection-record). The
+[payload contract](docs/INLINE_CONTENT_PAYLOADS.md#10-convergence-of-whole-payload-replacement) fixes
+replacement rank, generation-specific edits, the supported text domain (§4) and request admission (§13.1).
+The [clipboard contract](docs/FINE_GRAINED_TEXT_AND_ORIGIN.md#6-clipboard-contract) fixes the private read guards.
+Step 4 must verify the combined production path and close the recorded typing failure.
+
 Gate B follows Step 3. Do not begin production carrier implementation or freeze carrier-dependent History effects,
 editor integration, or `.coedit` version 1 before the common functional suite passes on the chosen path and the
 winner is recorded. Gate B requires the paired performance evidence. Step 4 requires uninterrupted typing on
@@ -743,10 +746,8 @@ atomicity, Range feasibility, one run-specific comparison method, and selected a
 guards. Experimental performance candidates do not become acceptance thresholds merely because the gate measured them.
 Gate B records the observable deterministic concurrent-replacement winner rule, the carrier-private implementation that
 realizes it, mixed whole-payload replacement/text-edit semantics, the selected carrier's exact-preservation text domain,
-and the payload/carrier resource-admission behavior. That resource decision can be adaptive and host/runtime-dependent,
-and an evidence-backed conclusion that no additional explicit finite guard is required is valid. Gate B does not require
-a fixed payload-size maximum. It does not select the production raw-media processor or supported representation
-profiles, and it does not select the Range-tracking representation.
+and the payload/carrier resource-admission behavior. The production raw-media processor, supported
+representation profiles and Range-tracking representation remain separate decisions.
 
 Gate B also closes the mixed replacement/text-edit semantics in `INLINE_CONTENT_PAYLOADS.md` section 10.1. Media Type
 preservation, raw-media boundary separation, and capability matching are accepted document semantics; Step 3 proves
