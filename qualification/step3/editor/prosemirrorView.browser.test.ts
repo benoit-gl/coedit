@@ -1,3 +1,8 @@
+import {
+  selectedStore,
+  type FugueStructuralPosition,
+} from "../../../src/carrier/regression.js";
+import { projectOrigins } from "../integrated/originCatalog.js";
 import { describe, expect, it } from "vitest";
 import { userEvent } from "@vitest/browser/context";
 import { DOMParser as ProseMirrorDOMParser } from "prosemirror-model";
@@ -1696,3 +1701,94 @@ describe("direct ProseMirror browser qualification", () => {
     mount.remove();
   });
 });
+
+it.each(["text/plain", "text/markdown"])(
+  "commits IME material once and preserves cut history on the selected %s store",
+  async (mediaType) => {
+    const carrier = selectedStore.create(rootId);
+    const actorId = "writer";
+    const origin = { kind: "human", id: crypto.randomUUID() } as const;
+    const composed = { kind: "human", id: crypto.randomUUID() } as const;
+    carrier.applyChange({
+      inlineContents: [{ blockId: rootId, inlineContentId: contentId }],
+      payloads: [
+        {
+          kind: "replace-text",
+          inlineContentId: contentId,
+          mediaType,
+          text: "ab",
+          origin,
+        },
+      ],
+      context: {
+        actorId,
+        effectId: "seed",
+        newOrigin: { ...origin, agentId: actorId },
+      },
+    });
+    const element = document.createElement("div");
+    document.body.append(element);
+    const read = () => readEditorText(carrier, contentId);
+    let publications = 0;
+    const editor = mountProseMirrorEditor<FugueStructuralPosition>({
+      element,
+      inlineContentId: contentId,
+      buffer: read(),
+      readCurrentBuffer: read,
+      origin: composed,
+      pasteOrigin: imported,
+      nextContext: () =>
+        publications === 0
+          ? {
+              actorId,
+              effectId: "composition",
+              newOrigin: { ...composed, agentId: actorId },
+            }
+          : { actorId, effectId: "cut" },
+      publish: (change) => {
+        carrier.applyChange(change);
+        publications++;
+      },
+      textPositions: {
+        create: (offset, affinity) =>
+          carrier.createStableTextPosition(contentId, offset, affinity),
+        resolve: (position) => carrier.resolveStableTextPosition(position),
+      },
+    });
+    try {
+      const { view } = editor;
+      view.dom.dispatchEvent(new CompositionEvent("compositionstart"));
+      view.dispatch(view.state.tr.insertText("か", 1));
+      view.dispatch(view.state.tr.insertText("漢", 1, 2));
+      view.dispatch(
+        view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 2)),
+      );
+      expect(read().text).toBe("ab");
+      view.dom.dispatchEvent(new CompositionEvent("compositionend"));
+      await waitForCompositionFlush();
+      expect(publications).toBe(1);
+      const token = carrier.captureHistoricalState();
+      const cut = new DataTransfer();
+      view.dom.dispatchEvent(clipboardEvent("cut", cut));
+      expect(cut.getData("text/plain")).toBe("漢");
+      expect(publications).toBe(2);
+      const loaded = selectedStore.load(carrier.encode());
+      const retained = projectOrigins(loaded, token);
+      expect(retained.snapshot.payloads.get(contentId)).toMatchObject({
+        mediaType,
+        text: "a漢b",
+        spans: [
+          { text: "a", origin },
+          { text: "漢", origin: composed },
+          { text: "b", origin },
+        ],
+      });
+      expect(retained.origins.size).toBe(2);
+      expect(projectOrigins(loaded).origins.size).toBe(1);
+      expect(readEditorText(loaded, contentId).text).toBe("ab");
+    } finally {
+      editor.unmount();
+      element.remove();
+    }
+  },
+);

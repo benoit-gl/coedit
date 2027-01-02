@@ -6,6 +6,7 @@ import type {
   InlineContentValue,
   StructuralDocument,
 } from "./model.js";
+import { detachInlineContentValue } from "./model.js";
 import { normalizeTags } from "./tags.js";
 import type { TagSet } from "./tags.js";
 
@@ -499,7 +500,7 @@ function createInlineContent(
   block.contents.splice(operation.index, 0, {
     id: operation.inlineContentId,
     tags: [...tags.value],
-    content: operation.content,
+    content: detachInlineContentValue(operation.content),
   });
   return { ok: true, value: document };
 }
@@ -661,7 +662,7 @@ function cloneBlockShell(block: Block): MutableBlock {
     contents: block.contents.map((content) => ({
       id: content.id,
       tags: [...content.tags],
-      content: content.content,
+      content: detachInlineContentValue(content.content),
     })),
     children: [],
   };

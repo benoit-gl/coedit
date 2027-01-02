@@ -54,3 +54,57 @@ Use the [paired input protocol](../step3/comparison/README.md#paired-browser-inp
 including failures. Functional checks and smaller allocation samples cannot close the
 [continuous typing gate](../../SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance).
 Leave Step 4 open until repeated uninstrumented feedback, queue and recovery evidence passes.
+
+### First local runs
+
+The first [candidate](https://github.com/benoit-gl/coedit/commit/876a7cccb756eaf717a77bd289d66215757244e1)
+used the same tree as the local measurements. Each completed history has 5,400 measured actions per
+carrier across both cadences, orders and all three delivery modes. The counts below sum
+`missingFrames` across non-warmup runs. The late-issue column counts missing Yjs frames where
+`issuedAt - scheduledAt` was already at least one full cadence in the driver journal.
+
+| History  | Yjs missed | Automerge missed | Yjs first keys missed | Yjs already issued late |
+| -------- | ---------: | ---------------: | --------------------: | ----------------------: |
+| baseline |        121 |              152 |                     0 |                      24 |
+| large    |        295 |              346 |                     1 |                      66 |
+| single   |        216 |              148 |                     1 |                      50 |
+
+This fails the feedback requirement. Both paths saw delays before dispatch in this Cloud instance.
+The counts alone cannot attribute the remaining interruptions to the carrier. The local `many`
+job was interrupted before modifying the checkout. Keep its incomplete journal separate from
+the three completed histories and the [seven-runner comparison](https://github.com/benoit-gl/coedit/actions/runs/53286385797).
+
+### Paired campaign before the history optimization
+
+The [audited rows](evidence/initial.csv) cover all 84 measured bursts per carrier at head
+`876a7cc` and integration commit `7e6050b`. The [local rows](evidence/local.csv) above have
+a separate host and scope. Recompute the CSVs with the [journal audit](../step3/comparison/README.md#paired-browser-input).
+Each job recorded clean sources, Node 24.24.0, Chromium 156.0.8078.4, Yjs 13.6.32,
+Automerge 3.4.1 and its own runner profile. Keep comparisons within pairs.
+
+Yjs missed **one of 37,800** measured frames. Automerge missed none. In the history job,
+`burst-12.json`, Backspace at zero-based index 110 was issued 0.93 ms late. It waited
+57.66 ms for dispatch during a 110.4 ms animation frame. Publication took 14 ms, and the
+next Delete superseded the revision. This was the second 60 ms peer repetition with
+1,020 prior edits. The journal does not identify a collection or a carrier-specific cause.
+
+Both paths completed publication, attribution, recovery and convergence checks. Neither missed a first
+key or an incoming frame. Maximum dispatch depth was one and maximum publication depth was two on Yjs.
+Yjs storage peaked at three in every quarter. Its final drain took at most 64.1 ms. The largest
+operation/cadence feedback p90 and p99 upper bounds were 16.2 and 16.9 ms on both paths. No local
+publication crossed the input interval under the experimental 2× or 3× scenarios. One Automerge
+receipt-to-refresh interval crossed at 3×. These checks leave the observed interruption unresolved.
+
+### Reopening retained history
+
+Run `node scripts/step4-open.mjs --history` to substitute 1,020 preceding single-unit edits in the
+allocation diagnostic. In three rounds before and after reusing verified records and the validated
+Origin index, median sampled MB fell from 690.49 to 482.34 for build and open, 521.58 to 354.49
+for fresh open, and 20.71 to 15.53 for 100 edits after fresh open. Fresh-open samples directly
+attributed to the record codec fell from 216.40 to 68.86 MB. As above, these samples do not measure
+frame continuity. A new uninstrumented campaign is required.
+
+Packing and protocol construction reuse only the exact frozen entry returned by the record codec.
+A copied object goes through key decoding. Incoming bytes still require canonical validation.
+A writer copies its Origin reservations from the validated union. Independent writers retain
+separate mutable indexes.

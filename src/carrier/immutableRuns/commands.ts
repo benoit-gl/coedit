@@ -135,6 +135,8 @@ export interface ImmutableRunNativeViewV1 {
   ): readonly RecordRef[];
   /** Existing authored root for an actor/effect identity, if any. */
   effectRoot(actorId: string, effectId: string): RecordRef | undefined;
+  /** Look up a retained Origin before allocating an entity. */
+  hasOrigin?(id: string): boolean;
   /** Check against all published events. Required for catalog authoring. */
   checkOrigin?(claim: OriginClaim): void;
 }
@@ -369,7 +371,10 @@ export function prepareImmutableRunApplyCommandV1<Position>(
       !state.view.isBlockLive(update.blockId)
     )
       throw new TypeError("Immutable-run Block identity cannot be reused.");
-    if (state.view.hasInlineIdentity(update.blockId))
+    if (
+      state.view.hasInlineIdentity(update.blockId) ||
+      state.view.hasOrigin?.(update.blockId)
+    )
       throw new TypeError("Immutable-run durable identity is already used.");
     const encoded = encodeStructuralPlacement(update.placement, positionCodec);
     const plan = operationPlan("placement", index);
@@ -425,6 +430,7 @@ export function prepareImmutableRunApplyCommandV1<Position>(
         "Immutable-run InlineContent ownership is immutable.",
       );
     if (
+      state.view.hasOrigin?.(creation.inlineContentId) ||
       state.view.hasBlockIdentity(creation.inlineContentId) ||
       placedBlocks.has(creation.inlineContentId)
     )

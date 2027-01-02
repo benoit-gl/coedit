@@ -1,5 +1,10 @@
 /* global document, window, performance, requestAnimationFrame, cancelAnimationFrame, MutationObserver, indexedDB, crypto, setTimeout */
-import { sustainedTape, suffix, receiptObservations } from "./unit10Tape.mjs";
+import {
+  sustainedTape,
+  suffix,
+  receiptObservations,
+  tapeOriginId,
+} from "./unit10Tape.mjs";
 import { expectedLayout } from "./unit10Storage.mjs";
 import { frozenPacket } from "./unit10Sync.mjs";
 import * as A from "@automerge/automerge";
@@ -78,7 +83,7 @@ function attributed(change, pair) {
   if (!pair?.integrated || !change.payloads?.some((p) => "origin" in p))
     return change;
   const { actorId, effectId } = change.context;
-  const event = origin(actorId + "/" + effectId);
+  const event = origin(tapeOriginId(actorId + "/" + effectId));
   return {
     ...change,
     context: { ...change.context, newOrigin: { ...event, agentId: actorId } },
@@ -306,7 +311,9 @@ function render(peer) {
         // that the carrier will publish for this gesture.
         get origin() {
           return origin(
-            peer.integrated ? peer.name + "/" + peer.active.effect : peer.name,
+            peer.integrated
+              ? tapeOriginId(peer.name + "/" + peer.active.effect)
+              : peer.name,
           );
         },
         nextContext: () => {
@@ -931,6 +938,9 @@ async function finish() {
         ],
       });
     }
+    if (s.pair?.integrated)
+      for (const payload of s.expected.payloads)
+        for (const span of payload.spans) span[2] = tapeOriginId(span[2]);
     const extra = Array(s.growth.blocks).fill("u");
     s.expected.dom = [...s.expected.dom, ...extra];
     s.expected.ordinary = [...s.expected.ordinary, ...extra];

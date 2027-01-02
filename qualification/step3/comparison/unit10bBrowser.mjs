@@ -1,3 +1,4 @@
+import { tapeOriginId } from "./unit10Tape.mjs";
 import { fuguePositionAllocator } from "../structure/fuguePosition.ts";
 import { createAutomergeImmutableRunCarrierFactory } from "../immutableRuns/automergeCarrier.ts";
 import { selectedStore } from "../../../src/carrier/regression.ts";
@@ -73,7 +74,10 @@ export function pairedTrial(
       const { origins } = projectOrigins(c);
       for (const record of origins.values()) {
         const [agent, effect] = JSON.parse(record.createdBy);
-        if (record.agentId !== agent || record.id !== agent + "/" + effect)
+        if (
+          record.agentId !== agent ||
+          record.id !== tapeOriginId(agent + "/" + effect)
+        )
           throw Error("Origin catalog does not match the creating effect");
       }
     },

@@ -36,6 +36,8 @@ import {
   type YjsCommandPacket,
 } from "./yjsCommandHistory.js";
 
+import { OriginIndex } from "./originIndex.js";
+
 const positionCodec = { encode: (s: string) => s, decode: (s: string) => s };
 const capturePrefix = "capture:";
 /** Immutable Yjs capture verified against its causal frontier. */
@@ -89,6 +91,7 @@ function readObservation(bytes: Uint8Array): Observation {
 export type CheckRecords = (
   entries: readonly CanonicalRecordEntry[],
   documentUuid: string,
+  verifiedOrigins?: OriginIndex,
 ) => void;
 function buildState(store: YjsByteStore, check?: CheckRecords) {
   const packets: YjsCommandPacket[] = [];
@@ -139,7 +142,7 @@ function buildState(store: YjsByteStore, check?: CheckRecords) {
     if (capture.tips.length > 1) remember(joinOf(capture.tips));
   const protocol = ImmutableRunProtocolV1.validate([...records.values()]);
   validateIdentityFacts(protocol.canonicalEntries, rootBlock);
-  check?.(protocol.canonicalEntries, first.ref[0]);
+  check?.(protocol.canonicalEntries, first.ref[0], protocol.originIndex());
   const registers = new CommandRegisters(protocol);
   const view = (ref: RecordRef) =>
     commandView(
@@ -353,7 +356,17 @@ export class YjsImmutableRunDocument {
       encodeRefValue(join?.ref ?? parents[0])
     )
       throw new TypeError("Stale Yjs command.");
-    this.check?.(entries, this.#state.activation.protocol.genesisRoot[0]);
+    if (this.check) {
+      // Local preparation has already bound the exact material to its event.
+      // Incoming bytes still require independent attribution validation.
+      const index = new OriginIndex();
+      index.add(command.originClaim);
+      this.check(
+        entries,
+        this.#state.activation.protocol.genesisRoot[0],
+        index,
+      );
+    }
     this.#check(entries, join);
     const next = history.prepare(manifest.ref, parents);
     const { key, bytes } = packYjsCommand(join ? [...entries, join] : entries);

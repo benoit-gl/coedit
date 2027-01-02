@@ -73,7 +73,8 @@ When implementation evidence invalidates an accepted rule, update the responsibl
 
 Steps 1–3 are complete. [Gate B](decisions/0012-collaborative-carrier.md) selected Yjs with immutable command
 bytes and Fugue structural positions. The [payload contract](INLINE_CONTENT_PAYLOADS.md#10-convergence-of-whole-payload-replacement)
-defines replacement precedence and generation-scoped editing. The production collaborative core is next.
+defines replacement precedence and generation-scoped editing.
+The [headless collaborative core](../src/carrier/document.ts) is under Step 4 qualification.
 The [typing interruptions](../qualification/step3/comparison/UNIT11B_RESULTS.md) remain a mandatory fix
 before Step 4 can close.
 

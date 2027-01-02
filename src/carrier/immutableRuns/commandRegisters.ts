@@ -52,6 +52,7 @@ export class CommandRegisters {
     this.#entries = new Map(
       protocol.canonicalEntries.map((e) => [encodeRefValue(e.ref), e]),
     );
+    const createdBlocks = new Set<string>();
     for (const root of protocol.causalRoots) {
       const key = encodeRefValue(root);
       const { record } = this.#entries.get(key)!;
@@ -73,9 +74,17 @@ export class CommandRegisters {
         const rank = JSON.stringify(record[7]);
         for (const output of body[6]) {
           if (output[0] === "block-delete") continue;
-          next.set(output[0] + ":" + output[1], [
-            { root, rank, value: output[2] },
-          ]);
+          const field = output[0] + ":" + output[1];
+          // Placement registers survive retirement. Two independent first
+          // placements cannot name the same Block, even after a later move.
+          if (output[0] === "placement" && !previous.has(field)) {
+            if (createdBlocks.has(output[1]))
+              throw new TypeError(
+                "Block identity has multiple creation facts.",
+              );
+            createdBlocks.add(output[1]);
+          }
+          next.set(field, [{ root, rank, value: output[2] }]);
         }
         for (const output of body[7])
           next.set("payload:" + output[1], [{ root, rank, value: output }]);

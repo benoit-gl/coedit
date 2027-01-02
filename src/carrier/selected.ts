@@ -12,10 +12,17 @@ import { fuguePositionAllocator as positions } from "./structure/fuguePosition.j
 function validate(
   entries: readonly CanonicalRecordEntry[],
   documentUuid: string,
+  index = OriginIndex.rebuild(entries),
 ) {
-  OriginIndex.rebuild(entries).assertCatalog();
+  let deletions: Map<string, Set<string>> | undefined;
+  index.assertCatalog();
+  if (index.has(documentUuid))
+    throw new TypeError("Document identity reused as an Origin.");
   for (const { record } of entries) {
     const body = record[10];
+    const entity = body[0] === "genesis" ? body[1] : record[4][1];
+    if (typeof entity === "string" && index.has(entity))
+      throw new TypeError("Entity identity reused as an Origin.");
     if (
       record[4][1] === documentUuid ||
       (body[0] === "genesis" && body[1] === documentUuid)
@@ -27,10 +34,30 @@ function validate(
       (body[0] !== "apply" && body[0] !== "restore")
     )
       continue;
-    for (const output of body[6])
+    for (const output of body[6]) {
       if (output[0] === "placement")
         decodeStructuralPlacement(output[2], positions);
+      if (body[0] === "apply" && output[0] === "block-delete") {
+        deletions ??= new Map();
+        const ids = deletions.get(record[2]) ?? new Set<string>();
+        ids.add(output[1]);
+        deletions.set(record[2], ids);
+      }
+    }
   }
+  // Every placement or payload mutation emits a Block live token. A delete
+  // may compete with a concurrent token, never one in the same command.
+  if (deletions)
+    for (const { record } of entries)
+      if (
+        record[3] === "live" &&
+        record[4][0] === "block" &&
+        record[8] !== null &&
+        deletions.get(record[8])?.has(record[4][1])
+      )
+        throw new TypeError(
+          "Cannot update a Block deleted in the same command.",
+        );
 }
 function open(store: YjsImmutableRunDocument) {
   return new YjsCarrier(store, positions, { purePositionDecoder: true });

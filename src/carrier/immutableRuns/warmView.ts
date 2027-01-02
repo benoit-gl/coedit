@@ -34,16 +34,18 @@ export class WarmNativeView implements ImmutableRunNativeViewV1 {
   public constructor(
     cold: ImmutableRunNativeViewV1,
     entries: readonly CanonicalRecordEntry[],
+    origins?: OriginIndex,
   ) {
     this.root = cold.root;
     this.rootBlockId = cold.rootBlockId;
-    this.reset(cold, entries);
+    this.reset(cold, entries, origins);
   }
 
   /** Replace derived facts from a verified cold projection. */
   public reset(
     cold: ImmutableRunNativeViewV1,
     entries: readonly CanonicalRecordEntry[],
+    origins = OriginIndex.rebuild(entries),
   ): void {
     this.root = cold.root;
     this.rootBlockId = cold.rootBlockId;
@@ -55,7 +57,7 @@ export class WarmNativeView implements ImmutableRunNativeViewV1 {
     this.#descriptors.clear();
     this.#tokens.clear();
     this.#effects.clear();
-    this.#origins = OriginIndex.rebuild(entries);
+    this.#origins = origins;
     this.blockIds.add(cold.rootBlockId);
     this.#liveBlocks.add(cold.rootBlockId);
     for (const entry of entries) this.consumeRecord(entry);
@@ -131,8 +133,18 @@ export class WarmNativeView implements ImmutableRunNativeViewV1 {
     return this.#effects.get(JSON.stringify([actorId, effectId]));
   }
 
+  /** Whether an Origin already reserves a proposed entity identity. */
+  public hasOrigin(id: string): boolean {
+    return this.#origins.has(id);
+  }
+
   /** Check a proposed reservation without modifying the committed index. */
   public checkOrigin(claim: OriginClaim): void {
+    if (
+      typeof claim === "string" &&
+      (this.blockIds.has(claim) || this.inlineIds.has(claim))
+    )
+      throw new TypeError("Entity identity reused as an Origin.");
     this.#origins.check(claim);
   }
 

@@ -1,3 +1,4 @@
+import { isCanonicalUuidV4 } from "../../domain/index.js";
 import {
   decodeEffectContext,
   type QualificationEffectContext,
@@ -94,10 +95,26 @@ export class OriginIndex {
     return index;
   }
 
-  /** Reject legacy, ID-only fixtures at a production ingress. */
+  /** Isolate one writer from the validated checkpoint and all other writers. */
+  public copy(): OriginIndex {
+    const index = new OriginIndex();
+    index.#legacy = this.#legacy;
+    for (const id of this.#ids) index.#ids.add(id);
+    return index;
+  }
+
+  /** Whether a retained event reserves this identity. */
+  public has(id: string): boolean {
+    return this.#ids.has(id);
+  }
+
+  /** Enforce canonical event identities and reject legacy, ID-only fixtures at production ingress. */
   public assertCatalog(): void {
     if (this.#legacy)
       throw new TypeError("New material requires a recorded Origin event.");
+    for (const id of this.#ids)
+      if (!isCanonicalUuidV4(id))
+        throw new TypeError("Expected a canonical Origin UUID.");
   }
 
   /** Refuse conflicts before any part of the command becomes visible. */

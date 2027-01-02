@@ -297,7 +297,7 @@ choose the greatest key in ECMAScript string order (lexicographic UTF-16 code un
 normalization. Compare the serialized keys, including JSON escaping. A reused identity cannot name a
 different effect. Neither a Yjs client ID nor a native map conflict decides the winner.
 
-The [command register](../qualification/step3/immutableRuns/commandRegisters.ts) derives that frontier from
+The [command register](../src/carrier/immutableRuns/commandRegisters.ts) derives that frontier from
 the manifest parent links and joins. Retain all maximal alternatives. For example, if concurrent writes
 by `z` and `m` compete, `z` wins. A new replacement by `a` observing only `z` leaves `m` and `a`
 maximal, so `m` now wins. Observing and replacing both removes both from contention.

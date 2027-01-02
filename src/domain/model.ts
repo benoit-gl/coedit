@@ -61,6 +61,26 @@ export type InlineContentValue =
       readonly [emptyInlineContentValueBrand]: true;
     };
 
+/** Copy mutable payload storage at the structural reducer boundary. */
+export function detachInlineContentValue(
+  value: InlineContentValue,
+): InlineContentValue {
+  if (!("kind" in value)) return value;
+  if (value.kind === "opaque")
+    return {
+      ...value,
+      bytes: new Uint8Array(value.bytes),
+      origin: { ...value.origin },
+    };
+  return {
+    ...value,
+    spans: value.spans.map(({ text, origin }) => ({
+      text,
+      origin: { ...origin },
+    })),
+  };
+}
+
 /** One independently addressable content value owned by a Block. */
 export interface InlineContent {
   /** Durable identity. */

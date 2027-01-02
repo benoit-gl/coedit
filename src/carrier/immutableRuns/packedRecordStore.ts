@@ -1,7 +1,7 @@
 import { digest } from "lib0/hash/sha256";
 import {
   commitRecordV1,
-  decodeRecordKeyV1,
+  verifiedEntry,
   type CanonicalRecordEntry,
 } from "./record.js";
 
@@ -93,7 +93,7 @@ export function prepare(
 ): readonly PreparedRecordPackV1[] {
   const fresh = new Map<string, CanonicalRecordEntry>();
   for (const supplied of entries) {
-    const entry = decodeRecordKeyV1(supplied.key, true);
+    const entry = verifiedEntry(supplied);
     const id = entry.record[2];
     const prior = fresh.get(id) ?? accepted?.get(id)?.entry;
     checkBody(prior, entry);

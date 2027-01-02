@@ -4,7 +4,7 @@ import {
 } from "./joinRoute.js";
 import { OriginIndex } from "./originIndex.js";
 import {
-  decodeRecordKeyV1,
+  verifiedEntry,
   type CanonicalRecordEntry,
   type CanonicalRecordV1,
   type EntityScope,
@@ -211,6 +211,7 @@ export class ImmutableRunProtocolV1 {
   readonly #closures = new Map<string, RootClosure>();
   readonly #rootOrder: RootNode[] = [];
   readonly #genesis: CanonicalRecordEntry;
+  readonly #origins: OriginIndex;
   readonly #runSourceUnits: number;
   readonly #maximalRoots: readonly RecordRef[];
   readonly #paragraphCandidates: RouteCandidate[] = [];
@@ -229,7 +230,9 @@ export class ImmutableRunProtocolV1 {
     const byRef = new Map<string, CanonicalRecordEntry>();
     const byUuid = new Map<string, CanonicalRecordEntry>();
     for (const supplied of entries) {
-      const entry = decodeRecordKeyV1(supplied.key, true);
+      // The protocol owns its entry wrappers. Only frozen tuple data can
+      // be shared with the command that supplied the canonical bytes.
+      const entry = Object.freeze({ ...verifiedEntry(supplied) });
       const uuid = entry.record[2];
       const previous = byUuid.get(uuid);
       if (previous !== undefined && previous.canonical !== entry.canonical)
@@ -326,7 +329,7 @@ export class ImmutableRunProtocolV1 {
 
     // Check the complete union, including already verified branches. A pair
     // of valid forks can independently allocate the same document-scoped ID.
-    OriginIndex.rebuild([...byRef.values()]);
+    this.#origins = OriginIndex.rebuild([...byRef.values()]);
     this.#validateRootGraph();
     if (settings[1] === 2 || settings[1] === 3)
       this.#indexConcurrentParagraphs(settings[1]);
@@ -376,6 +379,11 @@ export class ImmutableRunProtocolV1 {
   /** Detached frozen snapshot of the protocol's decoded canonical entries. */
   public get canonicalEntries(): readonly CanonicalRecordEntry[] {
     return Object.freeze([...this.#entries.values()]);
+  }
+
+  /** Independent copy of the events already verified across the full union. */
+  public originIndex(): OriginIndex {
+    return this.#origins.copy();
   }
 
   /** Exact validated roots in parent-before-child causal order. */

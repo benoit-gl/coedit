@@ -70,24 +70,30 @@ export interface DocumentBatch {
   readonly edits?: readonly PayloadEdit[];
 }
 
-function admit(
-  { actorId, effectId, availableBytes }: RequestContext,
-  ops: readonly IntegratedPayloadChange[],
-) {
+function staging({ actorId, effectId, availableBytes }: RequestContext) {
   if (!Number.isSafeInteger(availableBytes) || availableBytes < 0)
     throw new RangeError("Invalid staging allowance.");
-  for (const op of ops) {
-    const cost =
-      op.kind === "delete-text"
-        ? 0
-        : op.kind === "replace-opaque"
-          ? op.bytes.byteLength
-          : 2 * op.text.length;
-    if (cost > availableBytes)
-      throw new RangeError("Insufficient payload staging capacity.");
-    availableBytes -= cost;
-  }
-  return { actorId, effectId };
+  return {
+    identity: { actorId, effectId },
+    charge: (cost: number) => {
+      if (cost > availableBytes)
+        throw new RangeError("Insufficient payload staging capacity.");
+      availableBytes -= cost;
+    },
+  };
+}
+
+function admit(
+  request: RequestContext,
+  ops: readonly IntegratedPayloadChange[],
+) {
+  const { identity, charge } = staging(request);
+  for (const op of ops)
+    if (op.kind !== "delete-text")
+      charge(
+        op.kind === "replace-opaque" ? op.bytes.byteLength : 2 * op.text.length,
+      );
+  return identity;
 }
 
 function textAt(payload: InlinePayload | undefined) {
@@ -225,32 +231,34 @@ export class CollaborativeDocument {
   }
   /** Publish one human command, charging every incoming member before publication. */
   public apply(request: RequestContext, batch: DocumentBatch): void {
+    const { identity, charge } = staging(request);
     const origin: PayloadOrigin = { kind: "human", id: crypto.randomUUID() };
-    const payloads = (batch.edits ?? []).map(
+    const payloads = Array.from(
+      batch.edits ?? [],
       (edit): IntegratedPayloadChange => {
-        const { inlineContentId } = edit;
-        switch (edit.kind) {
+        const { inlineContentId, kind } = edit;
+        switch (kind) {
           case "replace-raw":
-            return { ...decodeMedia(edit), inlineContentId, origin };
+            return { ...decodeMedia(edit, charge), inlineContentId, origin };
           case "replace-text":
-            return {
-              kind: edit.kind,
-              inlineContentId,
-              mediaType: edit.mediaType,
-              text: edit.text,
-              origin,
-            };
-          case "insert-text":
-            return {
-              kind: edit.kind,
-              inlineContentId,
-              offset: edit.offset,
-              text: edit.text,
-              origin,
-            };
+          case "insert-text": {
+            const { text } = edit;
+            if (typeof text !== "string")
+              throw new TypeError("Expected native text.");
+            charge(2 * text.length);
+            return kind === "replace-text"
+              ? {
+                  kind,
+                  inlineContentId,
+                  mediaType: edit.mediaType,
+                  text,
+                  origin,
+                }
+              : { kind, inlineContentId, offset: edit.offset, text, origin };
+          }
           case "delete-text":
             return {
-              kind: edit.kind,
+              kind,
               inlineContentId,
               start: edit.start,
               end: edit.end,
@@ -260,19 +268,20 @@ export class CollaborativeDocument {
         }
       },
     );
-    const identity = admit(request, payloads);
     const createsMaterial = payloads.some(
       (p) =>
         p.kind === "replace-opaque" ||
         (p.kind !== "delete-text" && p.text.length > 0),
     );
-    const structural = batch.block
-      ? planBlocks(this.id, this.#store.snapshot(), batch.block)
+    const { block } = batch;
+    const structural = block
+      ? planBlocks(this.id, this.#store.snapshot(), block)
       : {};
-    const inlineContents = (batch.create ?? []).map(
+    const inlineContents = Array.from(
+      batch.create ?? [],
       ({ blockId, inlineContentId }) => ({ blockId, inlineContentId }),
     );
-    if (!batch.block && !payloads.length && !inlineContents.length)
+    if (!block && !payloads.length && !inlineContents.length)
       throw new TypeError("Empty command.");
     this.#store.applyChange({
       ...structural,
@@ -302,9 +311,10 @@ export class CollaborativeDocument {
       .materializeHistoricalState(token)
       .payloads.get(source);
     if (!value) throw new TypeError("Unknown source.");
-    const payloads = whole(destination.inlineContentId, value);
+    const { blockId, inlineContentId } = destination;
+    const payloads = whole(inlineContentId, value);
     this.#store.applyChange({
-      inlineContents: [destination],
+      inlineContents: [{ blockId, inlineContentId }],
       payloads,
       context: {
         ...admit(request, payloads),

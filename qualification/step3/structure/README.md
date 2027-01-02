@@ -1,5 +1,9 @@
 # Step 3 structural carrier and allocator qualification
 
+Step 4 uses the [shared Fugue allocator](../../../src/carrier/structure/fuguePosition.ts).
+Production supplies fresh UUIDs to the same deterministic allocation routine that the fixtures seed.
+The comparison below describes the original Step 3 candidates.
+
 This directory contains qualification-only concrete implementations for the second Step 3 merge unit. Production source
 owns only the accepted carrier-neutral structural and position-allocation abstractions under `src/carrier`. Production
 modules do not import these candidate adapters.

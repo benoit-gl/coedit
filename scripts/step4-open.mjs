@@ -3,6 +3,13 @@ import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 import { cpus } from "node:os";
+const history = process.argv.includes("--history");
+const growth = {
+  history: history ? 1020 : 2,
+  blocks: 0,
+  clients: 1,
+  precedingUnits: history ? 1 : 100000,
+};
 const app = "qualification/step3/comparison/unit10Browser.html";
 const server = await createServer({
   configFile: false,
@@ -29,6 +36,7 @@ try {
       browser: browser.version(),
       cpu: cpus()[0].model,
       node: process.version,
+      growth,
     }),
   );
   for (let i = 0; i < 3; i++) {
@@ -40,72 +48,73 @@ try {
       );
       await page.waitForFunction(() => !!globalThis.unit10);
       const cdp = await page.context().newCDPSession(page);
-      await page.evaluate(async (saved) => {
-        const { factory, makeBase, left } = await import("./unit10Browser.mjs");
-        const { pairedTrial } = await import("./unit10bBrowser.mjs");
-        const pair = pairedTrial(
-          { carrier: "yjs", aliceFirst: true, integrated: true },
-          factory,
-        );
-        const growth = {
-          history: 2,
-          blocks: 0,
-          clients: 1,
-          precedingUnits: 100000,
-        };
-        const bytes =
-          saved &&
-          Uint8Array.from(globalThis.atob(saved), (c) => c.charCodeAt(0));
-        globalThis.measureOpen = () => {
-          const data = pair.open(
-            () => bytes ?? makeBase("pace", growth, "all", pair),
-            growth,
+      await page.evaluate(
+        async ({ saved, growth }) => {
+          const { factory, makeBase, left } =
+            await import("./unit10Browser.mjs");
+          const { pairedTrial } = await import("./unit10bBrowser.mjs");
+          const pair = pairedTrial(
+            { carrier: "yjs", aliceFirst: true, integrated: true },
+            factory,
           );
-          globalThis.base = data;
-          const { alice, bob } = pair.loaded;
-          for (const { carrier } of [alice, bob])
-            if (
-              carrier.snapshot().payloads.get(left.inlineContentId).text !==
-              "blue green"
-            )
-              throw Error("open mismatch");
-          return [pair.report.setupMs, alice.loadMs, bob.loadMs];
-        };
-        globalThis.measureEdits = () => {
-          const c = pair.loaded.alice.carrier;
-          const inlineContentId = left.inlineContentId;
-          const t = globalThis.performance.now();
-          for (let j = 0; j < 100; j++) {
-            const event = { kind: "human", id: "local/" + j };
-            c.applyOrdinaryChange(
-              {
-                context: {
-                  actorId: "local",
-                  effectId: String(j),
-                  newOrigin: { ...event, agentId: "local" },
-                },
-                payloads: [
-                  {
-                    kind: "insert-text",
-                    inlineContentId,
-                    offset: 1 + j,
-                    text: "x",
-                    origin: event,
-                  },
-                ],
-              },
-              c.readOrdinaryTextRange(inlineContentId, 0, 0).revision,
+          const bytes =
+            saved &&
+            Uint8Array.from(globalThis.atob(saved), (c) => c.charCodeAt(0));
+          globalThis.measureOpen = () => {
+            const data = pair.open(
+              () => bytes ?? makeBase("pace", growth, "all", pair),
+              growth,
             );
-          }
-          const elapsed = globalThis.performance.now() - t;
-          if (
-            c.snapshot().payloads.get(inlineContentId).text !==
-            "b" + "x".repeat(100) + "lue green"
-          )
-            throw Error("edit mismatch");
-          return elapsed;
-        };
-      }, checkpoint);
+            globalThis.base = data;
+            const { alice, bob } = pair.loaded;
+            for (const { carrier } of [alice, bob])
+              if (
+                carrier.snapshot().payloads.get(left.inlineContentId).text !==
+                "blue green"
+              )
+                throw Error("open mismatch");
+            return [pair.report.setupMs, alice.loadMs, bob.loadMs];
+          };
+          globalThis.measureEdits = () => {
+            const c = pair.loaded.alice.carrier;
+            const inlineContentId = left.inlineContentId;
+            const t = globalThis.performance.now();
+            for (let j = 0; j < 100; j++) {
+              const event = {
+                kind: "human",
+                id: "ed100000-0000-4000-8000-" + String(j).padStart(12, "0"),
+              };
+              c.applyOrdinaryChange(
+                {
+                  context: {
+                    actorId: "local",
+                    effectId: String(j),
+                    newOrigin: { ...event, agentId: "local" },
+                  },
+                  payloads: [
+                    {
+                      kind: "insert-text",
+                      inlineContentId,
+                      offset: 1 + j,
+                      text: "x",
+                      origin: event,
+                    },
+                  ],
+                },
+                c.readOrdinaryTextRange(inlineContentId, 0, 0).revision,
+              );
+            }
+            const elapsed = globalThis.performance.now() - t;
+            if (
+              c.snapshot().payloads.get(inlineContentId).text !==
+              "b" + "x".repeat(100) + "lue green"
+            )
+              throw Error("edit mismatch");
+            return elapsed;
+          };
+        },
+        { saved: checkpoint, growth },
+      );
       for (const phase of ["measureOpen", "measureEdits"]) {
         await cdp.send("HeapProfiler.startSampling", {
           samplingInterval: 32768,

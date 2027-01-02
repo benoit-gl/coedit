@@ -156,7 +156,11 @@ export class ImmutableRunCarrier<
       native instanceof YjsImmutableRunDocument ? "yjs" : "automerge";
     this.activation = native.activate();
     const cold = this.activation.provider.view(this.activation.root);
-    this.view = new WarmNativeView(cold, this.activation.entries);
+    this.view = new WarmNativeView(
+      cold,
+      this.activation.entries,
+      this.activation.protocol.originIndex(),
+    );
     for (const entry of this.activation.entries)
       this.entries.set(encodeRefValue(entry.ref), entry);
     this.replicaUuid = native.freshReplicaUuid();
@@ -846,6 +850,7 @@ export class ImmutableRunCarrier<
     this.view.reset(
       this.activation.provider.view(this.activation.root),
       this.activation.entries,
+      this.activation.protocol.originIndex(),
     );
     this.entries.clear();
     for (const entry of this.activation.entries)

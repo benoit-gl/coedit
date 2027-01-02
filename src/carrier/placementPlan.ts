@@ -76,8 +76,9 @@ export function planBlocks(
     nodes.set(blockId, block);
     if (parentId) nodes.get(parentId)!.children.push(block);
   }
-  if (operation.kind === "DeleteBlock") {
-    const target = nodes.get(operation.blockId);
+  const { kind, blockId } = operation;
+  if (kind === "DeleteBlock") {
+    const target = nodes.get(blockId);
     if (!target || target.id === snapshot.rootId)
       throw new TypeError("Delete requires a live non-root Block.");
     const subtree: Block[] = [target];
@@ -85,10 +86,20 @@ export function planBlocks(
       for (const child of block.children) subtree.push(child);
     return { deleteBlockIds: subtree.map((block) => block.id) };
   }
-  const intent =
-    operation.kind === "CreateBlock"
-      ? { ...operation, tags: [], childrenPresentation: "sections" as const }
-      : operation;
+  if (kind !== "CreateBlock" && kind !== "MoveBlock")
+    throw new TypeError("Unsupported Block intent.");
+  const { parentId, index } = operation;
+  const intent: StructuralOperation =
+    kind === "CreateBlock"
+      ? {
+          kind,
+          blockId,
+          parentId,
+          index,
+          tags: [],
+          childrenPresentation: "sections",
+        }
+      : { kind, blockId, parentId, index };
   const plan = planStructuralOperationPlacements(
     { id: documentId, root: nodes.get(snapshot.rootId)! },
     flat(snapshot),

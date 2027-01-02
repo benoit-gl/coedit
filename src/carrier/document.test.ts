@@ -5,7 +5,10 @@ import { encodeMedia } from "./payload/media.js";
 import { parseMediaType } from "./payload/carrier.js";
 import { selectedStore } from "./selected.js";
 import { fuguePositionAllocator as allocator } from "./structure/fuguePosition.js";
-import { createYjsImmutableRunCarrierFactory } from "./immutableRuns/runCarrier.js";
+import {
+  YjsCarrier,
+  createYjsImmutableRunCarrierFactory,
+} from "./immutableRuns/runCarrier.js";
 
 const root = parseBlockId(crypto.randomUUID()),
   child = parseBlockId(crypto.randomUUID());
@@ -107,13 +110,26 @@ it("distinguishes syntax, native capability and exact representation", () => {
     mediaType,
     "text/markdown;variant=CommonMark",
     "text/plain;charset=ascii",
+  ]) {
+    expect(() =>
+      doc.apply(request("fail"), {
+        edits: [insert("X", b), raw(type, Uint8Array.of(65))],
+      }),
+    ).toThrow(/profile/u);
+    expect(doc.encode()).toEqual(before);
+  }
+  for (const type of [
     "text/plain;foo=1;FOO=2",
     "text/plain;",
     "text/plain ",
     "text/plain; x =1",
-    "text/plain",
-    "text/plain; charset=utf-8",
   ]) {
+    expect(() =>
+      doc.apply(request("fail"), { edits: [raw(type, Uint8Array.of(65))] }),
+    ).toThrow();
+    expect(doc.encode()).toEqual(before);
+  }
+  for (const type of ["text/plain", "text/plain; charset=utf-8"]) {
     expect(() =>
       doc.apply(request("fail"), {
         edits: [insert("X", b), raw(type, Uint8Array.of(255))],
@@ -282,4 +298,222 @@ it("normalizes exact collisions in the insertion command and records residual li
     ids[1],
     ids[2],
   ]);
+});
+
+it("reserves raw material before allocating or reading a subsequent member", () => {
+  const doc = seed();
+  const before = doc.encode();
+  const later = {
+    ...text("later"),
+    get text(): string {
+      throw new Error("read too far");
+    },
+  };
+  for (const first of [
+    raw("image/png", Uint8Array.of(0, 1)),
+    raw("text/plain", new TextEncoder().encode("😀")),
+  ]) {
+    expect(() =>
+      doc.apply(request("retry", 1), { edits: [first, later] }),
+    ).toThrow(/capacity/u);
+    expect(doc.encode()).toEqual(before);
+  }
+  expect(() => doc.apply(request("retry", -1), { edits: [later] })).toThrow(
+    /allowance/u,
+  );
+  doc.apply(request("retry", 4), {
+    edits: [raw("text/plain", new TextEncoder().encode("😀"))],
+  });
+  expect(doc.clone().project().payloads.get(a)).toMatchObject({ text: "😀" });
+});
+
+it("cannot revive a deleted owner with another operation in the same batch", () => {
+  const doc = seed();
+  const before = doc.encode();
+  const remove = { kind: "DeleteBlock", blockId: child } as const;
+  const id = parseInlineContentId(crypto.randomUUID());
+  for (const batch of [
+    { edits: [insert("X")] },
+    {
+      create: [{ blockId: child, inlineContentId: id }],
+      edits: [text("X", "text/plain", id)],
+    },
+  ]) {
+    expect(() =>
+      doc.apply(request("delete"), { block: remove, ...batch }),
+    ).toThrow();
+    expect(doc.encode()).toEqual(before);
+  }
+  doc.apply(request("delete"), { block: remove, edits: [insert("X", b)] });
+  expect(doc.clone().project().payloads.has(a)).toBe(false);
+});
+
+it("keeps retained Origins and entities in one namespace on write, load and union", () => {
+  const doc = seed();
+  const peer = doc.clone();
+  doc.apply(request("write"), { edits: [insert("X")] });
+  const id = doc.effects().get('["Alice","write"]')!.newOrigin!.id;
+  const creation = { block: { ...block, blockId: parseBlockId(id) } };
+  const before = doc.encode();
+  expect(() => doc.apply(request("create"), creation)).toThrow(/identity/u);
+  expect(() =>
+    doc.clone().apply(request("create"), {
+      create: [{ blockId: root, inlineContentId: parseInlineContentId(id) }],
+      edits: [text("x", "text/plain", parseInlineContentId(id))],
+    }),
+  ).toThrow(/identity/u);
+  peer.apply(request("create"), creation);
+  expect(() => doc.merge(peer.encode())).toThrow(/Origin/u);
+  expect(() => peer.merge(before)).toThrow(/Origin/u);
+  expect(doc.encode()).toEqual(before);
+});
+
+it("rejects concurrent creation of one Block but permits concurrent moves", () => {
+  const doc = Doc.create(root),
+    peer = doc.clone();
+  doc.apply(request("left"), { block });
+  peer.apply(request("right"), { block });
+  const before = doc.encode();
+  expect(() => doc.merge(peer.encode())).toThrow(/multiple creation/u);
+  expect(doc.encode()).toEqual(before);
+  const sibling = parseBlockId(crypto.randomUUID());
+  doc.apply(request("next"), { block: { ...block, blockId: sibling } });
+  const other = doc.clone();
+  doc.apply(request("up"), {
+    block: { ...block, kind: "MoveBlock", index: 0 },
+  });
+  other.apply(request("down"), {
+    block: { ...block, kind: "MoveBlock", parentId: sibling },
+  });
+  const moved = doc.encode();
+  doc.merge(other.encode());
+  other.merge(moved);
+  expect(doc.clone().project()).toEqual(other.project());
+});
+
+it("keeps edits on the losing generation observable without changing the concurrent winner", () => {
+  const left = seed(),
+    right = left.clone();
+  left.apply(request("a"), { edits: [text("abc", "text/markdown")] });
+  left.apply(request("edit"), { edits: [insert("X")] });
+  const token = left.capture();
+  const bytes = Uint8Array.of(0, 255);
+  right.apply(request("z"), { edits: [raw("image/png", bytes)] });
+  const before = left.encode();
+  left.merge(right.encode());
+  right.merge(before);
+  for (const doc of [left.clone(), right.clone()]) {
+    expect(doc.project().payloads.get(a)).toMatchObject({
+      kind: "opaque",
+      bytes,
+    });
+    expect(doc.project(token).payloads.get(a)).toMatchObject({
+      text: "aXbc",
+      mediaType: "text/markdown",
+    });
+    expect(doc.origins().size).toBe(4);
+  }
+  expect(left.project()).toEqual(right.project());
+});
+
+it("charges precisely the native material it publishes, including typed-array subviews", () => {
+  const doc = seed();
+  for (const op of [text("a"), insert("a")]) {
+    let reads = 0;
+    doc.apply(request(op.kind, 2), {
+      edits: [
+        {
+          ...op,
+          get text() {
+            return ++reads === 1 ? "A" : "changed";
+          },
+        },
+      ],
+    });
+    expect(reads).toBe(1);
+  }
+  expect(doc.clone().project().payloads.get(a)).toMatchObject({ text: "AA" });
+  class Subview extends Uint8Array {
+    public override get byteLength(): number {
+      return 0;
+    }
+  }
+  const value = new Subview(Uint8Array.of(0, 65, 66, 0).buffer, 1, 2);
+  for (const [type, cost] of [
+    ["text/plain", 4],
+    ["image/png", 2],
+  ] as const) {
+    const edits = [raw(type, value)];
+    expect(() => doc.apply(request(type, cost - 1), { edits })).toThrow(
+      /capacity/u,
+    );
+    doc.apply(request(type, cost), { edits });
+    const checkpoint = doc.capture();
+    expect(doc.clone().raw(checkpoint, a).bytes).toEqual(Uint8Array.of(65, 66));
+  }
+});
+
+it("captures one owner for the whole duplicate command, including its reopen evidence", () => {
+  const doc = seed();
+  const id = parseInlineContentId(crypto.randomUUID());
+  let reads = 0;
+  const token = doc.capture();
+  doc.duplicate(request("copy"), token, a, {
+    inlineContentId: id,
+    get blockId() {
+      return ++reads === 1 ? root : child;
+    },
+  });
+  expect(reads).toBe(1);
+  const copy = doc.clone().project();
+  expect(copy.owners.get(id)).toBe(root);
+  expect(copy.payloads.get(id)).toEqual(copy.payloads.get(a));
+});
+
+it("rejects symbolic fixture Origin IDs before publication and on every production ingress", () => {
+  const doc = seed();
+  const before = doc.encode();
+  const origin = { kind: "human" as const, id: "alice/fixture" };
+  const change = {
+    context: {
+      actorId: "alice",
+      effectId: "fixture",
+      newOrigin: { ...origin, agentId: "alice" },
+    },
+    payloads: [{ ...insert("!"), origin }],
+  };
+  expect(() => selectedStore.load(before).applyChange(change)).toThrow(
+    /Origin UUID/u,
+  );
+  const fixture = createYjsImmutableRunCarrierFactory(allocator, allocator, {
+    purePositionDecoder: true,
+  }).load(before);
+  if (!(fixture instanceof YjsCarrier))
+    throw new Error("Expected a Yjs fixture.");
+  fixture.applyChange(change);
+  expect(() => Doc.load(fixture.encode())).toThrow(/Origin UUID/u);
+  expect(() => doc.merge(fixture.encode())).toThrow(/Origin UUID/u);
+  expect(() => doc.receive(fixture.lastUpdate())).toThrow(/Origin UUID/u);
+  expect(doc.encode()).toEqual(before);
+});
+
+it("rejects unsupported Block intents without writing a placement or reserving an effect", () => {
+  const doc = seed();
+  const before = doc.encode();
+  const unsupported = {
+    kind: "SetChildrenPresentation",
+    blockId: child,
+    value: "flow",
+  } as const;
+  expect(() =>
+    doc.apply(request("retry"), {
+      // @ts-expect-error Exercise a JavaScript host forwarding a different domain operation.
+      block: unsupported,
+      edits: [insert("X")],
+    }),
+  ).toThrow(/Unsupported Block intent/u);
+  expect(doc.encode()).toEqual(before);
+  expect(doc.effects().size).toBe(1);
+  doc.apply(request("retry"), { edits: [insert("X")] });
+  expect(doc.clone().project().payloads.get(a)).toMatchObject({ text: "aXbc" });
 });

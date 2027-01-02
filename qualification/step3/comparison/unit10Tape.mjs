@@ -54,3 +54,21 @@ export function receiptObservations(remote, keys) {
       : {}),
   };
 }
+
+// Allocate a distinct UUID-v4 range for each scripted source. Both writers
+// and both carriers must agree even when the trial reverses their order.
+const eventRanges = [
+  "alice/seed",
+  "alice/key-",
+  "bob/correction-",
+  "bob/insert-",
+  "bob/offline-insert",
+  "background/",
+];
+export function tapeOriginId(label) {
+  const match = /^(.*?)([0-9]*)$/u.exec(label);
+  const range = eventRanges.indexOf(match[1]);
+  if (range < 0 || match[2].length > 12)
+    throw Error("Unrecognized scripted Origin " + label);
+  return "ed00000" + range + "-0000-4000-8000-" + match[2].padStart(12, "0");
+}

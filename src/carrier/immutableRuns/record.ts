@@ -1805,8 +1805,23 @@ function entryFromRecord(record: CanonicalRecordV1): CanonicalRecordEntry {
   });
 }
 
+// Only the normalized, deeply frozen tuples produced by this module can be
+// reused. A structural copy, even a frozen one, must be decoded from its key.
+const verifiedEntries = new WeakSet<CanonicalRecordEntry>();
+
+/** Reuse the exact verified entry when packing or replaying in this process. */
+export function verifiedEntry(
+  entry: CanonicalRecordEntry,
+): CanonicalRecordEntry {
+  return verifiedEntries.has(entry)
+    ? entry
+    : decodeRecordKeyV1(entry.key, true);
+}
+
 function freezeEntry(entry: CanonicalRecordEntry): CanonicalRecordEntry {
-  return Object.freeze(entry);
+  Object.freeze(entry);
+  verifiedEntries.add(entry);
+  return entry;
 }
 
 function sha256Hex(value: string): string {
