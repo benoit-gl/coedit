@@ -13,6 +13,10 @@ export type {
   ChildrenPresentation,
   InlineContent,
   InlineContentValue,
+  InlinePayload,
+  AttributedSpan,
+  PayloadOrigin,
+  PayloadOriginKind,
   StructuralDocument,
 } from "./model.js";
 export { createEmptyInlineContentValue } from "./model.js";

@@ -1,8 +1,6 @@
 import { fuguePositionAllocator } from "../structure/fuguePosition.ts";
-import {
-  createYjsImmutableRunCarrierFactory,
-  createAutomergeImmutableRunCarrierFactory,
-} from "../immutableRuns/automergeCarrier.ts";
+import { createAutomergeImmutableRunCarrierFactory } from "../immutableRuns/automergeCarrier.ts";
+import { selectedStore } from "../../../src/carrier/regression.ts";
 import { commandByteOptions } from "../immutableRuns/commandByteFixture.ts";
 import { projectOrigins } from "../integrated/originCatalog.ts";
 import * as A from "@automerge/automerge";
@@ -29,13 +27,13 @@ export function pairedTrial(
 ) {
   const yjs = carrier === "yjs";
   const source = integrated
-    ? (yjs
-        ? createYjsImmutableRunCarrierFactory
-        : createAutomergeImmutableRunCarrierFactory)(
-        fuguePositionAllocator,
-        fuguePositionAllocator,
-        commandByteOptions,
-      )
+    ? yjs
+      ? selectedStore
+      : createAutomergeImmutableRunCarrierFactory(
+          fuguePositionAllocator,
+          fuguePositionAllocator,
+          commandByteOptions,
+        )
     : yjs
       ? { create: createYjsCommandCarrier, load: loadYjsCommandCarrier }
       : factory(undefined, "all");

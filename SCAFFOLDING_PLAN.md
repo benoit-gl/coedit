@@ -1,7 +1,7 @@
 # Coedit document-engine MVP scaffolding plan
 
 **Status:** Steps 0–3 are complete. [Gate B](docs/decisions/0012-collaborative-carrier.md) selected
-Yjs with immutable command bytes and Fugue for structural placement. Step 4 is next.
+Yjs with immutable command bytes and Fugue for structural placement. Step 4 is in progress.
 [Typing interruptions](qualification/step3/comparison/UNIT11B_RESULTS.md) block
 [production acceptance](#continuous-typing-optimization-and-acceptance).
 
@@ -509,6 +509,17 @@ supported representation profiles. Unsupported profiles fail explicitly instead 
 metadata, or capability class. One logical collaborative document contains the accepted flat Block carrier and
 Block-local payload namespaces, transacts across structure and several InlineContents, and supports
 semantic-update-over-delete. The selected carrier suite remains a production regression suite.
+
+#### Implementation sequence
+
+1. Bind the validated command store to Fugue, require catalog attribution, and keep benchmark access
+   separate from the [headless document](src/carrier/document.ts).
+2. Exercise structural commands and payload batches together. Verify raw media, admission and retry,
+   copies, clipboard provenance, restore, concurrent delivery, recovery and exact collision behavior.
+3. Mount the selected store, compare fresh and fixture opening costs, optimize measured allocation sites
+   and retain the [diagnostics and limitations](qualification/step4/README.md).
+4. Apply the following independent typing gate before closing this step. Steps 5 and 6 retain ownership
+   of permanent History and Range lineage.
 
 #### Continuous typing optimization and acceptance
 

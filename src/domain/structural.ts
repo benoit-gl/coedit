@@ -52,7 +52,7 @@ export type StructuralOperation =
       readonly index: number;
       /** Tags to normalize and assign to the new InlineContent. */
       readonly tags: readonly string[];
-      /** Typed opaque empty content value required by Step 2. */
+      /** Detached content or opaque planning placeholder. */
       readonly content: InlineContentValue;
     }
   | {

@@ -59,6 +59,10 @@ Only export a symbol used outside its module. Do not create mutable exported bin
 a directory accidentally. Carrier, repository, and codec types remain private unless an authoritative public contract
 deliberately exposes a carrier-neutral form.
 
+The carrier's [regression entry point](../src/carrier/regression.ts) is reserved for the Step 3
+comparison suite. It lets the fixtures exercise the production implementation and inspect private
+records without granting application modules that access. Other subsystems use the carrier index.
+
 The architecture rule set grows with implemented directories. A legitimate new dependency edge requires an architecture
 review and a rule/configuration update in the same change; it is not bypassed with an unexplained lint suppression.
 

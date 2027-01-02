@@ -2,7 +2,8 @@
 
 Coedit is a browser-first collaborative document engine. Steps 1–3 are complete.
 [Gate B](docs/decisions/0012-collaborative-carrier.md) selected Yjs with immutable command bytes
-and Fugue for structural positions. Step 4 will implement the collaborative core.
+and Fugue for structural positions. [Step 4](qualification/step4/README.md) is in progress.
+The headless core implements the selected path.
 [Continuous typing](SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance) must pass
 before production acceptance. The [unit 11 comparison](qualification/step3/comparison/UNIT11_RESULTS.md),
 [Yjs investigation](qualification/step3/comparison/evidence/unit10b/README.md) and

@@ -1,7 +1,7 @@
 # InlineContent payload contract
 
 **Status:** Gate B closed the carrier and mixed-operation decisions.
-Media Type syntax is fixed. Parser implementation and raw-media processing remain Step 4 decisions.
+Media Type syntax is fixed. Section 6 records the Step 4 implementation and raw profiles.
 
 ## 1. Purpose and authority
 
@@ -205,9 +205,17 @@ For an allowlisted text payload, raw/coarse input and output cross a byte bounda
 Step 3 uses representative test codecs only to prove that this boundary is independent of carrier selection. Those
 fixtures are not the production codec selection and do not freeze a charset or parameter matrix.
 
-Step 4 selects and qualifies a production parser implementation for the fixed Media Type syntax contract and the first
-raw-media processor with its supported representation profiles. The selected raw-media capabilities may be deliberately
-small. Later raw-media profile support can expand without changing document semantics or stored Media Type values.
+Step 4 uses the [in-tree parser](../src/carrier/payload/carrier.ts) for §3, including quoted pairs,
+restricted names, duplicate detection and full input consumption. The [raw processor](../src/carrier/payload/media.ts)
+accepts both allowlisted types with no parameters or only an explicit UTF-8 charset. Compare charset
+values ASCII case-insensitively after unquoting. Reject every other parameter combination at the raw
+boundary, including variants and flowed text. Native edits and checkpoint recovery still preserve these labels.
+
+Use fatal UTF-8 decoding with BOM handling disabled so an initial U+FEFF survives. Reject lone surrogates
+before encoding. Preserve line endings and all other characters. Opaque media always bypass the text
+codec. The [headless fixtures](../src/carrier/document.test.ts) and
+[Chromium cases](../qualification/step4/document.browser.test.ts) cover this policy. Additional raw
+profiles can be selected later without rewriting stored values.
 Parser upgrades require conformance regression evidence for the fixed syntax and type/subtype classification rules.
 
 The selected carrier can use its own binary encoding for replication and persistence. Carrier bytes are not the raw

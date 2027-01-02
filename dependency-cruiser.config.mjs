@@ -28,8 +28,14 @@ export default {
     {
       name: "carrier-through-supported-entry-point",
       severity: "error",
-      from: { pathNot: "^src/carrier(?:/|$)" },
+      from: { pathNot: "^(?:src/carrier|qualification/step3)(?:/|$)" },
       to: { path: "^src/carrier/(?!index\\.ts$)" },
+    },
+    {
+      name: "qualification-through-carrier-entry-points",
+      severity: "error",
+      from: { path: "^qualification/step3/" },
+      to: { path: "^src/carrier/(?!(?:index|regression)\\.ts$)" },
     },
     {
       name: "no-production-to-qualification",

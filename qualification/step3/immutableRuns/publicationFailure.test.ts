@@ -20,18 +20,23 @@ vi.mock("@automerge/automerge", async (importOriginal) => {
   const actual = await importOriginal<typeof A>();
   return { ...actual, change: vi.fn(actual.change) };
 });
-vi.mock("./commands.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof commands>();
-  return {
-    ...actual,
-    prepareImmutableRunApplyCommandV1: vi.fn(
-      actual.prepareImmutableRunApplyCommandV1,
-    ),
-  };
-});
+vi.mock(
+  "../../../src/carrier/immutableRuns/commands.js",
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof commands>();
+    return {
+      ...actual,
+      prepareImmutableRunApplyCommandV1: vi.fn(
+        actual.prepareImmutableRunApplyCommandV1,
+      ),
+    };
+  },
+);
 
 const actualNative = await vi.importActual<typeof A>("@automerge/automerge");
-const actualCommands = await vi.importActual<typeof commands>("./commands.js");
+const actualCommands = await vi.importActual<typeof commands>(
+  "../../../src/carrier/immutableRuns/commands.js",
+);
 const root = parseBlockId("e9000000-0000-4000-8000-000000000001");
 const inline = parseInlineContentId("e9000000-0000-4000-8000-000000000002");
 const otherInline = parseInlineContentId(

@@ -382,10 +382,10 @@ forge another Contributor's Origin.
 
 ### Gate B implementation choice
 
-Use one private GC-enabled Yjs document with a [binary command map](../qualification/step3/immutableRuns/yjsByteStore.ts)
+Use one private GC-enabled Yjs document with a [binary command map](../src/carrier/immutableRuns/yjsByteStore.ts)
 (`Y.Map<Uint8Array>` named `commands`).
 Each authored command appends one immutable entry. The key is the hexadecimal SHA-256 digest of the value.
-The [value](../qualification/step3/immutableRuns/yjsCommandHistory.ts) is the UTF-8 encoding of the canonical
+The [value](../src/carrier/immutableRuns/yjsCommandHistory.ts) is the UTF-8 encoding of the canonical
 packed record message, including the manifest and any required join. Its records describe structure, text runs,
 observed erasures, payload descriptors, Origins and effects. An opaque replacement supplies its complete
 bytes and Origin. Text replacements start a generation, with fine edits referencing that generation.
@@ -395,7 +395,7 @@ Use the pinned Yjs update encoding (`encodeStateAsUpdate` for a full native chec
 update for an incremental append). Validate keys, clocks, command dependencies and material before adoption.
 Exact duplicates are idempotent. Retry an ordinary update with missing predecessors. For multiple tips, derive
 the deterministic join from the ordered references and store it with the next dependent command.
-Verified [observations](../qualification/step3/immutableRuns/yjsNativeDocument.ts) can occupy their own entries
+Verified [observations](../src/carrier/immutableRuns/yjsNativeDocument.ts) can occupy their own entries
 without advancing the semantic frontier. Rebuild projections and indexes from accepted records. A torn write
 quarantines its writer until [recovery](../qualification/step3/immutableRuns/commandRecovery.test.ts)
 from the accepted checkpoint and updates with a fresh replica identity.
@@ -405,6 +405,17 @@ losing branches and Range lineage. No destructive history compaction is qualifie
 identify the Step 4 baseline. The portable container, durable History codec and network protocol have separate gates.
 
 ### Production transition
+
+The [private document adapter](../src/carrier/document.ts) binds the document identity to the immutable
+genesis record UUID and validates the [selected configuration](../src/carrier/selected.ts) on load and
+publication. A capture is a local or replicated observation. It does not implement Step 5 History.
+The adapter owns placement and immutable ownership, without deriving logical InlineContent order from
+map iteration. The host supplies actor/effect identities and per-request allowances. Raw profile selection
+is recorded in [the payload contract](INLINE_CONTENT_PAYLOADS.md#6-rawcoarse-media-representation-boundary).
+
+The [comparison fixtures](../qualification/step3/comparison/README.md) retain the rejected implementations
+for paired controls, reproducible Gate B evidence and possible requalification. Only the selected byte
+store is wired into the document adapter.
 
 During Step 3, candidate implementations can coexist on `main` as qualification code. `CODING_STYLE.md` owns the
 qualification source placement and production dependency boundary. Shared qualification contracts remain private unless

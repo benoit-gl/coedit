@@ -142,7 +142,7 @@ not arbitrary product-level numeric limits unless a separate requirement establi
 
 ## 8. Selection record
 
-Select [Fugue 3.0.0](../qualification/step3/structure/fuguePosition.ts) for structural positions.
+Select [Fugue 3.0.0](../src/carrier/structure/fuguePosition.ts) for structural positions.
 Use a fresh UUID-v4 allocation identity for each ordered burst, compare validated position strings
 by raw string order for both comparators and keep the stable BlockId tie-break. Move a run with fresh
 positions. [ADR 0012](decisions/0012-collaborative-carrier.md) records the parentage failures that
@@ -154,8 +154,10 @@ In the [measured rows](../qualification/step3/comparison/evidence/unit11/positio
 and integrated regressions on changes.
 The tested concurrent Fugue runs had no complete collisions or interleaving.
 This does not guarantee either property under arbitrary concurrency or establish an exhaustion bound.
-Retain §4 and the structural normalization policy. Suppression of normalization-only resurrection
-remains unproven on the integrated path. Verify this exceptional case in Step 4.
+Retain §4 and the structural normalization policy. The [integrated three-way collision](../src/carrier/document.test.ts)
+exercises the residual case from the structural model. A normalized stationary Block receives a
+placement and live token with the insertion. It can survive a concurrent delete. Both delivery
+orders and reload preserve that outcome. Normalization adds no separate user command.
 
 ## 9. Consequences
 
