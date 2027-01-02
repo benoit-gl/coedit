@@ -154,6 +154,56 @@ Rank the differences after subtraction. If either frame is absent the pair lacks
 and its median stays blank. Unsupported metrics are blank. Keep these comparisons within
 one job. A later rerun may use a different CPU.
 
+### Local renderer diagnostic
+
+Use the [trace workflow](../../../.github/workflows/step3-stall-trace.yml) or a fresh pair of directories
+on one machine. As above, bootstrap and verify the checkout first.
+
+```sh
+node scripts/step3-unit10b.mjs --stalls --out step3-evidence/stalls
+node scripts/step3-four-way-audit.mjs step3-evidence/stalls step3-evidence/tables --stalls --raw
+```
+
+Add `--smoke` to both commands for a short baseline run with both write schedules.
+To replay the hosted journals alone, extract `step3-stall-trace` into the input directory and
+omit `--raw`. For full verification extract `step3-chromium-traces` alongside those journals.
+The raw replay checks each gzip digest and reconstructs the marked thread's duration events
+directly from Chromium. Verify the source manifest and host as for the four-editor comparison.
+
+The [schedule](../../../scripts/step3-stall-trace.mjs) retains local 60 ms input, two histories,
+both integrated candidates and bare ProseMirror. Each group warms each page with 27 inputs and
+repeats 450 inputs per editor in opposite orders with both writer orderings. Use normal writes
+for long history first, then hold writes for the large edit, then invert both conditions in
+that order. Each group gets fresh contexts. Within a group each integrated page reuses the
+serialized base. The bare view repeats in each group and never opens IndexedDB.
+
+- `normal` starts each write from the usual timer. `held` still extracts the published update,
+  but a diagnostic promise prevents the timer and transaction until the end mark after two
+  animation callbacks following the drive. Both schedules require the original journal, replay and
+  mounted checks. Record the intentional storage backlog and drain. Holding updates in
+  memory during typing would change failure behavior and is only an experimental control.
+- A page mark at either end of the drive identifies the renderer process and thread and
+  relates Chromium microseconds to page milliseconds. Check the end mark against that
+  mapping and pair every keydown with its `EventDispatch` span in order. Allow 1 ms
+  for clock alignment in this diagnostic. Check the trace loss flag. Tracing can perturb timing.
+- In `traces.csv`, iteration zero marks warmup. `applyMax` spans the call to
+  `applyOrdinaryChange`. The nested `nativeMax` spans the adapter's `native.publish`,
+  including encoding and index work. To reproduce the additional sensitivity estimates,
+  subtract 2× or 3× each maximum from 60 ms. Use the journal's `publishedAt - applyStartedAt`
+  and `nativeEnd - nativeStart` before rounding. Keep waits and storage unscaled.
+- In `windows.csv` keep the largest callback gap, gaps of at least 50 ms, buffered long
+  animation frames, issue-to-keydown waits of at least 1/60 second, superseded keys and
+  observations later than the next deadline. These experimental filters select intervals to
+  inspect under this diagnostic. They set no acceptance threshold. The same pause can appear
+  in several rows. A missing key's window ends at the next keydown, with no inferred frame.
+- The [analysis](../../../scripts/step3-stall-trace-report.mjs) clips spans to each window
+  within the marks and counts nested or overlapping spans once per column. Columns overlap.
+  Task, function and GC times use renderer `RunTask`, `FunctionCall`, and `MajorGC`, `MinorGC`
+  or `V8.GC*` events. `pendingWriteMs` measures outstanding transactions, including waits.
+  For the task with the largest overlap, duration and thread CPU refer to the **whole task**.
+  Time outside a recorded task cannot by itself establish descheduling. Traces capture
+  neither every browser activity nor physical display output.
+
 ### Admission and retained material
 
 Use the following commands in separate processes. The first three opt into command bytes for the
