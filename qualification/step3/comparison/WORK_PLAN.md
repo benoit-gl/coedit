@@ -375,3 +375,18 @@ preserve both selection endpoints and check each key before the next one. Compar
 and time to a matching callback separately. Keep the existing integrated correctness checks, processing
 scenarios and raw journals. Treat shared pauses and differences as evidence for investigation.
 A control cannot excuse an interruption or decide Gate B.
+
+### Trace the renderer during local typing
+
+Investigate the [long pauses](FOUR_WAY_RESULTS.md) on one runner with local input every
+60 ms after the long history and after the large preceding change. Repeat both orders with
+bare ProseMirror, Yjs and Automerge. Correlate driver issue, keydown, publication, storage
+and frame times with renderer tasks, thread CPU time and garbage collection. Check that
+every traced key corresponds to the same input in the journal.
+
+Compare ordinary writes with a diagnostic that holds the same native updates until after
+typing, then drains them to IndexedDB and verifies recovery. Preserve the backlog. Keep
+these traces separate from the uninstrumented comparison. A pause reproduced without
+in-burst writes does not require those writes. Shared symptoms alone cannot identify a
+shared cause. Leave pauses unexplained when the traces cannot distinguish the mechanisms.
+This experiment changes no eligibility rule, persistence contract or production scheduling.
