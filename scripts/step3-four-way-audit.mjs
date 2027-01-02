@@ -1,4 +1,4 @@
-// node scripts/step3-four-way-audit.mjs EXTRACTED_ARTIFACT NEW_DIRECTORY [--smoke]
+// node scripts/step3-four-way-audit.mjs EXTRACTED_ARTIFACT NEW_DIRECTORY [--smoke] [--stalls [--raw]]
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -12,6 +12,8 @@ import {
   verifyFourWay,
 } from "./step3-four-way-report.mjs";
 import { operationRanks, times } from "./step3-unit10b-report.mjs";
+import { traceCells, traceEditors } from "./step3-stall-trace.mjs";
+import { diagnose } from "./step3-stall-trace-report.mjs";
 import { rebuildTrial } from "./step3-unit11b-audit.mjs";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -172,11 +174,15 @@ function csv(rows) {
 }
 
 /** Audit one serial job, including every warmup and every repeated condition. */
-export function audit(directory, profile) {
+export function audit(directory, profile, tracing = false, raw = false) {
+  assert(!raw || tracing);
+  const participants = tracing ? traceEditors : editors;
+  const traces = [],
+    windows = [];
   const summary = JSON.parse(readFileSync(join(directory, "summary.json")));
-  assert.equal(summary.fourWay, true);
+  assert.equal(tracing ? summary.stalls : summary.fourWay, true);
   assert.equal(summary.profile, profile);
-  const cells = fourWayCells(profile);
+  const cells = tracing ? traceCells(profile) : fourWayCells(profile);
   assert.deepEqual(summary.planned, cells.flat());
   assert.equal(summary.runs.length, summary.planned.length);
   assert(!summary.error);
@@ -187,6 +193,7 @@ export function audit(directory, profile) {
     processing = [];
   let index = 0;
   for (const cell of cells) {
+    const condition = tracing ? { storage: cell[0].storage } : {};
     const bases = new Map(),
       expected = new Map();
     const group = cell.map((spec) => {
@@ -207,23 +214,44 @@ export function audit(directory, profile) {
           assert.equal(map.get(key), hash);
         }
       }
-      stalls.push(...interruptions(run));
+      if (tracing) {
+        const diagnosis = diagnose(
+          run.trial,
+          journal,
+          raw ? readFileSync(join(directory, journal + ".gz")) : undefined,
+        );
+        traces.push(diagnosis.summary);
+        windows.push(...diagnosis.details);
+      }
+      for (const issue of interruptions(run))
+        stalls.push({ ...condition, ...issue });
       if (!spec.warmup) {
-        absolute.push(observations(run));
+        absolute.push({ ...condition, ...observations(run) });
         for (const stage of stored.headroom ?? [])
-          processing.push({ journal, carrier: spec.carrier, ...stage });
+          processing.push({
+            ...condition,
+            journal,
+            carrier: spec.carrier,
+            ...stage,
+          });
       }
       return run;
     });
-    ranks.push(...operationRanks(cell, group, editors));
+    ranks.push(
+      ...operationRanks(cell, group, participants).map((r) => ({
+        ...condition,
+        ...r,
+      })),
+    );
     for (const iteration of [1, 2]) {
       const runs = group.filter((r) => r.row.iteration === iteration);
       const { axis, cadence, delivery } = cell[0];
-      for (const [i, left] of editors.entries()) {
+      for (const [i, left] of participants.entries()) {
         const a = runs.find((r) => r.row.carrier === left);
-        for (const right of editors.slice(0, i)) {
+        for (const right of participants.slice(0, i)) {
           const b = runs.find((r) => r.row.carrier === right);
           differences.push({
+            ...condition,
             axis,
             cadence,
             delivery,
@@ -246,6 +274,7 @@ export function audit(directory, profile) {
   );
   assert.equal(summary.status, summary.complete ? "recorded" : "incomplete");
   const operations = ranks.map((r) => ({
+    ...(tracing ? { storage: r.storage } : {}),
     axis: r.axis,
     cadence: r.cadence,
     delivery: r.delivery,
@@ -260,7 +289,14 @@ export function audit(directory, profile) {
     p99lower: r.p99.lowerMs,
     p99upper: r.p99.upperMs,
   }));
-  return { absolute, differences, stalls, operations, processing };
+  return {
+    absolute,
+    differences,
+    stalls,
+    operations,
+    processing,
+    ...(tracing ? { traces, windows } : {}),
+  };
 }
 
 if (
@@ -269,12 +305,16 @@ if (
 ) {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
-    options: { smoke: { type: "boolean" } },
+    options: {
+      smoke: { type: "boolean" },
+      stalls: { type: "boolean" },
+      raw: { type: "boolean" },
+    },
   });
   assert.equal(positionals.length, 2);
   const [source, target] = positionals;
   const profile = values.smoke ? "smoke" : "full";
-  const tables = audit(source, profile);
+  const tables = audit(source, profile, values.stalls, values.raw);
   mkdirSync(target);
   for (const [name, rows] of Object.entries(tables)) {
     if (rows.length) writeFileSync(join(target, name + ".csv"), csv(rows));

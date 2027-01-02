@@ -118,7 +118,7 @@ function checkpoint() {
         cell,
         collected[i],
         withControls ? participants : undefined,
-      ),
+      ).map((row) => (stalls ? { storage: cell[0].storage, ...row } : row)),
     );
   }
   write("summary.json", report);
