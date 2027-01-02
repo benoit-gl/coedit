@@ -226,8 +226,7 @@ case where normalization can keep a Block alive.
 
 ## 8. Position-order requirements
 
-The position scheme is not frozen by this document. Step 3 must qualify an established dense-order technique instead of
-inventing an ad hoc alphabetic midpoint format.
+Gate B selected [Fugue](STRUCTURAL_POSITION_ALLOCATOR.md#8-selection-record) under the allocator abstraction.
 
 The selected scheme must provide these properties:
 
@@ -360,11 +359,10 @@ steps are implemented.
 
 ## 13. What remains open
 
-Step 3 must select the concrete position allocator and prove its behavior. Step 4 implements it behind the accepted
-allocator abstraction. Gate B also records the carrier-private deterministic whole-payload replacement tie-break
-required by `INLINE_CONTENT_PAYLOADS.md`. The exact encoded `Placement` scalar, activity/liveness encoding,
-Media-Type-labelled payload nesting, replacement-register encoding, existence-conflict mapping, carrier transaction
-format, and adapter-private metadata are implementation decisions.
+Step 4 implements the selected allocator and the [Gate B register](INLINE_CONTENT_PAYLOADS.md#10-convergence-of-whole-payload-replacement)
+in the [private command representation](MVP_IMPLEMENTATION_SPEC.md#gate-b-implementation-choice).
+Production placement and liveness encoding details stay private. They must preserve the ordering,
+atomicity and update-over-delete behavior above.
 
 Network transport, authorization, causal envelope encoding, retained-History storage, and the complete post-MVP offline
 structural-conflict UX remain outside this contract.

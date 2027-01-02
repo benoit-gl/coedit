@@ -84,8 +84,9 @@ characterization, environment capture, and other selection evidence needed to re
 machine-readable raw results as GitHub Actions artifacts for review and debugging rather than committing bulky run
 output. Treat the committed fixture profile, method, and summarized evidence as the durable qualification record;
 Actions artifacts are supplementary. The resource-admission decision can use an adaptive host/runtime-dependent
-mechanism or record that no additional explicit finite guard is needed when safe atomic failure is demonstrated. It does
-not select the production Media Type parser implementation, raw-media processor, or supported representation profiles.
+mechanism. [Gate B](decisions/0012-collaborative-carrier.md) chose supplied budgets. Exercise admission
+at, below and beyond those budgets in production, including retry and private clipboard fallback.
+Step 4 owns the production Media Type parser, raw-media processor and supported representation profiles.
 Yjs v14 is rerun only after stable release; Loro remains a benchmark unless a later decision changes the candidate set.
 
 ### 4.1 Step 1 tooling and platform evidence
@@ -223,11 +224,10 @@ Verify:
 
 Do not require the carrier to merge opaque payload bytes or the internal structure of an opaque payload.
 
-Gate B must select and record mixed whole-payload replacement/text-edit behavior under `INLINE_CONTENT_PAYLOADS.md`
-section 10.1. Compare same-type and cross-type replacement against insertion, deletion, and edits to a replacement that
-loses. Test reordered and duplicate delivery, reload, atomic Origin effects, and causal recoverability. Candidate
-behavior is not an accepted policy until the gate records the decision. Step 4 retains the selected cases as
-regressions; Step 5 supplies the permanent History proof.
+Verify the selected [mixed-operation rule](INLINE_CONTENT_PAYLOADS.md#101-mixed-operation-semantics)
+for same-type and cross-type replacement against insertion, deletion and edits to a replacement that
+loses. Test reordered and duplicate delivery, reload, atomic Origin effects and causal recoverability.
+Step 4 retains the selected cases as regressions. Step 5 supplies the permanent History proof.
 
 ### 6.2 Allowlisted fine-grained text carrier
 

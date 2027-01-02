@@ -332,9 +332,8 @@ Markdown application can consume recognized structural syntax into the Block tre
 syntax in the payload string. It can serialize a Coedit Range into a Markdown URL if that application convention is
 useful. None of these interpretations creates an engine-owned formatting or link object.
 
-The carrier is private behind the document engine. Yjs stable v13 is the provisional implementation default, not a
-public domain type. The Elaboration carrier gate compares it with Automerge before carrier-dependent implementation and
-portable encoding are frozen.
+The carrier is private behind the document engine. [Gate B](decisions/0012-collaborative-carrier.md) selected
+Yjs for implementation. Payload semantics remain independent of any public library type.
 
 ### 4.6 Origin follows payload semantics
 
@@ -564,15 +563,12 @@ The current ontology requires:
 
 ## 12. Open questions
 
-No product-domain question blocks the completed Steps 1 and 2. Step 3 compares Yjs v13 with Automerge and Gate B records
-the carrier selection under the Media-Type-labelled payload contract. Step 6 owns the separate durable fine-grained text
-Range implementation and Gate C records the Range API and lineage-representation decisions. Gate B also closes the
-explicitly deferred mixed replacement/text-edit semantics. These gates do not permit an adapter to change accepted Range
-behavior.
+Gate B settled carrier selection and mixed replacement/text-edit behavior under `INLINE_CONTENT_PAYLOADS.md`.
+Step 6 implements the durable fine-grained text Range service. Gate C records its API and lineage representation.
+Neither gate permits an adapter to change accepted Range behavior.
 
 Remaining decisions include:
 
-- mixed whole-payload replacement/text-edit concurrency, selected at Gate B under `INLINE_CONTENT_PAYLOADS.md`;
 - additional fine-grained Media-Type-specific operation contracts; accepted unfamiliar Media Type values already use
   generic opaque handling;
 - content-local addressing for future non-text payloads;

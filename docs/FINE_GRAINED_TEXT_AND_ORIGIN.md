@@ -1,7 +1,6 @@
 # Fine-grained text and Origin specification
 
-**Status:** Accepted fine-grained text behavioral contract; carrier implementation is subject to the Elaboration
-qualification gate.
+**Status:** Accepted fine-grained text contract. Gate B selected the command-byte path for Step 4.
 
 ## 1. Purpose and authority
 
@@ -135,7 +134,7 @@ parseable by an application parser. If the carrier cannot preserve the requested
 operation fails atomically. Temporary or permanent application-level syntax errors are valid document text.
 
 Whole-payload replacement remains available for allowlisted text. Use fine-grained operations when merge behavior is
-desired. Mixed replacement/edit concurrency remains a Gate B decision under `INLINE_CONTENT_PAYLOADS.md`.
+desired. Concurrent edits stay with their source generation under `INLINE_CONTENT_PAYLOADS.md` §10.1.
 
 ## 5. Origin and Contribution behavior
 
@@ -199,14 +198,23 @@ across application restarts. It must not require a private copy receipt, origina
 registry. Stable source document/Version references may resolve against the target's durable document state; references
 to transient runtime state are not sufficient.
 
-**Maturity:** Pending selection.
+**Maturity:** Accepted invariant for private fragment guards. **Owner:** This document.
+**Change rule:** Repeat the [parser boundaries](../qualification/step3/comparison/clipboardMeasurements.test.ts)
+and [mounted paste cases](../qualification/step3/editor/commandCopy.browser.test.ts) when changing the checks or
+allowances. Step 11 must verify configured budgets on supported devices before enabling the production clipboard path.
 
-**Owner:** This document.
-
-**Promotion gate:** Step 3 carrier and clipboard qualification.
+Require three independent finite implementation allowances for every private read. Bound encoded JSON length
+in UTF-16 code units before parsing, the number of spans before iteration, and cumulative decoded text length
+in UTF-16 code units before appending each span. Accept equality. Check these bounds before retained-source
+lookup. Reject malformed or over-budget private input as a whole, leaving the base untouched. Ordinary
+fallback remains available with imported or unknown Origin, subject to its own admission. Use the
+[measured controls](../qualification/step3/comparison/UNIT11B_MECHANISMS.md#payload-and-clipboard)
+for regression. Their sample budgets do not define interoperable sizes.
 
 The strict MVP preserves Origins from a private fragment only when its source `DocumentId` matches the target document
-and every referenced Origin resolves without conflict. A fragment from another document follows the external
+and every referenced Origin resolves without conflict. Require intact text spans and exact agreement with
+the plain text. Record derivation only for a verified retained source. If the source cannot be resolved,
+omit the derivation and keep independently validated Origins. A fragment from another document follows the external
 imported/unknown path until the post-MVP cross-document Origin-catalog protocol exists.
 
 Clipboard markup and URL interpretation are application concerns. The document engine does not interpret clipboard
@@ -254,8 +262,8 @@ erasure do not require rewriting content items or causal History.
 
 ## 9. Carrier qualification
 
-Yjs stable v13 is the provisional implementation default. Automerge is the required challenger. Yjs v14 is reevaluated
-after stable release; Loro is a benchmark for cursor and movable-tree semantics, not a current implementation candidate.
+Gate B chose Yjs with immutable command bytes. [ADR 0012](decisions/0012-collaborative-carrier.md)
+records the comparison with Automerge. Section 4 of `INLINE_CONTENT_PAYLOADS.md` defines the exact domain.
 
 Both candidates must run the same fine-grained text suite for both initial allowlisted Media Types. At minimum it
 covers:

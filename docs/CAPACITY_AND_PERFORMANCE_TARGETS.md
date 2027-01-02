@@ -111,8 +111,8 @@ without copying the value.
 | -------------------------------------------------- | --------------------------------- | --------------------------------------------- | ----------------------------------------- |
 | Step 2 structural and tag capacity behavior        | `MVP_IMPLEMENTATION_SPEC.md`      | Accepted invariant: no finite semantic cap    | Revisit only from implementation evidence |
 | Contributor scalar behavior                        | `MVP_IMPLEMENTATION_SPEC.md`      | Accepted invariant; boundary guard pending    | Relevant UI, codec, or storage step       |
-| Payload/carrier resource-admission behavior        | `INLINE_CONTENT_PAYLOADS.md`      | Pending selection                             | Step 3 carrier qualification / Gate B     |
-| Private text-clipboard resource guards             | `FINE_GRAINED_TEXT_AND_ORIGIN.md` | Pending selection                             | Step 3 carrier qualification              |
+| Payload/carrier resource-admission behavior        | `INLINE_CONTENT_PAYLOADS.md`      | Accepted invariant for supplied budgets       | Gate B selected, recheck on change        |
+| Private text-clipboard resource guards             | `FINE_GRAINED_TEXT_AND_ORIGIN.md` | Accepted invariant for supplied budgets       | Gate B selected, recheck on change        |
 | Shared carrier performance workloads and targets   | `MVP_VERIFICATION_PLAN.md`        | Experimental targets                          | Step 3 carrier qualification              |
 | Range serialization and resolution resource guards | `RANGE_MODEL.md`                  | Pending selection                             | Step 6 Range implementation / Gate C      |
 | Markdown hostile-input guards                      | `MARKDOWN_INTERCHANGE.md`         | Experimental candidates; selection pending    | Step 7                                    |
