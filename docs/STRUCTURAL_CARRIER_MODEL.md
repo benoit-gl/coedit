@@ -247,8 +247,8 @@ The selected scheme must provide these properties:
    algorithm cannot guarantee this property, qualification must measure and document the residual interleaving risk and
    repair behavior.
 
-Fractional indexing, LSEQ-family approaches, and non-interleaving sequence algorithms such as Fugue/FugueMax are
-relevant prior art. They are qualification inputs, not accepted dependencies or required implementations.
+Fractional indexing, LSEQ-family approaches and FugueMax remain prior art. The selected dependency is
+the Fugue package specified in `STRUCTURAL_POSITION_ALLOCATOR.md` §8.
 
 Do not specify a fixed percentage of the destination gap, such as 10 percent or 1 percent, as product behavior. Compact
 sub-interval allocation is a useful heuristic, but the requirement is non-interleaving behavior, not one numerical
