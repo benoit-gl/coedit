@@ -409,3 +409,59 @@ function expectFailureResult(
     expect(result.error.kind).toBe(kind);
   }
 }
+
+it("detaches opaque storage and attributed spans on creation and on subsequent reductions", () => {
+  const origin = { id: "event", kind: "human" as const };
+  const bytes = Uint8Array.of(5);
+  const spans = [{ text: "a", origin }];
+  const created = applyStructuralOperations(emptyDocument(), [
+    {
+      kind: "CreateInlineContent",
+      blockId: ROOT_ID,
+      inlineContentId: inlineId(20),
+      index: 0,
+      tags: [],
+      content: { kind: "opaque", mediaType: "image/png", bytes, origin },
+    },
+    {
+      kind: "CreateInlineContent",
+      blockId: ROOT_ID,
+      inlineContentId: inlineId(21),
+      index: 1,
+      tags: [],
+      content: { kind: "text", mediaType: "text/plain", text: "a", spans },
+    },
+  ]);
+  if (!created.ok) throw new Error(created.error.message);
+  origin.id = "changed";
+  bytes.fill(0);
+  spans.length = 0;
+  const values = created.value.root.contents;
+  expect(values[0]!.content).toMatchObject({
+    bytes: Uint8Array.of(5),
+    origin: { id: "event" },
+  });
+  expect(values[1]!.content).toMatchObject({
+    spans: [{ text: "a", origin: { id: "event" } }],
+  });
+  const next = applyStructuralOperations(created.value, [
+    createBlock(blockId(10), 0),
+  ]);
+  if (!next.ok) throw new Error(next.error.message);
+  const [copy, textCopy] = next.value.root.contents.map((row) => row.content);
+  if (
+    !copy ||
+    !("kind" in copy) ||
+    copy.kind !== "opaque" ||
+    !textCopy ||
+    !("kind" in textCopy) ||
+    textCopy.kind !== "text"
+  )
+    throw new Error("Invalid copy.");
+  copy.bytes.fill(6);
+  Object.assign(textCopy.spans[0]!.origin, { id: "another" });
+  expect(values[0]!.content).toMatchObject({ bytes: Uint8Array.of(5) });
+  expect(values[1]!.content).toMatchObject({
+    spans: [{ origin: { id: "event" } }],
+  });
+});

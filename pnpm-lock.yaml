@@ -8,12 +8,21 @@ importers:
 
   .:
     dependencies:
+      fugue:
+        specifier: 3.0.0
+        version: 3.0.0
+      lib0:
+        specifier: 0.2.117
+        version: 0.2.117
       react:
         specifier: 19.2.8
         version: 19.2.8
       react-dom:
         specifier: 19.2.8
         version: 19.2.8(react@19.2.8)
+      yjs:
+        specifier: 13.6.32
+        version: 13.6.32
     devDependencies:
       '@automerge/automerge':
         specifier: 3.4.1
@@ -54,12 +63,6 @@ importers:
       fractional-indexing:
         specifier: 4.0.0
         version: 4.0.0
-      fugue:
-        specifier: 3.0.0
-        version: 3.0.0
-      lib0:
-        specifier: 0.2.117
-        version: 0.2.117
       markdownlint-cli2:
         specifier: 0.23.3
         version: 0.23.3(supports-color@7.2.0)
@@ -96,9 +99,6 @@ importers:
       vitest:
         specifier: 4.0.18
         version: 4.0.18(@vitest/browser-playwright@4.0.18)(yaml@2.9.0)
-      yjs:
-        specifier: 13.6.32
-        version: 13.6.32
 
 packages:
 

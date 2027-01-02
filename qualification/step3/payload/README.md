@@ -1,5 +1,8 @@
 # Step 3 payload carrier qualification
 
+Step 4 uses the [shared parser](../../../src/carrier/payload/carrier.ts) and the
+[raw processor](../../../src/carrier/payload/media.ts). The notes below describe Step 3 qualification.
+
 This directory contains qualification-only code for the first Step 3 merge unit. It compares Yjs 13.6.32 and Automerge
 3.4.1 through one carrier-neutral payload surface. Production modules do not import these candidate adapters.
 

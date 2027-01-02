@@ -1,3 +1,5 @@
+import { tapeOriginId } from "../qualification/step3/comparison/unit10Tape.mjs";
+import { isCanonicalUuidV4 } from "../src/domain/index.ts";
 import { expect, it } from "vitest";
 import { operationRanks, schedule } from "./step3-unit10b-report.mjs";
 import {
@@ -165,4 +167,19 @@ it("differences paired inputs before ranking and exposes interruptions in either
     missing: 1,
     p99: { assessment: "inconclusive" },
   });
+});
+
+it("assigns distinct canonical Origin IDs to each scripted source", () => {
+  const labels = [
+    "alice/seed",
+    "alice/key-1",
+    "bob/correction-1",
+    "bob/insert-1",
+    "bob/offline-insert",
+    "background/1",
+  ];
+  const ids = labels.map(tapeOriginId);
+  expect(ids.every(isCanonicalUuidV4)).toBe(true);
+  expect(new Set(ids).size).toBe(labels.length);
+  expect(labels.toReversed().map(tapeOriginId).reverse()).toEqual(ids);
 });

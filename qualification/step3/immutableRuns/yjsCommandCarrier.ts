@@ -1,3 +1,5 @@
+export { genesis } from "../../../src/carrier/regression.js";
+import { genesis } from "../../../src/carrier/regression.js";
 import {
   decodeStructuralPlacement,
   type StructuralPlacement,
@@ -16,7 +18,6 @@ import type {
 } from "../integrated/carrier.js";
 import {
   decodeEffectContext,
-  encodeEffectContext,
   type QualificationEffectContext,
 } from "../integrated/effectContext.js";
 import { isOrdinaryTextChange } from "../integrated/ordinaryEdit.js";
@@ -27,7 +28,6 @@ import {
 } from "./commands.js";
 import { prepareLiveProjection } from "./liveProjection.js";
 import {
-  commitRecordV1,
   decodeImmutableRunPayloadOperationsV1,
   type CanonicalRecordEntry,
   type RecordRef,
@@ -53,28 +53,6 @@ import {
 const codec = { encode: (s: string) => s, decode: (s: string) => s };
 const runSourceUnits = 512;
 type Change = IntegratedDocumentChange<string>;
-
-/** Create the shared version-three Yjs command bootstrap. */
-export function genesis(root: BlockId, id: string): CanonicalRecordEntry {
-  return commitRecordV1([
-    "coedit-step3-record",
-    1,
-    id,
-    "manifest",
-    ["document"],
-    null,
-    null,
-    ["bootstrap", "bootstrap"],
-    id,
-    null,
-    [
-      "genesis",
-      root,
-      ["settings", 3, runSourceUnits],
-      encodeEffectContext({ actorId: "bootstrap", effectId: "bootstrap" }),
-    ],
-  ]);
-}
 
 function initialView(entry: CanonicalRecordEntry): WarmNativeView {
   const body = entry.record[10];
