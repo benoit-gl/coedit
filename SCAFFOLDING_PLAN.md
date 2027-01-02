@@ -424,8 +424,9 @@ or authorize bypassing branch protection. Repeat affected measurements and check
 The [unit 11b record](qualification/step3/comparison/UNIT11B_RESULTS.md) revisits the original gaps
 on both command-byte paths. Functional cases passed. The paired campaigns found interruptions in
 continuous typing. The [four-editor control](qualification/step3/comparison/FOUR_WAY_RESULTS.md)
-also observed long pauses on the integrated paths. Keep unit 12 blocked until planning addresses the evidence and a
-candidate meets the mandatory prerequisites. Further redesign requires prior planning.
+also observed long pauses on the integrated paths. A [targeted trace](qualification/step3/comparison/RENDERER_RESULTS.md)
+found major garbage collection delaying local input on both candidates. Keep unit 12 blocked until planning addresses
+the evidence and a candidate meets the mandatory prerequisites. Further redesign requires prior planning.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`

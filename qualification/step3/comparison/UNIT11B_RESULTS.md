@@ -476,10 +476,9 @@ The current data do not support a claim that one storage library caused all of t
   favors incremental Yjs once qualified. Automerge stores the measured long histories more
   compactly. It still shares the semantic machinery. No demonstrated simplification offsets
   its integration risk under that rule. A lower miss count alone cannot settle selection.
-- **Return to planning.** The [matched controls](FOUR_WAY_RESULTS.md) narrow the next investigation
-  to integrated pages after long history or a large change.
-  Correlate renderer scheduling, garbage collection, dispatch and publication on the affected
-  machine. Distinguish delays shared with the control from work attributable to the document
-  path before proposing a scheduling change. Preserve the no-preparation first edit and the
-  existing evidence. No speculative buffering, policy change, product limit or production
-  carrier is introduced here.
+- **Return to planning.** The [matched controls](FOUR_WAY_RESULTS.md) narrowed the investigation
+  to integrated pages after long history or a large change. The [renderer traces](RENDERER_RESULTS.md)
+  show major garbage collection delaying input on both integrated paths even with writes held.
+  Isolate the sources of allocation pressure before proposing a scheduling change. Preserve the
+  no-preparation first edit and the existing evidence. No speculative buffering, policy change,
+  product limit or production carrier is introduced here.

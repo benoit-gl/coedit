@@ -1,0 +1,4 @@
+storage,axis,cadence,delivery,carrier,journal,warmup,key,op,issue,keydown,applied,published,dispatchEnd,dom,frame,nextKeydown,longestOverlap,clockRtt
+held,large,60,local,yjs,burst-13.json,false,282,backspace,0.702,135.908,,142.408,142.608,142.608,,142.908,164,0.304
+held,large,60,local,yjs,burst-13.json,false,283,forward-delete,0.525,82.908,,85.108,85.308,85.308,,85.608,164,0.304
+normal,large,60,local,yjs,burst-31.json,false,290,type,0.346,91.822,,97.222,97.422,97.522,,97.622,110,0.347
