@@ -8,7 +8,8 @@ representative browser workloads, ordinary-edit eligibility and
 [unit 11 comparison](qualification/step3/comparison/UNIT11_RESULTS.md).
 The [unit 10b investigation](qualification/step3/comparison/evidence/unit10b/README.md)
 compares typing with Yjs and Automerge command bytes. [Unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md)
-records the integrated comparison. Typing interruptions still block Gate B.
+closes the comparison. Unit 12 records the Gate B decision. Typing interruptions remain
+a mandatory fix before Step 4 can close.
 Step 3 qualifies
 Media-Type-labelled InlineContent payloads
 (`text/markdown`, `text/plain`, and representative opaque Media Types), universal whole-payload replacement,

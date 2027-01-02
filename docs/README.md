@@ -76,7 +76,8 @@ integrated collaborative-document foundation, integrated structural/payload sema
 retained-state/Range lifecycle and application/editor qualification merge units are complete. Units 8–11 record
 the comparative foundation, representative workloads, ordinary-edit eligibility and
 [unit 11 comparison](../qualification/step3/comparison/UNIT11_RESULTS.md). [Unit 11b](../qualification/step3/comparison/UNIT11B_RESULTS.md)
-records the integrated comparison. Typing interruptions still block Gate B.
+closes the comparison. Unit 12 records the Gate B decision. Typing interruptions remain
+a mandatory fix before Step 4 can close.
 No carrier or allocator is selected, and no production collaborative API exists yet. The payload requirements
 below remain accepted design direction. Gate B owns carrier selection and deterministic concurrent whole-payload
 replacement, and the mixed replacement/text-edit policy.

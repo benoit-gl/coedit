@@ -1,10 +1,10 @@
 # Step 3 unit 11b integrated carrier qualification
 
-**Return to planning before Gate B.** The [functional checks and lifecycle probes](UNIT11B_MECHANISMS.md)
-passed on both command-byte layouts. The [mandatory continuous feedback test](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
-still blocks the preferred incremental Yjs path. Automerge also showed interruptions across
-campaigns and has yet to demonstrate the required reduction in custom machinery.
-No carrier, allocator, guard or permanent policy is selected.
+**Unit 11b is closed.** Both command-byte layouts passed the exercised
+[functional checks and lifecycle probes](UNIT11B_MECHANISMS.md). Both failed
+[continuous feedback](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification)
+across campaigns. The [revised plan](../../../SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance)
+assigns that failure to the production core. Unit 12 owns carrier, allocator and policy selection.
 
 The subsequent [four-editor comparison](FOUR_WAY_RESULTS.md) recorded a local Automerge
 interruption and long animation frames on both integrated paths. Neither the native textarea
@@ -459,7 +459,7 @@ longest GC event took 311.7 ms. Nested trace intervals and adjacent missed keys 
 These diagnostics capture possible contributors on one different, instrumented host.
 They neither establish nor exclude a GC or scheduling cause for individual Actions stalls.
 
-## What remains before Gate B
+## Disposition for unit 12 and Step 4
 
 The mandatory test is [continuous local feedback](../../../docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
 Preserving every edit and draining pending work are necessary. Neither compensates for
@@ -472,11 +472,11 @@ The current data do not support a claim that one storage library caused all of t
   staging and private clipboard checks. The [original comparison](UNIT11_RESULTS.md) retains
   earlier failures, unsupported alternatives and [dependency review](UNIT11_RESULTS.md#dependency-and-integration-review).
   No dependency or license changed for these probes.
-- **Keep the carrier decision open.** The [selection rule](../../../docs/MVP_VERIFICATION_PLAN.md#67-structural-carrier-qualification)
+- **Unit 12 can decide.** The [selection rule](../../../docs/MVP_VERIFICATION_PLAN.md#67-structural-carrier-qualification)
   favors incremental Yjs once qualified. Automerge stores the measured long histories more
   compactly. It still shares the semantic machinery. No demonstrated simplification offsets
   its integration risk under that rule. A lower miss count alone cannot settle selection.
-- **Return to planning.** The [matched controls](FOUR_WAY_RESULTS.md) narrowed the investigation
+- **Step 4 must address the interruptions.** The [matched controls](FOUR_WAY_RESULTS.md) narrowed the investigation
   to integrated pages after long history or a large change. The [renderer traces](RENDERER_RESULTS.md)
   show major garbage collection delaying input on both integrated paths even with writes held.
   Isolate the sources of allocation pressure before proposing a scheduling change. Preserve the
