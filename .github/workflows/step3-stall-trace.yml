@@ -1,0 +1,75 @@
+name: Step 3 local renderer trace
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/step3-stall-trace.yml"
+      - "scripts/step3-stall-trace*.mjs"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: inputs
+        name: Keep the original run when only evidence changes
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          measure=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$BEFORE" =~ ^[0-9a-f]{40}$ ]] &&
+             git cat-file -e "$BEFORE^{commit}" &&
+             git diff --quiet "$BEFORE" HEAD -- . ':(exclude)*.md' ':(exclude)qualification/step3/comparison/evidence/**'
+          then
+            measure=false
+          fi
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: steps.inputs.outputs.measure == 'true'
+        with:
+          node-version: 24
+      - if: steps.inputs.outputs.measure == 'true'
+        run: npm run bootstrap
+      - name: Install Chromium dependencies
+        if: steps.inputs.outputs.measure == 'true'
+        run: npm exec --yes --package=pnpm@11.24.0 -- pnpm exec playwright install --with-deps chromium
+      - name: Check scheduling and grading
+        if: steps.inputs.outputs.measure == 'true'
+        run: npm run test -- scripts/step3-stall-trace.test.mjs scripts/step3-unit10b-report.test.mjs scripts/step3-unit11b-report.test.mjs
+      - name: Trace local typing and cross the storage schedule
+        if: steps.inputs.outputs.measure == 'true'
+        timeout-minutes: 85
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          GITHUB_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/step3-unit10b.mjs --stalls --out step3-evidence/stalls
+      - name: Audit the full schedule and every journal
+        if: steps.inputs.outputs.measure == 'true'
+        run: node scripts/step3-four-way-audit.mjs step3-evidence/stalls step3-evidence/audited --stalls --raw
+      - name: Retain all observations including interrupted bursts
+        if: always() && steps.inputs.outputs.measure == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: step3-stall-trace
+          path: |
+            step3-evidence/stalls
+            !step3-evidence/stalls/*.gz
+          if-no-files-found: warn
+          retention-days: 90
+      - name: Keep the original Chromium traces separately
+        if: always() && steps.inputs.outputs.measure == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: step3-chromium-traces
+          path: step3-evidence/stalls/*.gz
+          compression-level: 0
+          if-no-files-found: warn
+          retention-days: 90
