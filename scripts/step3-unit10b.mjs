@@ -2,6 +2,8 @@
 // node scripts/step3-unit10b.mjs [--smoke|--quick|--sample|--retained] [--out NEW_DIRECTORY]
 // node scripts/step3-unit10b.mjs --unit11b AXIS [--smoke|--quick|--sample] [--out NEW_DIRECTORY]
 // node scripts/step3-unit10b.mjs --four-way [--smoke] [--out NEW_DIRECTORY]
+// node scripts/step3-unit10b.mjs --stalls [--smoke] [--out NEW_DIRECTORY]
+import { traceCells, traceEditors, traceInput } from "./step3-stall-trace.mjs";
 import {
   fourWayCells,
   controlSummary,
@@ -49,6 +51,7 @@ const { values } = parseArgs({
     sample: { type: "boolean" },
     retained: { type: "boolean" },
     "four-way": { type: "boolean" },
+    stalls: { type: "boolean" },
     unit11b: { type: "string" },
     out: { type: "string" },
   },
@@ -58,15 +61,22 @@ const selected = ["smoke", "quick", "sample", "retained"].filter(
 );
 if (selected.length > 1) throw Error("Choose one campaign size");
 const profile = selected[0] ?? "full";
-const fourWay = values["four-way"] ?? false;
-if (fourWay && values.unit11b !== undefined)
+const stalls = values.stalls ?? false;
+const withControls = stalls || values["four-way"];
+const participants = stalls ? traceEditors : editors;
+if (
+  (stalls && values["four-way"]) ||
+  (withControls && values.unit11b !== undefined)
+)
   throw Error("Choose one comparison");
-const integrated = fourWay || values.unit11b !== undefined;
-const cells = fourWay
-  ? fourWayCells(profile)
-  : integrated
-    ? integratedCells(profile, values.unit11b)
-    : schedule(profile);
+const integrated = withControls || values.unit11b !== undefined;
+const cells = stalls
+  ? traceCells(profile)
+  : withControls
+    ? fourWayCells(profile)
+    : integrated
+      ? integratedCells(profile, values.unit11b)
+      : schedule(profile);
 const collected = integrated ? cells.map(() => []) : [];
 const path = resolve(
   values.out ??
@@ -83,7 +93,7 @@ const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const report = {
   profile,
-  ...(fourWay ? { fourWay: true } : {}),
+  ...(stalls ? { stalls: true } : withControls ? { fourWay: true } : {}),
   scope:
     "Completion describes collection and semantic checks. Evaluate interruptions, backlog and sparse ranks separately.",
   status: "incomplete",
@@ -101,10 +111,14 @@ function write(name, value) {
 }
 function checkpoint() {
   if (integrated) {
-    if (!fourWay)
+    if (!withControls)
       report.pairs = cells.flatMap((cell, i) => pairedRows(cell, collected[i]));
     report.ranks = cells.flatMap((cell, i) =>
-      operationRanks(cell, collected[i], fourWay ? editors : undefined),
+      operationRanks(
+        cell,
+        collected[i],
+        withControls ? participants : undefined,
+      ),
     );
   }
   write("summary.json", report);
@@ -128,6 +142,7 @@ async function burst(page, cdp, spec, errors, journal) {
       comparison: {
         carrier,
         aliceFirst,
+        ...(stalls && !spec.control ? { traceWrites: spec.storage } : {}),
         ...(integrated ? { integrated } : {}),
       },
       sustain: cycles,
@@ -141,7 +156,7 @@ async function burst(page, cdp, spec, errors, journal) {
     if (integrated) write(journal, trial);
     for (const key of remote) await page.keyboard.press(key);
     const keys = await invokeFixture(page, "prepare");
-    if (fourWay)
+    if (withControls)
       trial.visible = await page.evaluate(
         () =>
           globalThis.document.visibilityState === "visible" &&
@@ -149,14 +164,23 @@ async function burst(page, cdp, spec, errors, journal) {
       );
     trial.stage = "input";
     if (integrated) write(journal, trial);
-    await drive(page, cdp, keys, cadence, trial);
+    if (stalls)
+      await traceInput(
+        page,
+        cdp,
+        keys,
+        cadence,
+        trial,
+        join(directory, journal + ".gz"),
+      );
+    else await drive(page, cdp, keys, cadence, trial);
     trial.stage = "finish";
     write(journal, trial);
     Object.assign(trial, await invokeFixture(page, "finish"));
     trial.stage = "verify";
     if (integrated) {
-      // Read Chromium's existing buffer after input and recovery. No observer,
-      // trace or callback in the measured interval. A gap can have no entry.
+      // Read Chromium's existing buffer after input and recovery. Only
+      // --stalls also traces the drive. A gap can have no buffered entry.
       trial.longAnimationFrames = await page.evaluate(
         ([start, end]) => {
           const type = "long-animation-frame";
@@ -191,7 +215,7 @@ async function burst(page, cdp, spec, errors, journal) {
     }
     assert.equal(trial.status, "pass");
     assert.deepEqual([...errors, ...trial.errors], []);
-    if (fourWay) verifyFourWay(spec, trial);
+    if (withControls) verifyFourWay(spec, trial);
     result = {
       ...(spec.control ? controlSummary(trial) : summarize(spec, trial)),
       status: trial.incomplete ? "incomplete" : "recorded",
@@ -234,8 +258,8 @@ async function runCell(browser, url, cell, trials = []) {
   // warmed page and saved base for both repetitions of this cell.
   const pages = new Map();
   try {
-    if (fourWay) {
-      for (const name of editors) {
+    if (withControls) {
+      for (const name of participants) {
         const control = cell.find((s) => s.carrier === name).control;
         pages.set(
           name,
@@ -248,9 +272,9 @@ async function runCell(browser, url, cell, trials = []) {
     } else pages.set("shared", await openPage(browser, url));
     for (const spec of cell) {
       const { page, cdp, errors } = pages.get(
-        fourWay ? spec.carrier : "shared",
+        withControls ? spec.carrier : "shared",
       );
-      if (fourWay) await page.bringToFront();
+      if (withControls) await page.bringToFront();
       const id = report.runs.length + 1;
       const { carrier, axis, cadence, delivery, iteration } = spec;
       log(
@@ -258,6 +282,7 @@ async function runCell(browser, url, cell, trials = []) {
           id + "/" + report.planned.length,
           carrier,
           axis,
+          ...(stalls ? [spec.storage] : []),
           cadence,
           delivery,
           iteration,
@@ -323,9 +348,11 @@ try {
   if (integrated)
     for (const path of [
       app,
-      ...(fourWay
-        ? [controls, ".github/workflows/step3-four-way.yml"]
-        : [".github/workflows/step3-unit11b.yml"]),
+      ...(stalls
+        ? [controls, ".github/workflows/step3-stall-trace.yml"]
+        : withControls
+          ? [controls, ".github/workflows/step3-four-way.yml"]
+          : [".github/workflows/step3-unit11b.yml"]),
     ])
       sources.sources.push({ path, sha256: sha(readFileSync(path)) });
   write("sources.json", sources);
@@ -382,7 +409,7 @@ try {
         },
       ],
     },
-    optimizeDeps: { entries: fourWay ? [app, controls] : [app] },
+    optimizeDeps: { entries: withControls ? [app, controls] : [app] },
     server: { host: "127.0.0.1", port: 0, hmr: false },
   });
   await server.listen();
