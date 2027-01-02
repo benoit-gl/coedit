@@ -301,8 +301,9 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
    translated through the same carrier-neutral semantic-change seam as ordinary editing. Carrier-native undo or state
    rewind does not by itself satisfy product undo/redo qualification and must not become product History semantics.
 
-   Same-document private paste/copy fixtures preserve applicable Origin while the qualification context records the
-   acting actor and derivation/source relationship. Ordinary HTML/plain paste and cross-document private fragments use
+   Same-document private paste and entity copy preserve validated Origins and record the actor.
+   Entity copy records derivation. Private paste records it only for a verified retained source.
+   Ordinary HTML/plain paste and cross-document private fragments use
    imported/unknown Origin as required by the focused contract. Exercise malformed and over-capacity private fragments,
    fallback behavior, and candidate editor-position behavior in a real browser where required. This unit produces the
    hostile-input and clipboard evidence used by Gate B; it does not select Step 11 semantic-group timing or queue

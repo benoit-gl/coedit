@@ -165,7 +165,7 @@ The initial behavior is:
 | -------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | Human typing or replacement      | New human Origin for newly inserted material                                       | Acting human                                                  |
 | Markdown or external text import | Imported or unknown Origin with source metadata                                    | Human/system actor that initiated the import                  |
-| Same-document internal paste     | Preserve each source Origin; create new carrier text identities                    | Paster; derive from source content/Version                    |
+| Same-document internal paste     | Preserve each source Origin; create new carrier text identities                    | Paster, with derivation only from a verified source (§6)      |
 | External text/HTML paste         | New imported or unknown Origin                                                     | Paster; record available external source metadata             |
 | Move                             | Preserve payload state and Origin                                                  | Mover                                                         |
 | Entity copy                      | New entity and carrier text identities; preserve Origins                           | Copier; derive from source entity/Version                     |
@@ -213,9 +213,14 @@ for regression. Their sample budgets do not define interoperable sizes.
 
 The strict MVP preserves Origins from a private fragment only when its source `DocumentId` matches the target document
 and every referenced Origin resolves without conflict. Require intact text spans and exact agreement with
-the plain text. Record derivation only for a verified retained source. If the source cannot be resolved,
-omit the derivation and keep independently validated Origins. A fragment from another document follows the external
-imported/unknown path until the post-MVP cross-document Origin-catalog protocol exists.
+the plain text. Record the paster in every case. Record derivation when the retained source matches
+the attributed fragment. If it is unavailable or its material does not match, omit the source claim
+and keep independently validated Origins. A later source arrival cannot rewrite the paste effect.
+Catalog membership alone cannot authenticate the source of the pasted text. See the
+[retained-source cases](../qualification/step3/comparison/evidence/unit11b/clipboard.csv) and the
+[second-instance paste](../qualification/step3/editor/commandCopy.browser.test.ts).
+A fragment from another document follows the external imported/unknown path until the post-MVP
+cross-document Origin-catalog protocol exists.
 
 Clipboard markup and URL interpretation are application concerns. The document engine does not interpret clipboard
 markup or URLs.
