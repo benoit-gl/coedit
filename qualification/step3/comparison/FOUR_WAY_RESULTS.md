@@ -145,7 +145,7 @@ separate from the missed local key.
 
 ## Disposition and provenance
 
-**Keep Gate B open.** The [earlier campaigns](UNIT11B_RESULTS.md) still contain Yjs interruptions.
+**Feedback remains unresolved.** The [earlier campaigns](UNIT11B_RESULTS.md) still contain Yjs interruptions.
 Two additional, separate paired rechecks covered all seven histories with different runners
 across histories. At [d59b808](https://github.com/benoit-gl/coedit/actions/runs/52913224089)
 they recorded two Yjs and one Automerge miss. At

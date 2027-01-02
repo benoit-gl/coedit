@@ -383,6 +383,13 @@ directed selection. Exercise this with and without concurrent delivery. The edit
 without a separate preparation action. Include it in the observations. Opening for reading preserves the saved
 frontier.
 
+Step 3 requires the comparison and an explicit disposition of each interruption. Gate B can select a
+functionally qualified carrier while the integrated typing path fails this criterion. Keep the failures
+as regressions. The [Step 4 optimization unit](../SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance)
+must meet the criterion on the selected implementation before production core acceptance. Repeat the paced
+workloads without diagnostic instrumentation, including cases that previously stalled. Retain the original
+measurements alongside the new evidence. Recheck when later editor or persistence integration changes the path.
+
 Measure work wherever it runs. Publication, validation, persistence, History processing and synchronization
 may finish later if local feedback stays responsive and pending work drains. Verify exact publication, ordering,
 attribution, convergence and recovery independently. Deferral does not authorize losing an input, exposing

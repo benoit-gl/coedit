@@ -327,8 +327,9 @@ Checked items mean the investigation has an observed disposition. Carrier eligib
 ## Carrier eligibility closure (unit 11b)
 
 The [unit 11b results](UNIT11B_RESULTS.md) account for each item below. A check marks an
-exercised question with a recorded disposition. The performance finding remains a blocker.
-Return to planning before unit 12.
+exercised question with a recorded disposition. Unit 11b is closed. The observed interruptions
+block [Step 4 acceptance](../../../SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance).
+Unit 12 can record the architectural choice from the exercised mechanisms.
 
 The [comparison](UNIT11_RESULTS.md) supplies the baseline. Preserve its three historical adapters and
 the narrower Unit 10b conclusions. Use qualification-private mechanisms on the actual byte layouts.

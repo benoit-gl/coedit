@@ -193,7 +193,7 @@ const { profile } = await cdp.send("HeapProfiler.stopSampling");
 
 ## Disposition
 
-**Keep Gate B open.** The immediate interruption is a renderer garbage collection pause
+**The tested paths still fail the feedback criterion.** The immediate interruption is a renderer garbage collection pause
 on both integrated paths. Moving IndexedDB transactions alone would leave this mechanism
 in place. Switching to Automerge would still expose the user to it. Neither the smaller
 Automerge miss count here nor Yjs's faster publishing in the
@@ -203,7 +203,8 @@ First isolate the cost of reconstructing the source index and projection after t
 edit. Compare a fresh reader opening an already saved base with the existing page that
 also builds the base and checks recovery between repetitions. Then isolate shared record
 processing during typing. Retest any proposed change with the original uninstrumented
-workload before drawing an eligibility conclusion. This investigation selects no carrier or scheduling policy.
+workload in the [Step 4 optimization unit](../../../SCAFFOLDING_PLAN.md#continuous-typing-optimization-and-acceptance).
+This investigation selects no carrier or scheduling policy.
 
 ## Hosted evidence
 

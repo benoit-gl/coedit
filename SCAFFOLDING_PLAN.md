@@ -1,8 +1,8 @@
 # Coedit document-engine MVP scaffolding plan
 
-**Status:** Steps 0–2 and Step 3 units 1–11 are complete.
-[Unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md) has
-a blocking performance finding. Return to planning before Gate B.
+**Status:** Steps 0–2 and Step 3 through [unit 11b](qualification/step3/comparison/UNIT11B_RESULTS.md)
+are complete. Unit 12 records the architectural choice. The observed typing interruptions
+block [Step 4 acceptance](#step-4--implement-the-selected-collaborative-core).
 The [Yjs command-byte results](qualification/step3/comparison/evidence/unit10b/README.md)
 extend the ordinary-edit comparison.
 
@@ -396,16 +396,18 @@ Deliver Step 3 as twelve reviewable merge units with one initial fork-and-join b
     behavior, copy derivation, private paste and the integrated Fugue allocator. Compare continuous typing
     on matched cloud hardware using [§6.6](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
     Preserve failed cases and distinguish unsupported behavior from missing evidence. Recheck after changes
-    to the measured implementation. Close only with auditable dispositions and a candidate satisfying all
-    mandatory prerequisites, or return to planning for unresolved blockers. Keep policy choices in unit 12.
+    to the measured implementation. Close with auditable results for both paths, including the causes
+    and limits of observed stalls. Carry the failed local feedback criterion into Step 4.
+    Keep policy choices in unit 12.
 
-12. **Gate B decision.** After unit 11b and resolution of the mandatory gaps, record the selected
+12. **Gate B decision.** After unit 11b, record the selected
     carrier and allocator in a deliberately small decision change. Include the
     observable concurrent-replacement winner rule, mixed replacement/edit semantics, selected carrier string domain,
     payload/carrier resource-admission behavior, private-clipboard guards, rejected candidates, and rationale. Every
     selected behavior must refer to a mechanism and fixture already exercised by the landed qualification suites and
-    comparative run; the Gate B change does not first introduce a new carrier behavior. Gate B must not select an
-    ineligible representation or introduce an unexercised redesign to conceal a failure.
+    comparative run. Require the selected representation to pass the applicable functional suites, including
+    exact input, publication, attribution, recovery and convergence. Record performance failures and their
+    consequences alongside the choice. Unit 12 cannot introduce new behavior or claim an untested fix.
 
 The first two merge units are semantically independent and normally target `main`; whichever merges second is brought
 current with `main` without taking an implementation dependency on the first. The third unit establishes the shared
@@ -416,8 +418,9 @@ first-class History early. Those first seven units build and exercise the mandat
 are not the final comparative evidence. Unit 8 completes the current evidence foundation; units 9 and 10 address the
 remaining browser/reference and eligibility work. Unit 10a's implementation landed on `main` at `32ac391`.
 The original unit 11 campaign used that revision with additional qualification fixtures. PR 72 adds unit 10b
-on top of that work and incorporates its results into unit 11. Unit 11b continues on the same branch and PR.
-Preserve the scoped planning and implementation commits with fast-forward updates.
+on top of that work and incorporates its results into unit 11. Unit 11b closes in the same PR.
+Base the separate unit 12 decision PR on that branch. Integrate PR 72 first, then compare unit 12
+against the resulting `main`. Preserve scoped commits with fast-forward updates.
 The maintainer's planned fast-forward into `main` requires an exception to the
 [squash-only policy](docs/REPOSITORY_CONFIGURATION.md). This plan does not change repository settings
 or authorize bypassing branch protection. Repeat affected measurements and checks if the base changes.
@@ -425,8 +428,10 @@ The [unit 11b record](qualification/step3/comparison/UNIT11B_RESULTS.md) revisit
 on both command-byte paths. Functional cases passed. The paired campaigns found interruptions in
 continuous typing. The [four-editor control](qualification/step3/comparison/FOUR_WAY_RESULTS.md)
 also observed long pauses on the integrated paths. A [targeted trace](qualification/step3/comparison/RENDERER_RESULTS.md)
-found major garbage collection delaying local input on both candidates. Keep unit 12 blocked until planning addresses
-the evidence and a candidate meets the mandatory prerequisites. Further redesign requires prior planning.
+found major collection pauses on both integrated paths. They interrupted local feedback in the traced Yjs runs.
+The evidence distinguishes the cost of publishing edits from delays before keydown. It leaves the allocation
+triggers and their relative frequency uncertain. This supports making the architecture decision while keeping
+the measured failure open against the production implementation.
 Do not create a deep stack merely to keep candidate files adjacent.
 
 Qualification-only candidate implementations can live side-by-side on `main` while Gate B is open. `CODING_STYLE.md`
@@ -509,8 +514,28 @@ metadata, or capability class. One logical collaborative document contains the a
 Block-local payload namespaces, transacts across structure and several InlineContents, and supports
 semantic-update-over-delete. The selected carrier suite remains a production regression suite.
 
-**Exit gate:** Production code uses no rejected-candidate or carrier-specific public API. The production Media Type
-parser implementation, representative accepted/rejected compatibility fixtures, initial raw-media processor, and
+#### Continuous typing optimization and acceptance
+
+Deliver a dedicated optimization unit after the selected core can run behind the mounted qualification adapter.
+Keep the qualification editor and regression fixtures available for this work. Full application integration
+remains in the later editor steps.
+
+1. Isolate the cost of rebuilding the source index and projection after a large edit. Compare a fresh reader
+   opening a saved base with the fixture that also constructs and recovers it. Measure shared command processing
+   during typing separately. Use the [renderer diagnosis](qualification/step3/comparison/RENDERER_RESULTS.md)
+   to guide allocation reductions. Keep carrier-specific costs visible.
+2. Reduce the measured work and repeat the original [paired workloads](qualification/step3/comparison/README.md#paired-browser-input)
+   on the selected implementation without tracing or heap sampling. Cover both cadences, all seven histories,
+   both writer orders, ordinary peer delivery, delayed work and local-only input. Preserve the controls, the
+   original failures and the [verification requirements](docs/MVP_VERIFICATION_PLAN.md#66-performance-qualification).
+3. Require repeated evidence of uninterrupted feedback, including dispatch, the first key, corrections and
+   selection. Verify bounded backlog and drain, exact publication, attribution, convergence and recovery.
+   Preserve all failed repetitions. A single clean rerun cannot close an intermittent failure. If a carrier
+   constraint prevents meeting the requirement, reopen Gate B before proceeding.
+
+**Exit gate:** The continuous typing unit passes. Production code uses no rejected-candidate or carrier-specific
+public API. The production Media Type parser implementation, representative accepted/rejected compatibility
+fixtures, initial raw-media processor, and
 supported representation profiles are recorded. Functional, payload, raw-media-boundary, structural, concurrency,
 atomicity, clipboard, restore, allocator, reload, compaction, and growth regressions pass for the winner. Tests prove
 exact behavior for supported profiles and explicit failure for unsupported profiles or exact-representation failures,
@@ -708,8 +733,10 @@ implementation work is repeated.
 ### Gate B — Collaborative carrier selection
 
 Gate B follows Step 3. Do not begin production carrier implementation or freeze carrier-dependent History effects,
-editor integration, or `.coedit` version 1 before the Yjs/Automerge common suite passes and the winner is recorded. The
-gate includes Media-Type-labelled payloads, whole-payload replacement, deterministic concurrent replacement convergence,
+editor integration, or `.coedit` version 1 before the common functional suite passes on the chosen path and the
+winner is recorded. Gate B requires the paired performance evidence. Step 4 requires uninterrupted typing on
+the selected implementation before its exit. Gate B includes Media-Type-labelled payloads, whole-payload
+replacement, deterministic concurrent replacement convergence,
 attributed allowlisted fine-grained text, opaque payload byte/Origin preservation, raw/coarse media-boundary factoring,
 payload/carrier resource-admission qualification, structure, allocator behavior, application text-editor integration,
 atomicity, Range feasibility, one run-specific comparison method, and selected and tested carrier/private-text-clipboard
