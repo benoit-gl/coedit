@@ -378,6 +378,7 @@ A control cannot excuse an interruption or decide Gate B.
 
 ### Trace the renderer during local typing
 
+The [renderer results](RENDERER_RESULTS.md) record this investigation and its limits.
 Investigate the [long pauses](FOUR_WAY_RESULTS.md) on one runner with local input every
 60 ms after the long history and after the large preceding change. Repeat both orders with
 bare ProseMirror, Yjs and Automerge. Correlate driver issue, keydown, publication, storage

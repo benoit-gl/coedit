@@ -156,6 +156,7 @@ one job. A later rerun may use a different CPU.
 
 ### Local renderer diagnostic
 
+See the [local typing results](RENDERER_RESULTS.md).
 Use the [trace workflow](../../../.github/workflows/step3-stall-trace.yml) or a fresh pair of directories
 on one machine. As above, bootstrap and verify the checkout first.
 

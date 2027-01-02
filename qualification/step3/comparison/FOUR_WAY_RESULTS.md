@@ -153,10 +153,10 @@ they recorded two Yjs and one Automerge miss. At
 and zero Automerge misses. Each had 37,800 measured inputs per carrier. Keep those observations
 separate from the single-host comparison. A single clean run cannot resolve intermittent stalls.
 
-The next diagnostic should trace the renderer on the integrated paths and a matched bare view,
-with long history and the large preceding change during local typing. Correlate main-thread work,
-scheduling, collection and pending storage with the interval **before** keydown. The controls
-provide no evidence for replacing ProseMirror. No scheduling change or carrier choice follows here.
+The subsequent [renderer diagnostic](RENDERER_RESULTS.md) found major garbage collection
+during long frames on both integrated paths, including with writes held until after typing.
+It cannot identify the cause of the earlier untraced pauses. The controls provide no evidence
+for replacing ProseMirror. No scheduling change or carrier choice follows here.
 
 - [Actions job](https://github.com/benoit-gl/coedit/actions/runs/53031741498/job/164209573445),
   attempt 1, [raw journals](https://github.com/benoit-gl/coedit/actions/runs/53031741498/artifacts/18362986480)
