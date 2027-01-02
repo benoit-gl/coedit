@@ -450,7 +450,9 @@ function persistKey(s, peer, row) {
   if (s.pair) row.updateBytes = bytes.byteLength;
   const due = now() + s.delay.persist;
   const job = (async () => {
+    if (s.barrier) await s.barrier.promise;
     await sleep(Math.max(0, due - now()));
+    if (s.traceWrites) row.storeStartedAt = now();
     const tx = s.db.transaction("keys", "readwrite");
     const done = new Promise((resolve, reject) => {
       tx.oncomplete = resolve;
@@ -484,6 +486,23 @@ async function openPeer(s, name, expectedTexts) {
   };
   s.peers[name] = peer;
   render(peer);
+  // Instrument the adapter boundary only for the local renderer diagnostic.
+  // Includes encoding and index work inside native.publish, not just the library.
+  if (s.traceWrites && name === "alice") {
+    const native = carrier.native;
+    const publish = native.publish.bind(native);
+    native.publish = (command) => {
+      const row = peer.active;
+      check(
+        row?.editing && row.nativeStart === undefined,
+        "native publication mismatch",
+      );
+      row.nativeStart = now();
+      const result = publish(command);
+      row.nativeEnd = now();
+      return result;
+    };
+  }
   const apply = carrier.applyOrdinaryChange.bind(carrier);
   carrier.applyOrdinaryChange = (change, revision) => {
     const row = peer.active;
@@ -501,6 +520,7 @@ async function openPeer(s, name, expectedTexts) {
             "editor staged a different Origin",
           );
     }
+    if (s.traceWrites) row.applyStartedAt = now();
     const result = apply(publication, revision);
     row.publishedAt = now();
     if (peer.latest && peer.latest !== row && peer.latest.frameAt === undefined)
@@ -706,6 +726,18 @@ async function start({
     frameTimes: [],
     bobVisible: false,
   };
+  if (comparison?.traceWrites) {
+    check(
+      pair.integrated &&
+        sustain &&
+        local &&
+        !delayed &&
+        ["normal", "held"].includes(comparison.traceWrites),
+      "invalid storage diagnostic",
+    );
+    s.traceWrites = comparison.traceWrites;
+    if (s.traceWrites === "held") s.barrier = Promise.withResolvers();
+  }
   session = s;
   if (mode === "pace") s.db = await openKeyStore();
   const texts = mode === "join" ? ["blue ", "green"] : ["blue green"];
@@ -919,6 +951,7 @@ async function finish() {
         edits,
       );
     }
+    if (s.barrier) check(s.releasedAt, "diagnostic storage still held");
     await Promise.all(s.stores);
     const storedKeys = await indexedRequest(
       s.db.transaction("keys").objectStore("keys").getAllKeys(),
@@ -1029,6 +1062,9 @@ async function finish() {
   const digest = await crypto.subtle.digest("SHA-256", s.base);
   return {
     mode: s.mode,
+    ...(s.traceWrites
+      ? { traceWrites: s.traceWrites, releasedAt: s.releasedAt }
+      : {}),
     cadence: s.cadence,
     delay: s.delay,
     checks,
@@ -1082,7 +1118,14 @@ function partial() {
     comparison: pair.report,
   };
 }
-window.unit10 = { start, prepare, finish, partial };
+// Release inside the end marker task so trace transfer cannot delay the drain.
+function releaseWrites() {
+  if (!session.barrier) return;
+  check(!session.releasedAt, "diagnostic storage already released");
+  session.releasedAt = now();
+  session.barrier.resolve();
+}
+window.unit10 = { start, prepare, finish, partial, releaseWrites };
 
 // Share the same mounted editor, stable selection and delivery instrumentation
 // with the opt-in continuation probe.
