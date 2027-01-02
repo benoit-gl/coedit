@@ -23,7 +23,7 @@ All editors preserved every key and both selection endpoints. Both integrated pa
 publication, attribution, convergence, IndexedDB recovery and reopen checks.
 
 Times are milliseconds. Dispatch wait runs from driver issue to the page's keydown listener.
-The p99 is nearest rank over all 1,800 waits in the row. The last column measures time between
+Both ranks use all 1,800 waits in the row and the nearest-rank method. The last column measures time between
 animation callbacks. Each callback precedes paint. A missed revision was superseded before a
 matching callback, even though the edit was recorded.
 
@@ -34,7 +34,7 @@ matching callback, even though the edit was recorded.
 | Yjs              | Normal         |      1 |           3 |        0.70 |     2.13 |    91.48 |            110.1 |
 | Yjs              | Held           |      2 |           3 |        0.70 |     2.30 |   135.21 |            164.1 |
 | Automerge        | Normal         |      0 |           1 |        0.67 |     1.96 |    37.06 |            102.1 |
-| Automerge        | Held           |      0 |           1 |        0.75 |     1.78 |    20.16 |             62.3 |
+| Automerge        | Held           |      0 |           1 |        0.74 |     1.78 |    20.16 |             62.3 |
 
 - In [burst 13](evidence/unit11b/stalls/stalls.csv), after the large edit with writes held,
   the driver issued Backspace and Delete 10.13 and 69.95 ms into a 144.56 ms collection.
@@ -42,7 +42,7 @@ matching callback, even though the edit was recorded.
   from keydown. The next selection action arrived before either got a matching callback.
 - In burst 31 with normal writes, the driver issued a letter 0.97 ms into a 91.70 ms collection.
   The page received it 0.75 ms after collection ended. Publication took 5.4 ms.
-  Backspace reached the page 0.2 ms after publication. No earlier transaction was outstanding
+  Backspace reached the page 0.4 ms after publication. No earlier transaction was outstanding
   when that collection started.
 - In burst 35, a selection replacement on Automerge waited 37.06 ms for keydown during
   a 76.36 ms collection. The callback still preceded the next scheduled input.
@@ -109,6 +109,88 @@ the nearest-rank median. Yjs minus Automerge ranged from −0.5 to 0.0 ms throug
 The other two lack a complete paired frame sample. Synchronous speed alone cannot account
 for uninterrupted feedback.
 
+## Separate allocation samples
+
+To locate allocation pressure, sample both integrations and the bare view on a second
+machine. Use this run for allocation **only**. Sampling changes the collector's behavior.
+Its wall times and any missed feedback remain in the separate journals and do not enter
+the hosted comparison. A sampled allocation indicates where an object was allocated.
+It cannot identify the objects reclaimed during a particular collection on another host.
+
+Both integrations allocated substantially more than the bare editor during typing.
+Across four 450-key drives per editor, **54.5% of the sampled byte estimate on Yjs
+and 52.9% on Automerge** came through shared record processing. These percentages divide
+summed `codec` bytes by summed `total` bytes in the measured drives. They identify common
+work to isolate. They do not say what fraction of a pause each allocation caused.
+
+Estimated allocated MB (decimal), first / second repetition, excluding warmups.
+These are cumulative JavaScript allocation estimates. They exclude costs such as
+Wasm linear memory and cannot measure retained size or peak memory.
+
+| Starting condition | Editor           |              Open |       Drive | Shared record work in drive |
+| ------------------ | ---------------- | ----------------: | ----------: | --------------------------: |
+| 1,020 edits        | Bare ProseMirror |         1.6 / 2.1 |   2.4 / 2.3 |                       0 / 0 |
+| 1,020 edits        | Yjs              |     542.8 / 548.0 | 78.5 / 76.6 |                 34.6 / 34.6 |
+| 1,020 edits        | Automerge        | 3,074.9 / 3,067.5 | 80.1 / 77.5 |                 32.6 / 32.1 |
+| Large              | Bare ProseMirror |         1.9 / 2.2 |   2.6 / 2.8 |                       0 / 0 |
+| Large              | Yjs              |     894.5 / 992.4 | 81.2 / 81.4 |                 59.6 / 44.4 |
+| Large              | Automerge        | 1,311.8 / 1,292.5 | 85.6 / 83.7 |                 59.2 / 49.2 |
+
+Opening the two peers after the large edit allocated an estimated **682–701 MB** in just the
+shared source index and projection modules combined on each candidate. Both reconstruct the
+earlier material even though the visible text is short. Opening the long history showed a
+different effect. Stacks through the Automerge JavaScript module accounted for about 2.46 GB
+per open in this two-peer fixture. Total allocation alone does not predict collection pauses.
+The timing run had more long frames on Yjs.
+
+### Allocation method and limits
+
+Use the [same schedule](../../../scripts/step3-stall-trace.mjs) filtered to normal writes.
+Keep one page per editor per history, the warmup, the two orders, the original input tape,
+normal journal writes, replay and semantic checks. Use the unwrapped native publisher and
+no Chromium timeline trace. On each active page enable the DevTools HeapProfiler. Sample
+two phases independently with these calls surrounding each phase.
+
+```js
+await cdp.send("HeapProfiler.startSampling", {
+  samplingInterval: 32768,
+  includeObjectsCollectedByMajorGC: true,
+  includeObjectsCollectedByMinorGC: true,
+});
+await phase();
+const { profile } = await cdp.send("HeapProfiler.stopSampling");
+```
+
+- `open` covers fixture start and preparation for the driver, including loading and
+  mounting **two** integrated peers. Only the warmup builds the base. `drive` covers
+  the same paced drive plus two animation callbacks. Sample heap usage immediately
+  before starting and before stopping each profile. Final catch-up, verification and
+  recovery occur outside the samples. They can influence the heap in the next repetition.
+- In the [allocation rows](evidence/unit11b/allocations/allocations.csv), `n` counts samples.
+  Sum V8's `selfSize` byte estimate once per profile node. `sourceIndex` and `protocol`
+  select just the nodes in [sourceIndex.ts](../immutableRuns/sourceIndex.ts) and
+  [protocol.ts](../immutableRuns/protocol.ts) respectively. `codec` counts the subset
+  whose stack includes [record.ts](../immutableRuns/record.ts),
+  [packedRecordStore.ts](../immutableRuns/packedRecordStore.ts) or
+  `encodeChangeMessageV1` or `decodeChangeMessageV1` in
+  [changeMessageRecords.ts](../immutableRuns/changeMessageRecords.ts).
+  These are shared operations even when called from inside a native adapter.
+- `codecHash` also requires a `lib0_hash_sha256.js` frame. `yjsHex` selects stacks
+  through `hex` in [yjsCommandHistory.ts](../immutableRuns/yjsCommandHistory.ts).
+  `automergeModule` selects stacks through the optimized `@automerge_automerge.js`
+  module. Columns can overlap. They do not partition every allocation.
+  `used` and `backing` are separate Runtime.getHeapUsage counters in bytes.
+- Development source tree `17fb50bd9741c986d8714811df895af280420167` has the same
+  measured code as the hosted revision, with the README protocol added. Linux x64
+  6.18.64, AMD EPYC 9V74, five reported logical CPUs, 18,882,637,824 bytes RAM,
+  Node 24.19.0, same Chromium, viewport and pinned packages as the hosted run.
+- All 18 journals passed the same semantic checks. This heavily instrumented development run
+  also had 148 bare, 186 Yjs and 174 Automerge superseded keys out of 1,800 measured inputs
+  each, plus seven across the warmups. Keep them separate from hosted timing. Neither the
+  host nor the instrumentation was held constant between the two experiments.
+- The development archive contains the two Node scripts, 36 profiles and 18 keyboard journals.
+  Its SHA-256 is `e3ea1716c9ef86f24df5cff641dc53c920264d08e24ef08b0065c710ecca7798`.
+
 ## Disposition
 
 **Keep Gate B open.** The immediate interruption is a renderer garbage collection pause
@@ -117,10 +199,11 @@ in place. Switching to Automerge would still expose the user to it. Neither the 
 Automerge miss count here nor Yjs's faster publishing in the
 [earlier pairs](UNIT11B_RESULTS.md) resolves the mandatory feedback failure.
 
-The next planning question is which allocations leave expensive collection work on the
-editing thread. Separate history creation, verification and recovery in the benchmark from
-ongoing typing. Retest any proposed change with the original uninstrumented workload before
-drawing an eligibility conclusion. This investigation selects no carrier or scheduling policy.
+First isolate the cost of reconstructing the source index and projection after the large
+edit. Compare a fresh reader opening an already saved base with the existing page that
+also builds the base and checks recovery between repetitions. Then isolate shared record
+processing during typing. Retest any proposed change with the original uninstrumented
+workload before drawing an eligibility conclusion. This investigation selects no carrier or scheduling policy.
 
 ## Hosted evidence
 
