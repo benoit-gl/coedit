@@ -132,12 +132,10 @@ text. `INLINE_CONTENT_PAYLOADS.md` defines allowlisted fine-grained text and opa
 replacement universal, and requires deterministic replicated convergence for concurrent replacements. ADR 0010 preserves
 that rationale. The completed Step 2 structural domain remains valid because it treats `InlineContentValue` as opaque.
 
-Step 3 carrier qualification remains behind Gate B. Pinned stable Yjs v13 and Automerge must run the same
-Media-Type-labelled-payload, replacement, native-text, Origin, copy/paste/restore, structural, text Range-feasibility,
-concurrency, atomicity, editor, portable, and growth suite. Application/editor formatting and link actions are tested as
-source-string or structural translations, not as a canonical carrier mark model. Yjs is the provisional winner on
-integration maturity; Automerge replaces it only if it passes and materially removes custom machinery. Gate B records
-the observable deterministic replacement winner rule and the carrier-private representation that implements it.
+Step 3 compared pinned Yjs and Automerge. [ADR 0012](decisions/0012-collaborative-carrier.md) records
+the selected Yjs command-byte path and Fugue allocator. The current payload contract defines replacement
+precedence and keeps concurrent edits with their original generation. Application formatting and links
+remain source-string or structural translations.
 
 The selected carrier is implemented in Step 4. Step 5 then establishes permanent exact History and Version
 materialization. Step 6 implements the durable allowlisted fine-grained text Range service and Gate C selects its
@@ -145,12 +143,8 @@ lineage representation. Do not freeze carrier-dependent `.coedit` version-1 byte
 their prerequisite state and lineage decisions, and do not freeze the separate portable Range-fragment encoding before
 Gate C passes.
 
-Gate B also closes mixed replacement/text-edit semantics under the payload contract before Step 4; no specific
-mixed-operation winner is accepted yet.
-
 These gates and their evidence are owned by `INLINE_CONTENT_PAYLOADS.md`, `RANGE_MODEL.md`,
-`FINE_GRAINED_TEXT_AND_ORIGIN.md`, `MVP_VERIFICATION_PLAN.md`, and `SCAFFOLDING_PLAN.md`. They include the explicitly
-deferred mixed-operation decision and do not reopen the completed Steps 1 and 2.
+`FINE_GRAINED_TEXT_AND_ORIGIN.md`, `MVP_VERIFICATION_PLAN.md` and `SCAFFOLDING_PLAN.md`.
 
 ## 4. Selective implementation reuse
 

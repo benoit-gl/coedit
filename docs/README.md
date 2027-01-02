@@ -71,16 +71,12 @@ When implementation evidence invalidates an accepted rule, update the responsibl
 
 ## Current implementation status
 
-Steps 1 and 2 are complete. Step 3 carrier qualification is in progress: the payload, structural/allocator, and
-integrated collaborative-document foundation, integrated structural/payload semantics, historical lifecycle, and
-retained-state/Range lifecycle and application/editor qualification merge units are complete. Units 8–11 record
-the comparative foundation, representative workloads, ordinary-edit eligibility and
-[unit 11 comparison](../qualification/step3/comparison/UNIT11_RESULTS.md). [Unit 11b](../qualification/step3/comparison/UNIT11B_RESULTS.md)
-closes the comparison. Unit 12 records the Gate B decision. Typing interruptions remain
-a mandatory fix before Step 4 can close.
-No carrier or allocator is selected, and no production collaborative API exists yet. The payload requirements
-below remain accepted design direction. Gate B owns carrier selection and deterministic concurrent whole-payload
-replacement, and the mixed replacement/text-edit policy.
+Steps 1–3 are complete. [Gate B](decisions/0012-collaborative-carrier.md) selected Yjs with immutable command
+bytes and Fugue structural positions. The [payload contract](INLINE_CONTENT_PAYLOADS.md#10-convergence-of-whole-payload-replacement)
+defines replacement precedence and generation-scoped editing. The production collaborative core is next.
+The [typing interruptions](../qualification/step3/comparison/UNIT11B_RESULTS.md) remain a mandatory fix
+before Step 4 can close.
+
 Step 4 selects and qualifies the production Media Type parser implementation and fixtures
 conforming to the fixed acceptance contract, along with the first raw-media processor and its supported representation
 profiles. Range lineage remains a Gate C decision. The stage-by-stage ownership is in
@@ -130,9 +126,8 @@ reuse across retained lifetimes. Whole-Version restore reactivates those same li
 [`decisions/0002-global-durable-identity-and-empty-genesis-root.md`](decisions/0002-global-durable-identity-and-empty-genesis-root.md)
 records the accepted rationale.
 
-Step 3 is the current implementation step. Its payload, structural/allocator, and integrated collaborative-document
-foundation, integrated structural/payload semantics, historical lifecycle, retained-state/Range lifecycle, and
-application/editor qualification merge units are complete.
+Step 3 qualified the carrier mechanisms in private fixtures.
+
 The [unit 11 record](../qualification/step3/comparison/UNIT11_RESULTS.md)
 and the [Yjs command-byte investigation](../qualification/step3/comparison/evidence/unit10b/README.md)
 describe the earlier implementations. The [integrated results](../qualification/step3/comparison/UNIT11B_RESULTS.md)
@@ -161,7 +156,7 @@ document-relative Range fragment, while the application owns an enclosing extern
 sub-content has no Range contract. [`TEXT_POSITION_MODEL.md`](TEXT_POSITION_MODEL.md) owns position boundaries;
 [`RANGE_MODEL.md`](RANGE_MODEL.md) owns Range behavior.
 
-Gate B selects the collaborative carrier after Step 3 qualifies pinned Yjs v13 against Automerge with the common suites
+Gate B selected the collaborative carrier after Step 3 compared pinned Yjs v13 and Automerge with the common suites
 in [`INLINE_CONTENT_PAYLOADS.md`](INLINE_CONTENT_PAYLOADS.md),
 [`FINE_GRAINED_TEXT_AND_ORIGIN.md`](FINE_GRAINED_TEXT_AND_ORIGIN.md),
 [`TEXT_POSITION_MODEL.md`](TEXT_POSITION_MODEL.md), [`RANGE_MODEL.md`](RANGE_MODEL.md),

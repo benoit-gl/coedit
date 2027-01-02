@@ -1,7 +1,6 @@
 # Structural position allocator
 
-**Status:** Accepted allocator abstraction; Step 3 selects the concrete algorithm and Step 4 implements it in the
-selected collaborative core.
+**Status:** Gate B selected Fugue 3.0.0 behind this abstraction. Step 4 implements it in the collaborative core.
 
 ## 1. Purpose and authority
 
@@ -143,17 +142,20 @@ not arbitrary product-level numeric limits unless a separate requirement establi
 
 ## 8. Selection record
 
-The final allocator selection must be a persisted decision based on the common qualification evidence. Record:
+Select [Fugue 3.0.0](../qualification/step3/structure/fuguePosition.ts) for structural positions.
+Use a fresh UUID-v4 allocation identity for each ordered burst, compare validated position strings
+by raw string order for both comparators and keep the stable BlockId tie-break. Move a run with fresh
+positions. [ADR 0012](decisions/0012-collaborative-carrier.md) records the parentage failures that
+excluded local dense and fractional indexing.
 
-- candidates evaluated;
-- evidence and measurements;
-- mandatory failures, if any;
-- important tradeoffs;
-- selected algorithm and dependency or local implementation;
-- residual collision or interleaving behavior; and
-- reasons for rejecting the other viable candidates.
-
-Do not freeze the concrete position encoding before this selection exists.
+In the [measured rows](../qualification/step3/comparison/evidence/unit11/positions.csv), Fugue's
+512-member ordered runs used 41-byte keys. Narrow-gap insertion reached 221 bytes. Keep the
+[common stress measurements](../qualification/step3/comparison/UNIT11_RESULTS.md#allocators)
+and integrated regressions on changes.
+The tested concurrent Fugue runs had no complete collisions or interleaving.
+This does not guarantee either property under arbitrary concurrency or establish an exhaustion bound.
+Retain §4 and the structural normalization policy. Suppression of normalization-only resurrection
+remains unproven on the integrated path. Verify this exceptional case in Step 4.
 
 ## 9. Consequences
 
@@ -162,4 +164,4 @@ Do not freeze the concrete position encoding before this selection exists.
 - The common qualification suite is reusable when a future allocator is considered.
 - Collision tolerance remains an engine invariant even when normal allocation prevents collisions.
 - Structural collision normalization remains engine policy; position generation remains allocator policy.
-- Concrete allocator selection remains open until persisted evidence supports it.
+- A change of allocator requires new persisted comparative evidence.

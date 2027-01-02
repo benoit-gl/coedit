@@ -476,10 +476,9 @@ only to use a different isolated installation location.
 The runner requires an empty `step3-evidence/` directory. Preserve or move
 earlier results before another run, including after a failed run.
 
-Resolve mandatory gaps identified in the [decision evidence](UNIT11_RESULTS.md)
-before Gate B. The workflow artifact stores raw samples;
-it supplements the committed evidence. Gate B owns candidate selection,
-replacement rules and guard values.
+Read the [original results](UNIT11_RESULTS.md) together with [unit 11b](UNIT11B_RESULTS.md) and
+[the Gate B decision](../../../docs/decisions/0012-collaborative-carrier.md). The workflow artifact
+stores raw samples and supplements the committed evidence. Fixture budgets remain illustrative.
 
 History, replacement and lifecycle probes and their limits are recorded in
 [HISTORY_REPLACEMENT_LIFECYCLE.md](HISTORY_REPLACEMENT_LIFECYCLE.md).

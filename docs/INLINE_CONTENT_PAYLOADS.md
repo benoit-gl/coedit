@@ -1,8 +1,7 @@
 # InlineContent payload contract
 
-**Status:** Accepted logical content direction; carrier selection and mixed replacement/edit semantics remain Gate B
-decisions. Media Type syntax is fixed by this contract; parser implementation and raw-media processing remain Step 4
-decisions.
+**Status:** Gate B closed the carrier and mixed-operation decisions.
+Media Type syntax is fixed. Parser implementation and raw-media processing remain Step 4 decisions.
 
 ## 1. Purpose and authority
 
@@ -147,9 +146,10 @@ including ordinary Unicode text and ill-formed ECMAScript string sequences such 
 value, a candidate either preserves the value exactly or rejects the operation atomically. A carrier that accepts an
 operation but materializes a different string does not satisfy this contract for that input.
 
-The supported collaborative-text domain is therefore the set of ECMAScript strings that the selected carrier can
-preserve exactly. This rule does not require a second Unicode representation or a general pre-validation subsystem; an
-adapter can reject an unsupported value at the carrier boundary so long as no partial document change is published.
+The selected [command-byte path](../qualification/step3/immutableRuns/commandMedia.test.ts) supports
+well-formed UTF-16 ECMAScript strings, including empty strings, CR and LF, combining sequences and
+supplementary characters. Preserve their exact code units in both allowlisted Media Types. Reject isolated
+surrogate units and edits that split a surrogate pair atomically. This is a carrier boundary check.
 
 Fine-grained APIs exchange native strings and operate on the selected carrier's native text representation. They do not
 continuously encode text to media bytes and decode it again. Whether a later raw-media operation can represent the
@@ -282,19 +282,27 @@ replicated register:
 - losing concurrent replacements remain immutable Contributions and their Versions remain exactly materializable through
   History.
 
-Gate B selects and records the observable deterministic winner rule and the carrier-private representation or metadata
-that implements it. Carrier-native conflict ordering is qualification evidence, not product policy by itself.
+For each InlineContent use only the final replacement of that payload within each effect. Remove
+replacements causally superseded by another replacement of that payload. Among the remaining writes
+choose the greatest key in ECMAScript string order (lexicographic UTF-16 code units). The key is exactly
+`JSON.stringify([actorId, effectId])` on the immutable replicated strings, without whitespace or
+normalization. Compare the serialized keys, including JSON escaping. A reused identity cannot name a
+different effect. Neither a Yjs client ID nor a native map conflict decides the winner.
 
-### 10.1 Deferred mixed-operation semantics
+The [command register](../qualification/step3/immutableRuns/commandRegisters.ts) derives that frontier from
+the manifest parent links and joins. Retain all maximal alternatives. For example, if concurrent writes
+by `z` and `m` compete, `z` wins. A new replacement by `a` observing only `z` leaves `m` and `a`
+maximal, so `m` now wins. Observing and replacing both removes both from contention.
 
-This contract does not yet choose the result of whole-payload replacement concurrent with fine-grained text insertion,
-deletion, or replacement. This includes same-type and cross-type replacement and edits authored against a replacement
-that later loses the register conflict.
+### 10.1 Mixed-operation semantics
 
-**Owner:** This document. **Decision gate:** Step 3 / Gate B, before production carrier implementation in Step 4.
-
-The selection must preserve atomic payload/Origin publication, deterministic convergence, causal History recoverability,
-and the accepted replacement-register rules above. Gate C separately closes Range-lineage consequences.
+An insertion, deletion or splice belongs to the text generation against which it was authored.
+It never changes the replacement rank. Project the winning generation with its own edits and Origins.
+A concurrent replacement supersedes the previous payload even if the Media Type is unchanged.
+Keep edits against the previous or a losing generation on that branch, including when the winner
+is opaque. Never reinterpret offsets against the winner. If a losing generation later becomes current,
+its edits become visible with it. Preserve each complete branch for causal materialization.
+Step 5 supplies the permanent History proof. Gate C decides Range lineage.
 
 ## 11. Origin and copy/restore behavior
 
@@ -335,11 +343,7 @@ Step 3 must qualify both carrier candidates against the same payload contract. A
   semantics; and
 - one transaction can span structure and several InlineContents with mixed capability classes.
 
-Gate B closes carrier selection, the observable concurrent-replacement winner rule and its private implementation, mixed
-replacement/edit semantics, the carrier text-domain behavior required by production, and the payload/carrier
-resource-admission behavior. The resource-admission decision can use an adaptive host/runtime-dependent mechanism or
-record that no additional explicit guard is needed when qualification shows that normal runtime behavior already gives a
-safe atomic failure seam. Gate B does not require a fixed payload-size maximum.
+[ADR 0012](decisions/0012-collaborative-carrier.md) records the Gate B decision and alternatives.
 
 Step 4 selects and qualifies a production Media Type parser implementation and records representative fixtures that
 conform to the fixed acceptance and classification contract, including the parsed type/subtype identity used for
@@ -355,6 +359,24 @@ physical format/version marker used for compatibility decisions.
 
 Accepted design requirements are not claims that these later stages have run.
 
+### 13.1 Payload admission
+
+**Maturity:** Accepted invariant for request admission. **Owner:** This document.
+**Change rule:** Repeat the [boundary evidence](../qualification/step3/comparison/UNIT11B_MECHANISMS.md#payload-and-clipboard)
+and [atomic batch tests](../qualification/step3/comparison/payloadBudget.test.ts) before changing the charge or refusal
+rule. Step 4 must verify the production allowance and failure paths on the supported runtimes.
+
+Use a finite staging allowance in bytes supplied by the implementation for the current request.
+Before publishing any part of a batch, subtract two bytes per incoming UTF-16 code unit and one per
+opaque byte. Charge every submitted member, including overwritten values. Deletion adds no incoming
+material. Refuse the entire request as a capacity failure if a charge exceeds the remaining allowance.
+Keep the base, effects and retained state unchanged so the same request can be retried with sufficient space.
+
+The allowance may vary with available resources. It bounds incoming material only. The implementation
+must separately handle decoding, native and index expansion and retained state safely. A successful charge
+cannot establish safe allocation or authorize partial publication. Fixture budgets set no document limit.
+Keep hostile file, storage and network inputs subject to their own admission checks.
+
 ## 14. Non-goals
 
 This contract does not:
@@ -369,6 +391,5 @@ This contract does not:
 - select the production raw-media codec/library, charset set, flowed-text behavior, parameter-support matrix, or other
   raw-media profile details before Step 4;
 - require the core collaborative layer to parse Markdown or other application syntax;
-- guarantee behavior for every ECMAScript string edge case before Gate B records the selected carrier's supported
-  domain; or
+- expand the supported collaborative string domain to every ECMAScript code-unit sequence; or
 - require a renderer to treat a Block or InlineContent boundary as textual whitespace or a break.

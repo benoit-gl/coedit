@@ -237,11 +237,10 @@ authored wall-clock time for display only
 The precise hash, signature, and wire encoding remain open. IDs must be globally unique and immutable;
 content-addressing is attractive but not yet selected.
 
-Gate B selects one observable deterministic order/rule for concurrent whole-payload replacement. It must derive from
-immutable replicated effect identity/state and produce the same logical winner for the same valid causal input in every
-conforming adapter. Gate B also selects the carrier-private representation, effect identity, or metadata used to
-implement that rule. The rule cannot use authored wall-clock time, local row number, packet order, or a value that two
-conforming replicas can compute differently. Carrier-native conflict ordering is evidence, not product policy by itself.
+Use the [Gate B replacement order](INLINE_CONTENT_PAYLOADS.md#10-convergence-of-whole-payload-replacement).
+Retain the immutable actor/effect pair and causal relationships needed to compute it on every replica.
+A network envelope must preserve this information independently of its eventual wire encoding.
+Authored wall-clock time, local row numbers and packet order have no precedence.
 
 A human-authored summary deliberately stored on a Contribution is immutable, replicated metadata. A summary derived
 later by a local heuristic or LLM is a disposable projection unless a separate attributed command deliberately persists
@@ -358,12 +357,9 @@ separate product move or History action. Deterministic normalization and suppres
 are preferred when inexpensive, but residual behavior can be accepted and recorded because exact collisions should be
 exceptional.
 
-These accepted carrier semantics constrain Step 3. Gate B must still select and record the observable
-concurrent-replacement winner rule and its carrier-private implementation, together with the observable mixed
-replacement/edit behavior deferred in `INLINE_CONTENT_PAYLOADS.md` section 10.1. Those decisions precede production
-carrier implementation; they do not complete the network protocol. Before real clients connect, the system must still
-qualify causal Contribution envelopes, transport, dependency buffering, authorization, restart recovery, hostile input,
-restore overlap, and exact integration rules.
+Gate B settled replacement ranking and mixed operations under `INLINE_CONTENT_PAYLOADS.md` §10.
+Before real clients connect, qualify causal Contribution envelopes, transport, dependency buffering,
+authorization, restart recovery, hostile input, restore overlap and exact integration rules.
 
 ### Collaborative-document and annotation boundaries
 
@@ -594,10 +590,9 @@ restore, and structural gates must pass together.
 
 The Media Type boundary, replacement-versus-replacement invariants, flat Block carrier, command-to-placement mapping,
 semantic-update-over-delete preference, and exceptional collision-normalization policy are accepted.
-`INLINE_CONTENT_PAYLOADS.md` and `STRUCTURAL_CARRIER_MODEL.md` own those rules. Gate B selects the observable
-replacement winner rule and its carrier-private implementation and closes the explicitly deferred mixed replacement/edit
-semantics; it does not reopen the accepted invariants. Gate C owns Range lineage. The pre-network gate owns transport
-and replicated restore overlap.
+`INLINE_CONTENT_PAYLOADS.md` and `STRUCTURAL_CARRIER_MODEL.md` own those rules. The Gate B choice also
+fixes replacement precedence and generation-scoped editing. Gate C owns Range lineage. The pre-network gate
+owns transport and replicated restore overlap.
 
 ## 17. Technical references
 
