@@ -109,8 +109,8 @@ Use these classifications:
   for atomic structure-plus-content operations across mixed Media Types. Sharding requires measurement.
 - **Whole `.coedit` artifact as the normal IndexedDB autosave unit — superseded.** `.coedit` is explicit portable
   recovery. Browser durability uses the incremental engine repository in `BROWSER_PERSISTENCE.md`.
-- **Yjs as an unqualified permanent carrier — adapted.** Stable Yjs v13 is provisional and must pass the common gate
-  against Automerge before carrier bytes are frozen.
+- **Yjs as an unqualified permanent carrier — adapted.** Gate B selected the pinned Yjs command-byte path
+  after comparison with Automerge. Portable encoding remains subject to its own freeze criteria.
 
 ## 3. Closed blockers and current qualification gates
 

@@ -290,8 +290,11 @@ Verify that the application/editor adapter translates paragraph, formatting, lin
 source-string and/or structural operations. No editor action relies on a document-level hard-break item, an engine-owned
 formatting/link model, or on a Block/InlineContent boundary implicitly inserting a character.
 
-Verify same-document internal text paste and entity copy create new carrier identities but preserve Origin and record
-the acting Contributor plus derivation. Verify ordinary HTML/plain paste strips private Origin and receives
+Verify same-document entity copy creates fresh entity and carrier identities and preserves Origin.
+Require its acting Contributor and source derivation. Separately verify that a validated same-document
+private text paste creates fresh carrier identities, preserves the resolved Origins and records the paster.
+Check derivation with matching retained material. Check its absence for unresolved and nonmatching sources,
+including after reload and later source delivery. Verify ordinary HTML/plain paste strips private Origin and receives
 imported/unknown Origin rather than false authorship. Verify a private fragment from another document also follows the
 imported/unknown path until cross-document lineage is implemented. Verify restore uses fresh text carrier identities,
 preserves historical Origin, and records the restoring actor and target Version. Before Step 3 closes, also verify that
